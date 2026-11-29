@@ -13,7 +13,9 @@ if ([string]::IsNullOrWhiteSpace($VersionName)) {
     if (Test-Path $archivoVersion) { $VersionName = (Get-Content $archivoVersion -Raw).Trim() }
 }
 if ([string]::IsNullOrWhiteSpace($VersionName)) { $VersionName = "1.0.3" }
-$sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
+$sdk = $env:ANDROID_HOME
+if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = $env:ANDROID_SDK_ROOT }
+if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk" }
 $bt = Join-Path $sdk "build-tools\35.0.0"
 $androidJar = Join-Path $sdk "platforms\android-35\android.jar"
 
