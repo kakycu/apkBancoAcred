@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 13
+
+- Corregido el sentido de los colores: en **OSCURO**, el acento, los botones y las pestañas activas son verdes; en **AZUL**, son azul oscuro.
+- El selector de apariencia conserva las etiquetas **OSCURO / AZUL**.
+- El tab superior **EXPORTAR** abre directamente la pantalla **Exportación de la Acreditación a BANCO**, sin mostrar el modal.
+- El modal de exportación sigue disponible desde **EXPORTAR DATOS** en el menú lateral.
+
 ## 1.0.3 — compilación 12
 
 - El selector de apariencia vuelve a mostrar **OSCURO / AZUL**.

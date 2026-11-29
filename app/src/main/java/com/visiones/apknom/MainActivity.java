@@ -117,15 +117,15 @@ public class MainActivity extends Activity {
     private int FONDO = 0xFF202020;
     private int PANEL = 0xFF2B2B2B;
     private int BORDE = 0xFF3B3B3B;
-    private int ACENTO = 0xFF0078D4;
-    private int ACENTO_SUAVE = 0xFF1F5E96;
+    private int ACENTO = 0xFF198754;
+    private int ACENTO_SUAVE = 0xFF146C43;
     private int PELIGRO = 0xFFC42B1C;
     private int TEXTO = 0xFFF3F3F3;
     private int TEXTO_SUAVE = 0xFFB8C4D0;
     private int BARRA = 0xFF333333;
 
-    // Avisos y botones especiales: verdes en el tema AZUL, azules en el OSCURO.
-    // El rojo se conserva para errores y eliminaciones.
+    // Avisos y botones especiales siguen el acento del tema:
+    // verdes en OSCURO, azul oscuro en AZUL. El rojo es para errores y eliminaciones.
     private int BS_PRIMARY;
     private int BS_SUCCESS;
     private static final int BS_DANGER = 0xFFDC3545;
@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { mostrarAcreditaciones(); }
         });
         navExportar = boton("Exportar", new View.OnClickListener() {
-            @Override public void onClick(View v) { modalExportar(); }
+            @Override public void onClick(View v) { mostrarExportar(); }
         });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
                 dp(62), 1f);
