@@ -472,10 +472,13 @@ public final class Exporters {
         return s.substring(0, Math.max(0, caracteres)) + "...";
     }
 
-    /** Icono de lanzamiento de la app dibujado como bitmap para el PDF. */
+    /** Logo normal de la app (no el icono circular de lanzamiento) para el PDF. */
     private static Bitmap iconoAplicacion(Context ctx, int tamano) {
         try {
-            Drawable dibujo = ctx.getApplicationInfo().loadIcon(ctx.getPackageManager());
+            int idLogo = ctx.getResources().getIdentifier(
+                    "app_icon", "drawable", ctx.getPackageName());
+            if (idLogo == 0) return null;
+            Drawable dibujo = ctx.getResources().getDrawable(idLogo).mutate();
             Bitmap bitmap = Bitmap.createBitmap(tamano, tamano, Bitmap.Config.ARGB_8888);
             Canvas lienzo = new Canvas(bitmap);
             dibujo.setBounds(0, 0, tamano, tamano);

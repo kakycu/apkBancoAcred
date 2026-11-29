@@ -1,8 +1,19 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 18
+
+- Botones con el acento del tema contrario: **+ Acreditar todos los trabajadores**, **Seleccionar**, los que incluyen **Guardar**, **Compartir archivo** y **Exportar archivo acreditación bancaria (nomina.zip)**.
+- En **OSCURO** esos botones son azules (#2F9BFF); en **AZUL** son verdes (#198754).
+- **EXPORTAR ARCHIVO PARA ACREDITAR EN BANCO (NOMINA.ZIP)** pasa a **EXPORTAR ARCHIVO ACREDITACIÓN BANCARIA (NOMINA.ZIP)**.
+- **EXPORTAR TODO...** pasa a **EXPORTAR TODOS LOS FORMATOS Y BD (COMPACTADO)**.
+- Los botones de impresión pasan a **REPORTE ACREDIT.** y **REPORTE TRABAJADORES**, en la misma fila, con el icono de impresora y texto del mismo tamaño que los demás.
+- El listado de acreditación y la ficha de trabajadores usan el logo normal de la APK (no el circular) en el PDF.
+- Texto **ACCIONES RÁPIDAS SOBRE LA SELECCIÓN** en negrita.
+- **Bluetooth** del modal **Compartir archivo** siempre azul en ambos temas.
+
 ## 1.0.3 — compilación 17
 
-- El icono del modal de actualizaciones es el mismo de la APK (pp_icon.png), sin contenedor de fondo pintado.
+- El icono del modal de actualizaciones es el mismo de la APK (app_icon.png), sin contenedor de fondo pintado.
 
 ## 1.0.3 · compilación 16
 

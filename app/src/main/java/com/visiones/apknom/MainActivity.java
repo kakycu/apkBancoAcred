@@ -124,6 +124,8 @@ public class MainActivity extends Activity {
     private int BORDE = 0xFF3B3B3B;
     private int ACENTO = 0xFF198754;
     private int ACENTO_SUAVE = 0xFF146C43;
+    // Acento del tema contrario: azul (#2F9BFF) en OSCURO, verde (#198754) en AZUL.
+    private int ACENTO_INVERSO = 0xFF2F9BFF;
     private int PELIGRO = 0xFFC42B1C;
     private int TEXTO = 0xFFF3F3F3;
     private int TEXTO_SUAVE = 0xFFB8C4D0;
@@ -177,6 +179,7 @@ public class MainActivity extends Activity {
         BORDE = paleta.borde;
         ACENTO = paleta.acento;
         ACENTO_SUAVE = paleta.acentoSuave;
+        ACENTO_INVERSO = Tema.esAzul(this) ? 0xFF198754 : 0xFF2F9BFF;
         PELIGRO = paleta.peligro;
         TEXTO = paleta.texto;
         TEXTO_SUAVE = paleta.textoSuave;
@@ -184,7 +187,8 @@ public class MainActivity extends Activity {
         BS_PRIMARY = ACENTO;
         BS_SUCCESS = ACENTO;
         BS_INFO = ACENTO_SUAVE;
-        COLOR_BLUETOOTH = ACENTO;
+        // Bluetooth conserva el azul del tema AZUL en ambos temas.
+        COLOR_BLUETOOTH = 0xFF2F9BFF;
         aplicarStatusBar();
 
         db = new DbHelper(this);
@@ -2068,6 +2072,15 @@ public class MainActivity extends Activity {
         return (int) (valor * getResources().getDisplayMetrics().density);
     }
 
+    /** Botones que llevan el acento del tema contrario, según el diseño solicitado. */
+    private boolean usaAcentoInverso(String texto) {
+        if (texto == null) return false;
+        String t = texto.toLowerCase(java.util.Locale.ROOT);
+        return t.contains("acreditar todos los trabajadores")
+                || t.contains("seleccionar")
+                || t.contains("guardar");
+    }
+
     private Button boton(String texto, View.OnClickListener listener) {
         Button b = new Button(this);
         b.setText(texto);
@@ -2075,7 +2088,7 @@ public class MainActivity extends Activity {
         b.setAllCaps(true);
         b.setOnClickListener(listener);
         String t = texto.toLowerCase();
-        int relleno = ACENTO;
+        int relleno = usaAcentoInverso(texto) ? ACENTO_INVERSO : ACENTO;
         if (t.contains("cancelar")) relleno = BARRA;
         if (t.contains("eliminar")) relleno = PELIGRO;
         b.setBackground(tarjeta(relleno, 0, 8, 0));
@@ -2361,7 +2374,8 @@ public class MainActivity extends Activity {
     /** Deja los botones exactamente iguales en ancho, color, alto y padding. */
     private void igualarBotones(Button... botones) {
         for (Button b : botones) {
-            b.setBackground(tarjeta(ACENTO, 0, 8, 0));
+            int relleno = usaAcentoInverso(b.getText().toString()) ? ACENTO_INVERSO : ACENTO;
+            b.setBackground(tarjeta(relleno, 0, 8, 0));
             b.setTextColor(Color.WHITE);
             b.setMinHeight(dp(48));
             b.setSingleLine(true);
@@ -3865,20 +3879,30 @@ public class MainActivity extends Activity {
                         + "de datos SQLite (nomina.db3).",
                 14, false), 8));
 
-        Button generar = boton("Exportar archivo para Acreditar en BANCO (nomina.zip)", new View.OnClickListener() {
+        Button generar = boton("Exportar archivo acreditación bancaria (nomina.zip)", new View.OnClickListener() {
             @Override public void onClick(View view) { generarArchivo(filas, grupo); }
         });
-        generar.setBackground(tarjeta(BS_SUCCESS, 0, 8, 0));
+        generar.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
         generar.setTextColor(Color.WHITE);
-        Button todo = boton("Exportar todo (ZIP con todos los formatos y BD)", new View.OnClickListener() {
+        Button todo = boton("Exportar todos los formatos y BD (compactado)", new View.OnClickListener() {
             @Override public void onClick(View view) { generarZip(filas); }
         });
-        Button imprimir = boton("Imprimir listado (PDF)", new View.OnClickListener() {
+        Button imprimir = boton("Reporte Acredit.", new View.OnClickListener() {
             @Override public void onClick(View view) { imprimirListado(filas); }
         });
+        Button imprimirTrabajadores = boton("Reporte Trabajadores",
+                new View.OnClickListener() {
+                    @Override public void onClick(View view) { imprimirFichaTrabajadores(); }
+                });
+        imprimir.setSingleLine(true);
+        imprimirTrabajadores.setSingleLine(true);
+        imprimir.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_print")), null, null, null);
+        imprimirTrabajadores.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_print")), null, null, null);
         v.addView(conMargen(generar, 14));
         v.addView(conMargen(todo, 10));
-        v.addView(conMargen(imprimir, 10));
+        v.addView(conMargen(fila(imprimir, imprimirTrabajadores), 10));
 
         v.addView(conMargen(etiqueta(
                 "Archivos generados (toque para abrir o compartir; mantenga pulsado para marcar):",
@@ -4131,6 +4155,7 @@ public class MainActivity extends Activity {
         barraEstado.addView(infoBarra);
 
         TextView etiquetaAcciones = etiqueta("ACCIONES RÁPIDAS SOBRE LA SELECCIÓN", 11, true);
+        etiquetaAcciones.setTypeface(null, android.graphics.Typeface.BOLD);
         etiquetaAcciones.setTextColor(TEXTO_SUAVE);
         etiquetaAcciones.setGravity(Gravity.CENTER);
         etiquetaBotonesBarraExportar = etiquetaAcciones;
@@ -4233,6 +4258,27 @@ public class MainActivity extends Activity {
             aviso("Error al generar el PDF: " + e.getMessage());
             return;
         }
+        lanzarImpresion(pdf, "nomina_listado.pdf", "Listado de acreditación");
+    }
+
+    /** Imprime la ficha de trabajadores con el mismo formato que el listado de acreditación. */
+    private void imprimirFichaTrabajadores() {
+        List<Trabajador> filas = db.listaTrabajadores("");
+        if (filas.isEmpty()) {
+            aviso("No hay trabajadores para imprimir");
+            return;
+        }
+        final byte[] pdf;
+        try {
+            pdf = Exporters.generarFichaTrabajadoresPdf(this, filas);
+        } catch (IOException e) {
+            aviso("Error al generar el PDF: " + e.getMessage());
+            return;
+        }
+        lanzarImpresion(pdf, "ficha_trabajadores.pdf", "Datos de trabajadores");
+    }
+
+    private void lanzarImpresion(final byte[] pdf, final String nombre, String tituloImpresion) {
         PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
         if (pm == null) {
             aviso("El servicio de impresión no está disponible");
@@ -4243,7 +4289,7 @@ public class MainActivity extends Activity {
             public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes,
                                  CancellationSignal cancellationSignal, LayoutResultCallback callback,
                                  Bundle extras) {
-                PrintDocumentInfo info = new PrintDocumentInfo.Builder("nomina_listado.pdf")
+                PrintDocumentInfo info = new PrintDocumentInfo.Builder(nombre)
                         .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
                         .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
                         .build();
@@ -4263,7 +4309,7 @@ public class MainActivity extends Activity {
                 }
             }
         };
-        pm.print("Listado de acreditación", adapter, new PrintAttributes.Builder().build());
+        pm.print(tituloImpresion, adapter, new PrintAttributes.Builder().build());
     }
 
     private void alternarSeleccionArchivo(File archivo) {
@@ -4309,7 +4355,7 @@ public class MainActivity extends Activity {
                         abrirArchivo(archivo);
                     }
                 }));
-        botones.addView(botonOpcion("Compartir archivo", drawableId("fa_share"), BS_SUCCESS,
+        botones.addView(botonOpcion("Compartir archivo", drawableId("fa_share"), ACENTO_INVERSO,
                 new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
