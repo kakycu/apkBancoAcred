@@ -148,6 +148,8 @@ public class MainActivity extends Activity {
 
     private byte[] pendienteDatos;
     private String pendienteNombre;
+    // Formato elegido en EXPORTAR; se conserva al reconstruir la pantalla tras guardar.
+    private int formatoExportarSeleccionado = Exporters.FMT_DBF_V1;
     private final Set<String> seleccionArchivos = new HashSet<String>();
     private boolean seleccionandoArchivos = false;
     private LinearLayout botonesBarraExportar;
@@ -1346,7 +1348,7 @@ public class MainActivity extends Activity {
                         elegirArchivo(REQ_IMPORT_ACREDITACIONES);
                     }
                 }));
-        botones.addView(botonOpcion("Importar Base de Datos (SQLlite)",
+        botones.addView(botonOpcion("Importar Base de Datos (SQLite)",
                 drawableId("fa_database"), BS_SUCCESS, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
@@ -1393,7 +1395,7 @@ public class MainActivity extends Activity {
                         exportarFichaTrabajadoresPdf();
                     }
                 }));
-        botones.addView(botonOpcion("Exportar Base de Datos (SQLlite)",
+        botones.addView(botonOpcion("Exportar Base de Datos (SQLite)",
                 drawableId("fa_database"), BS_SUCCESS, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
@@ -1802,7 +1804,8 @@ public class MainActivity extends Activity {
         caja.addView(encabezado);
 
         TextView mensajeVista = new TextView(this);
-        mensajeVista.setText("¿Desea eliminar todos los trabajadores y las acreditaciones? "
+        mensajeVista.setText("¿Desea eliminar todos los trabajadores y las acreditaciones, "
+                + "y borrar los archivos temporales de exportación? "
                 + "La base se optimizará y los próximos registros comenzarán en el número 1. "
                 + "Esta acción no se puede deshacer.");
         mensajeVista.setTextSize(15);
@@ -1814,8 +1817,11 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) {
                 dialog.dismiss();
                 db.reiniciarBaseDatos();
+                vaciarArchivosInternos();
+                seleccionArchivos.clear();
+                seleccionandoArchivos = false;
                 mostrarTrabajadores();
-                aviso("Base reiniciada: los ID comienzan en 1");
+                aviso("Base reiniciada y archivos temporales borrados: los ID comienzan en 1");
             }
         });
         si.setBackground(tarjeta(PELIGRO, 0, 8, 0));
@@ -3868,10 +3874,18 @@ public class MainActivity extends Activity {
             rb.setTextColor(TEXTO);
             rb.setCompoundDrawablesWithIntrinsicBounds(iconoBlanco(iconosFormato[i]), null, null, null);
             rb.setCompoundDrawablePadding(dp(8));
-            if (i == 0) rb.setChecked(true);
+            if (i == formatoExportarSeleccionado) rb.setChecked(true);
             efectoPresionado(rb);
             grupo.addView(rb);
         }
+        // Recuerda la opción elegida aunque se reconstruya la pantalla tras guardar.
+        grupo.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(RadioGroup group, int checkedId) {
+                if (checkedId >= 100 && checkedId <= 104) {
+                    formatoExportarSeleccionado = checkedId - 100;
+                }
+            }
+        });
         v.addView(conMargen(grupo, 10));
 
         v.addView(conMargen(etiqueta(
@@ -3916,14 +3930,10 @@ public class MainActivity extends Activity {
         listaArchivos.setSelector(new ColorDrawable(Color.TRANSPARENT));
         final List<File> archivos = new ArrayList<File>();
         Map<String, File> vistos = new LinkedHashMap<String, File>();
-        // Primero los archivos realmente guardados: son los que el usuario ve en su carpeta.
-        // La copia temporal interna del mismo nombre no se muestra dos veces.
+        // Solo se listan los archivos guardados en el teléfono. Las copias de
+        // trabajo de /files/exports siguen generándose, pero nunca se muestran.
         for (File f : archivosGuardados()) {
             vistos.put(claveArchivo(f), f);
-        }
-        for (File f : Exporters.listarArchivos(this)) {
-            String clave = claveArchivo(f);
-            if (!vistos.containsKey(clave)) vistos.put(clave, f);
         }
         archivos.addAll(vistos.values());
         if (archivos.isEmpty()) {
@@ -4194,6 +4204,7 @@ public class MainActivity extends Activity {
         else if (id == 104) fmt = Exporters.FMT_DB3;
         else fmt = Exporters.FMT_DBF_V1;
 
+        formatoExportarSeleccionado = fmt;
         if (filas.isEmpty() && fmt != Exporters.FMT_DB3) {
             aviso("No hay filas de acreditación para exportar");
             return;
@@ -4325,6 +4336,24 @@ public class MainActivity extends Activity {
             if (f.exists()) lista.add(f);
         }
         return lista;
+    }
+
+    /** Borra todas las copias de trabajo de files/exports al reiniciar la base. */
+    private void vaciarArchivosInternos() {
+        File raiz = new File(getFilesDir(), "exports");
+        File[] contenido = raiz.listFiles();
+        if (contenido == null) return;
+        for (File f : contenido) borrarRecursivo(f);
+    }
+
+    private void borrarRecursivo(File f) {
+        if (f.isDirectory()) {
+            File[] hijos = f.listFiles();
+            if (hijos != null) {
+                for (File h : hijos) borrarRecursivo(h);
+            }
+        }
+        if (f.exists()) f.delete();
     }
 
     /** Bytes totales de una lista, usando el tamaño guardado si el sistema no lo expone. */
@@ -4923,12 +4952,17 @@ public class MainActivity extends Activity {
             String nombre = entrada.getKey();
             if (nombre.endsWith("_ruta") || nombre.endsWith("_size")) continue;
             if (!(entrada.getValue() instanceof String)) continue;
+            String valor = (String) entrada.getValue();
+            String nombreDoc = nombreDocumento(Uri.parse(valor));
+            // Si al guardar el sistema renombró el archivo (nomina_1.zip, ...),
+            // este registro apunta al mismo documento con otro nombre: no es una fila real.
+            if (nombreDoc != null && !nombreDoc.equals(nombre)) continue;
             String carpeta = prefs.getString(nombre + "_ruta", null);
             if (carpeta == null || carpeta.isEmpty()) continue;
             File archivo = new File(carpeta, nombre);
             // Si el archivo fue borrado desde el administrador de archivos, se
             // descarta y se elimina su registro para que no reaparezca al abrir.
-            if (!archivo.exists() && !documentoExiste((String) entrada.getValue())) {
+            if (!archivo.exists() && !documentoExiste(valor)) {
                 if (limpieza == null) limpieza = prefs.edit();
                 limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
                 continue;

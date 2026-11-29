@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 19
+
+- Corrección de texto: **SQLlite / SQLLite** pasan a **SQLite** en los botones de importación/exportación y en el histórico.
+- En **EXPORTAR**, la opción elegida (DBF v1, DBF v2, XML, CSV o SQLite) se conserva al cerrar **EXPORTACIÓN COMPLETADA**; ya no vuelve a **DBF v1 (3 columnas)**.
+- La lista de archivos generados muestra únicamente los archivos guardados en el teléfono; las copias de trabajo internas de `files/exports` siguen creándose pero no se listan.
+- **ELIMINAR DATOS → Todo Nuevo → Sí** borra también todas las copias internas de `files/exports` junto con la base de datos.
+
 ## 1.0.3 — compilación 18
 
 - Botones con el acento del tema contrario: **+ Acreditar todos los trabajadores**, **Seleccionar**, los que incluyen **Guardar**, **Compartir archivo** y **Exportar archivo acreditación bancaria (nomina.zip)**.
@@ -55,14 +62,14 @@
 
 ## 1.0.3 — compilación 9
 
-- El botón **Exportar** abre ahora un modal como el de importación, con las opciones **Exportar Acreditaciones** y **Exportar Base de Datos (SQLlite)**.
+- El botón **Exportar** abre ahora un modal como el de importación, con las opciones **Exportar Acreditaciones** y **Exportar Base de Datos (SQLite)**.
 - La opción de base de datos guarda una copia `nomina.db3` en la carpeta que elija el usuario.
 
 ## 1.0.3 — compilación 8
 
 - El menú lateral cambia la sección **DATOS** por **Procesamiento**.
 - Las opciones de esa sección se llaman ahora **Exportar Datos ACREDITACIÓN** e **Importar DATOS BASE DATOS**.
-- El modal de importación incluye el botón verde **Importar Base de Datos (SQLLite)**, que carga trabajadores y acreditaciones desde una copia `.db3`.
+- El modal de importación incluye el botón verde **Importar Base de Datos (SQLite)**, que carga trabajadores y acreditaciones desde una copia `.db3`.
 
 ## 1.0.3 — compilación 6
 
