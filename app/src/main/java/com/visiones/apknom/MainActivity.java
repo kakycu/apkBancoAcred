@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { mostrarAcreditaciones(); }
         });
         navExportar = boton("Exportar", new View.OnClickListener() {
-            @Override public void onClick(View v) { mostrarExportar(); }
+            @Override public void onClick(View v) { modalExportar(); }
         });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
                 dp(62), 1f);
@@ -398,12 +398,12 @@ public class MainActivity extends Activity {
         });
         contenidoMenu.addView(seccionMenu("PROCESAMIENTO"));
         agregarItemMenu(contenidoMenu, cerrar, "Exportar Datos ACREDITACIÓN", "fa_export", 0, new Runnable() {
-            @Override public void run() { mostrarExportar(); }
+            @Override public void run() { modalExportar(); }
         });
         agregarItemMenu(contenidoMenu, cerrar, "Importar DATOS BASE DATOS", "fa_download", 0, new Runnable() {
             @Override public void run() { modalImportar(); }
         });
-        agregarItemMenu(contenidoMenu, cerrar, "Eliminar", "fa_database", BS_DANGER, new Runnable() {
+        agregarItemMenu(contenidoMenu, cerrar, "Eliminar Datos", "fa_database", BS_DANGER, new Runnable() {
             @Override public void run() { modalMantenimiento(); }
         });
 
@@ -686,7 +686,7 @@ public class MainActivity extends Activity {
                         elegirArchivo(REQ_IMPORT_ACREDITACIONES);
                     }
                 }));
-        botones.addView(botonOpcion("Importar Base de Datos (SQLLite)",
+        botones.addView(botonOpcion("Importar Base de Datos (SQLlite)",
                 drawableId("fa_database"), BS_SUCCESS, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
@@ -2541,7 +2541,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View view) { editarAcreditacion(null); }
         });
         Button irExportar = boton("Exportar", new View.OnClickListener() {
-            @Override public void onClick(View view) { mostrarExportar(); }
+            @Override public void onClick(View view) { modalExportar(); }
         });
         Button autoTodos = boton("+ Acreditar todos los trabajadores", new View.OnClickListener() {
             @Override public void onClick(View view) { modalAcreditarTodos(); }

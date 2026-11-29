@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 9
+
+- El botón **Exportar** abre ahora un modal como el de importación, con las opciones **Exportar Acreditaciones** y **Exportar Base de Datos (SQLlite)**.
+- La opción de base de datos guarda una copia `nomina.db3` en la carpeta que elija el usuario.
+
 ## 1.0.3 — compilación 8
 
 - El menú lateral cambia la sección **DATOS** por **Procesamiento**.
