@@ -71,7 +71,7 @@ public class SplashActivity extends Activity {
     private FrameLayout raiz;
     private ValueAnimator brillo;
     private ValueAnimator pulso;
-    private ValueAnimator resplandor;
+    private BrilloLetras brilloTexto;
 
     @Override
     protected void onDestroy() {
@@ -98,7 +98,7 @@ public class SplashActivity extends Activity {
     private void cancelarAnimaciones() {
         if (brillo != null) brillo.cancel();
         if (pulso != null) pulso.cancel();
-        if (resplandor != null) resplandor.cancel();
+        if (brilloTexto != null) brilloTexto.detener();
     }
 
     @Override
@@ -456,30 +456,18 @@ public class SplashActivity extends Activity {
                     @Override public void onAnimationEnd(Animator a) {
                         if (!activa) return;
                         textoActual = "BASE DE DATOS PREPARADA";
-                        estado.setText(textoActual);
                         estado.setTextColor(VERDE_BRILLO);
                         estado.setTypeface(null, android.graphics.Typeface.BOLD);
-                        estado.setLetterSpacing(0.1f);
+                        estado.setLetterSpacing(0.01f);
                         estado.setAlpha(1f);
                         estado.setTranslationY(0);
+                        estado.setScaleX(1f);
+                        estado.setScaleY(1f);
+                        estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
 
-                        // Resplandor más pronunciado del texto final.
-                        resplandor = ValueAnimator.ofFloat(0f, 1f);
-                        resplandor.setDuration(1300);
-                        resplandor.setRepeatCount(ValueAnimator.INFINITE);
-                        resplandor.setRepeatMode(ValueAnimator.REVERSE);
-                        resplandor.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                            @Override public void onAnimationUpdate(ValueAnimator v) {
-                                if (!activa) return;
-                                float t = (Float) v.getAnimatedValue();
-                                estado.setTextColor(mezclar(VERDE_BRILLO, 0xFFB6FFC8, t));
-                                estado.setShadowLayer(dp(6) + (dp(26) - dp(6)) * t, 0, 0,
-                                        Color.argb((int) (120 + 135 * t), 29, 233, 182));
-                                estado.setScaleX(1f + 0.015f * t);
-                                estado.setScaleY(1f + 0.015f * t);
-                            }
-                        });
-                        resplandor.start();
+                        // Brillo de letra en letra, igual que «Pensando 3s».
+                        brilloTexto = new BrilloLetras(estado, textoActual, VERDE_BRILLO);
+                        brilloTexto.iniciar();
 
                         aparecer(entrar);
                         aparecer(cerrar);
@@ -500,15 +488,16 @@ public class SplashActivity extends Activity {
     private void aplicarEstadoFinal(TextView estado, Button entrar, Button cerrar, View halo) {
         textoActual = "BASE DE DATOS PREPARADA";
         transicionActiva = false;
-        estado.setText(textoActual);
         estado.setTextColor(VERDE_BRILLO);
         estado.setTypeface(null, Typeface.BOLD);
-        estado.setLetterSpacing(0.1f);
+        estado.setLetterSpacing(0.01f);
         estado.setAlpha(1f);
         estado.setTranslationY(0);
         estado.setScaleX(1f);
         estado.setScaleY(1f);
         estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
+        brilloTexto = new BrilloLetras(estado, textoActual, VERDE_BRILLO);
+        brilloTexto.aplicarBase();
 
         entrar.setVisibility(View.VISIBLE);
         entrar.setAlpha(1f);
@@ -582,13 +571,6 @@ public class SplashActivity extends Activity {
 
     private int dp(int valor) {
         return (int) (valor * getResources().getDisplayMetrics().density);
-    }
-
-    private static int mezclar(int a, int b, float t) {
-        return Color.rgb(
-                (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t),
-                (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t),
-                (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
     }
 
     /** Relleno de la barra: degradado de 5 paradas + brillo que se desplaza. */

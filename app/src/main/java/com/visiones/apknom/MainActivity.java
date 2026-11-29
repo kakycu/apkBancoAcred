@@ -883,15 +883,18 @@ public class MainActivity extends Activity {
         }
 
         TextView nombre = new TextView(this);
-        nombre.setText("Visiones BancoAcred");
         nombre.setTextSize(21);
         nombre.setTypeface(null, android.graphics.Typeface.BOLD);
-        nombre.setTextColor(TEXTO);
         nombre.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpNombre = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpNombre.topMargin = dp(10);
         cuerpo.addView(nombre, lpNombre);
+        final BrilloLetras brilloNombre = new BrilloLetras(nombre, "Visiones BancoAcred", ACENTO);
+        brilloNombre.iniciar();
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { brilloNombre.detener(); }
+        });
 
         TextView version = new TextView(this);
         version.setText(AppInfo.linea(this) + " · Base de datos local SQLite");
@@ -928,6 +931,14 @@ public class MainActivity extends Activity {
         lpAutor.topMargin = dp(14);
         cuerpo.addView(autor, lpAutor);
 
+        Button actualizar = boton("Actualizar", new View.OnClickListener() {
+            @Override public void onClick(View v) { }
+        });
+        actualizar.setBackground(tarjeta(ACENTO, 0, 8, 0));
+        actualizar.setTypeface(null, android.graphics.Typeface.BOLD);
+        actualizar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_download")), null, null, null);
+
         Button cerrar = boton("Cerrar", new View.OnClickListener() {
             @Override public void onClick(View v) { dialog.dismiss(); }
         });
@@ -935,10 +946,24 @@ public class MainActivity extends Activity {
         cerrar.setTypeface(null, android.graphics.Typeface.BOLD);
         cerrar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_xmark")), null, null, null);
-        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
+
+        // Los dos botones van uno al lado del otro, con el mismo ancho.
+        LinearLayout filaBotones = new LinearLayout(this);
+        filaBotones.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpCerrar.topMargin = dp(16);
-        cuerpo.addView(cerrar, lpCerrar);
+        lpFila.topMargin = dp(16);
+        cuerpo.addView(filaBotones, lpFila);
+
+        LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpActualizar.setMargins(0, 0, dp(6), 0);
+        filaBotones.addView(actualizar, lpActualizar);
+
+        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpCerrar.setMargins(dp(6), 0, 0, 0);
+        filaBotones.addView(cerrar, lpCerrar);
 
         caja.addView(cuerpo);
         mostrarModal(dialog, caja, 420);
@@ -1200,6 +1225,22 @@ public class MainActivity extends Activity {
         b.setBackground(tarjeta(BARRA, BORDE, 9, 1));
         b.setPadding(dp(6), dp(6), dp(6), dp(6));
         b.setContentDescription("Cerrar");
+        b.setOnClickListener(listener);
+        efectoPresionado(b);
+        return b;
+    }
+
+    /** Botón cuadrado de acción rápida con el glifo centrado y sin texto. */
+    private ImageButton botonAccionIcono(int idIcono, int fondo, int borde, int tamIcono,
+                                         String descripcion, View.OnClickListener listener) {
+        ImageButton b = new ImageButton(this);
+        Drawable d = iconoBlanco(idIcono);
+        if (d != null) d.setBounds(0, 0, tamIcono, tamIcono);
+        b.setImageDrawable(d);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setBackground(tarjeta(fondo, borde, 8, borde == 0 ? 0 : 2));
+        b.setPadding(dp(4), dp(4), dp(4), dp(4));
+        b.setContentDescription(descripcion);
         b.setOnClickListener(listener);
         efectoPresionado(b);
         return b;
@@ -1661,6 +1702,7 @@ public class MainActivity extends Activity {
     private LinearLayout filaConEtiquetas(String[] etiquetas, View... vistas) {
         LinearLayout fila = new LinearLayout(this);
         fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < vistas.length; i++) {
             LinearLayout celda = new LinearLayout(this);
             celda.setOrientation(LinearLayout.VERTICAL);
@@ -1670,15 +1712,16 @@ public class MainActivity extends Activity {
             titulo.setSingleLine(true);
             celda.addView(titulo, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            boolean esBoton = vistas[i] instanceof Button;
+            boolean esBoton = vistas[i] instanceof Button || vistas[i] instanceof ImageButton;
             LinearLayout.LayoutParams pb = new LinearLayout.LayoutParams(
                     esBoton ? dp(72) : ViewGroup.LayoutParams.MATCH_PARENT,
                     esBoton ? dp(64) : ViewGroup.LayoutParams.WRAP_CONTENT);
             pb.gravity = Gravity.CENTER_HORIZONTAL;
             celda.addView(vistas[i], pb);
-            LinearLayout.LayoutParams pc = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            pc.setMargins(dp(2), 0, dp(2), 0);
+            LinearLayout.LayoutParams pc = esBoton
+                    ? new LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            pc.setMargins(dp(1), 0, dp(1), 0);
             fila.addView(celda, pc);
         }
         return fila;
@@ -3293,7 +3336,7 @@ public class MainActivity extends Activity {
         final LinearLayout barraEstado = new LinearLayout(this);
         barraEstado.setOrientation(LinearLayout.VERTICAL);
         barraEstado.setBackgroundColor(BARRA);
-        barraEstado.setPadding(dp(14), dp(8), dp(14), dp(8));
+        barraEstado.setPadding(dp(14), dp(4), dp(14), dp(4));
         View separadorEstado = new View(this);
         separadorEstado.setBackgroundColor(BORDE);
         barraEstado.addView(separadorEstado,
@@ -3409,51 +3452,43 @@ public class MainActivity extends Activity {
         accionesArchivos.addView(conMargen(fila(todosArchivos, ningunoArchivos), 0));
         accionesArchivos.addView(conMargen(fila(eliminarArchivos, cancelarArchivos), 10));
 
-        // Acciones rápidas de la barra inferior fija.
-        final Button barraTodo = boton("Todo", new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                for (File f : archivos) seleccionArchivos.add(f.getAbsolutePath());
-                refrescarArchivos.run();
-            }
-        });
-        final Button barraCompartir = boton("Compartir", new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                List<File> marcados = archivosMarcados();
-                if (marcados.isEmpty()) {
-                    aviso("Marque al menos un archivo");
-                    return;
-                }
-                mostrarCompartirArchivo(marcados);
-            }
-        });
-        final Button barraBorrar = boton("Borrar", new View.OnClickListener() {
-            @Override public void onClick(View view) { eliminarArchivos.performClick(); }
-        });
-        final Button barraSalir = boton("Salir", new View.OnClickListener() {
-            @Override public void onClick(View view) { cancelarArchivos.performClick(); }
-        });
-        barraBorrar.setBackground(tarjeta(PELIGRO, 0, 8, 0));
-        barraSalir.setBackground(tarjeta(BARRA, BORDE, 8, 1));
-
-        // Cada botón queda representado por su icono y por una etiqueta legible
-        // encima, porque en vertical el texto dentro del botón se pierde.
-        String[] nombresBarra = {"MARCAR TODO", "COMPARTIR", "BORRAR", "SALIR"};
+        // Acciones rápidas de la barra inferior fija: icono centrado, sin texto.
+        String[] nombresBarra = {"MARCAR TODO", "COMPARTIR", "BORRAR", "CERRAR"};
         String[] descBarra = {"Marcar todos los archivos", "Compartir archivos marcados",
-                "Borrar archivos marcados", "Salir de la selección"};
+                "Borrar archivos marcados", "Cerrar selección"};
         int[] iconosBarra = {drawableId("fa_check"), drawableId("fa_share"),
                 drawableId("fa_trash"), drawableId("fa_xmark")};
-        Button[] botonesBarra = {barraTodo, barraCompartir, barraBorrar, barraSalir};
-        for (Button b : botonesBarra) {
-            b.setMinWidth(0);
-            b.setMinimumWidth(0);
-        }
-        for (int i = 0; i < botonesBarra.length; i++) {
-            botonesBarra[i].setText("");
-            botonesBarra[i].setContentDescription(descBarra[i]);
-            botonesBarra[i].setGravity(Gravity.CENTER);
-            botonesBarra[i].setCompoundDrawablesWithIntrinsicBounds(
-                    iconoBlanco(iconosBarra[i]), null, null, null);
-            botonesBarra[i].setPadding(dp(6), dp(8), dp(6), dp(8));
+        int[] fondosBarra = {ACENTO, ACENTO, PELIGRO, BARRA};
+        View.OnClickListener[] listenersBarra = {
+            new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    for (File f : archivos) seleccionArchivos.add(f.getAbsolutePath());
+                    refrescarArchivos.run();
+                }
+            },
+            new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    List<File> marcados = archivosMarcados();
+                    if (marcados.isEmpty()) {
+                        aviso("Marque al menos un archivo");
+                        return;
+                    }
+                    mostrarCompartirArchivo(marcados);
+                }
+            },
+            new View.OnClickListener() {
+                @Override public void onClick(View view) { eliminarArchivos.performClick(); }
+            },
+            new View.OnClickListener() {
+                @Override public void onClick(View view) { cancelarArchivos.performClick(); }
+            }
+        };
+        ImageButton[] botonesBarra = new ImageButton[iconosBarra.length];
+        for (int i = 0; i < iconosBarra.length; i++) {
+            boolean cerrar = i == iconosBarra.length - 1;
+            botonesBarra[i] = botonAccionIcono(iconosBarra[i], fondosBarra[i],
+                    cerrar ? Color.WHITE : 0, cerrar ? dp(20) : dp(18),
+                    descBarra[i], listenersBarra[i]);
         }
 
         LinearLayout infoBarra = new LinearLayout(this);
@@ -3469,8 +3504,8 @@ public class MainActivity extends Activity {
         etiquetaAcciones.setGravity(Gravity.CENTER);
         etiquetaBotonesBarraExportar = etiquetaAcciones;
         botonesBarraExportar = filaConEtiquetas(nombresBarra, botonesBarra);
-        barraEstado.addView(conMargen(etiquetaBotonesBarraExportar, 6));
-        barraEstado.addView(conMargen(botonesBarraExportar, 4));
+        barraEstado.addView(conMargen(etiquetaBotonesBarraExportar, 2));
+        barraEstado.addView(conMargen(botonesBarraExportar, 1));
 
         if (!archivos.isEmpty()) {
             // Las acciones de selección solo se muestran en la barra inferior fija.
