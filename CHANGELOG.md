@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 1.0.3 · compilación 16
+
+- Control de actualizaciones al entrar en la app (después del splash): consulta a la última Release de GitHub.
+- Modal de actualización rediseñado: icono de la app, versión actual → nueva, fecha, tamaño y barra de progreso.
+- Descarga del APK desde la propia aplicación con DownloadManager; al descargar solo se muestra **Cancelar**.
+- Al cancelar o cerrar el diálogo durante la descarga se detiene y aparece el aviso **Descarga Cancelada**.
+- Modal sin conexión con iconos en **Reintentar** y **Cancelar**.
+- **Más tarde** incluye icono de reloj y **Actualizar** icono de descarga.
+- El modal **Sobre...** tiene un único botón **Buscar Actualizaciones** (se eliminó **Cerrar**).
+- El menú lateral y **Sobre...** muestran la versión completa, por ejemplo `v1.0.3-b15`.
+
 ## 1.0.3 — compilación 14
 
 - El acento del tema **AZUL** vuelve al azul original (`#2F9BFF` / `#175A96`).

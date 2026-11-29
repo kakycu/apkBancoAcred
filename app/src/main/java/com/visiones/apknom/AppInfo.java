@@ -40,6 +40,11 @@ public final class AppInfo {
         return segunda < 0 ? completa : completa.substring(0, segunda);
     }
 
+    /** Versión completa con compilación, por ejemplo v1.0.3-b15. */
+    public static String versionCompleta(Context contexto) {
+        return "v" + version(contexto) + "-b" + compilacion(contexto);
+    }
+
     /** Línea corta que se muestra en la portada, el splash y el modal «Sobre...». */
     public static String linea(Context contexto) {
         return "Versión " + versionBase(contexto) + " · Compilación " + compilacion(contexto);

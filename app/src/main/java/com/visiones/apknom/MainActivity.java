@@ -1,7 +1,9 @@
 package com.visiones.apknom;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
+import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.ClipData;
 import android.content.ContentValues;
@@ -11,6 +13,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.PorterDuff;
@@ -22,6 +25,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.CancellationSignal;
 import android.os.Environment;
 import android.os.ParcelFileDescriptor;
@@ -58,6 +62,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
@@ -270,6 +275,658 @@ public class MainActivity extends Activity {
         setContentView(raiz);
         InsetsSistema.respetar(raiz);
         mostrarTrabajadores();
+
+        // Al entrar en la app (después del splash) se busca una versión nueva.
+        if (savedInstanceState == null) comprobarActualizacion();
+    }
+
+    // ------------------------------------------------------------------
+    // Aviso de actualización y de falta de conexión
+    // ------------------------------------------------------------------
+
+    private boolean consultaEnCurso = false;
+    private DownloadManager gestorDescargas;
+    private long idDescargaActiva = -1L;
+
+    /** Cancela la descarga en curso y avisa al usuario. */
+    private void cancelarDescargaActiva() {
+        if (idDescargaActiva >= 0 && gestorDescargas != null) {
+            gestorDescargas.remove(idDescargaActiva);
+        }
+        idDescargaActiva = -1L;
+        Toast.makeText(this, "Descarga Cancelada", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Consulta la última Release y muestra el aviso correspondiente. */
+    private void comprobarActualizacion() {
+        if (consultaEnCurso) return;
+        consultaEnCurso = true;
+        Actualizaciones.buscar(this, new Actualizaciones.Listener() {
+            @Override public void alTerminar(Actualizaciones.Resultado resultado) {
+                consultaEnCurso = false;
+                android.util.Log.i("BancoAcred", "Actualizaciones: " + resultado.estado
+                        + (resultado.info == null ? "" : " " + resultado.info.etiqueta));
+                if (isFinishing() || isDestroyed()) return;
+                switch (resultado.estado) {
+                    case ACTUALIZACION:
+                        mostrarDialogoActualizacion(resultado.info);
+                        break;
+                    case SIN_CONEXION:
+                        mostrarDialogoSinConexion();
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
+    }
+
+    /** Modal de actualización: diseño moderno y descarga real con progreso. */
+    private void mostrarDialogoActualizacion(final Actualizaciones.Info info) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        // Tarjeta oscura redondeada con borde tenue.
+        FrameLayout tarjeta = new FrameLayout(this);
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1C1C24, 0xFF14141A});
+        fondo.setCornerRadius(dp(32));
+        fondo.setStroke(dp(1), 0x14FFFFFF);
+        tarjeta.setBackground(fondo);
+        tarjeta.setElevation(dp(24));
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setPadding(dp(22), dp(22), dp(22), dp(22));
+        tarjeta.addView(caja, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Cierre (cancelar) en la esquina superior derecha.
+        ImageButton cerrarX = new ImageButton(this);
+        cerrarX.setImageResource(drawableId("fa_xmark"));
+        cerrarX.setColorFilter(TEXTO_SUAVE);
+        GradientDrawable fondoX = new GradientDrawable();
+        fondoX.setShape(GradientDrawable.OVAL);
+        fondoX.setColor(0x0FFFFFFF);
+        fondoX.setStroke(dp(1), 0x14FFFFFF);
+        cerrarX.setBackground(fondoX);
+        cerrarX.setPadding(dp(8), dp(8), dp(8), dp(8));
+        cerrarX.setContentDescription("Cancelar");
+        cerrarX.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (idDescargaActiva >= 0) cancelarDescargaActiva();
+                dialog.dismiss();
+            }
+        });
+        FrameLayout.LayoutParams lpX = new FrameLayout.LayoutParams(dp(32), dp(32));
+        lpX.gravity = Gravity.TOP | Gravity.RIGHT;
+        lpX.setMargins(0, dp(18), dp(18), 0);
+        tarjeta.addView(cerrarX, lpX);
+
+        // Cabecera en una sola línea: icono, títulos y distintivo de versión.
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoIcono = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{mezclar(ACENTO, Color.WHITE, 0.30f), ACENTO});
+        fondoIcono.setCornerRadius(dp(14));
+        ImageView icono = new ImageView(this);
+        icono.setImageResource(drawableId("visioneslogo"));
+        icono.setAdjustViewBounds(true);
+        icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icono.setBackground(fondoIcono);
+        icono.setPadding(dp(4), dp(4), dp(4), dp(4));
+        cabecera.addView(icono, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpTextos = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTextos.leftMargin = dp(14);
+        TextView titulo = new TextView(this);
+        titulo.setText("Actualización disponible");
+        titulo.setTextSize(17);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(Color.WHITE);
+        titulo.setSingleLine(true);
+        titulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        textos.addView(titulo);
+        TextView subtitulo = new TextView(this);
+        subtitulo.setText("Nueva versión lista para instalar");
+        subtitulo.setTextSize(12);
+        subtitulo.setTextColor(0xFF8B8B9A);
+        textos.addView(subtitulo);
+        cabecera.addView(textos, lpTextos);
+
+        // Distintivo con punto pulsante.
+        LinearLayout badge = new LinearLayout(this);
+        badge.setOrientation(LinearLayout.HORIZONTAL);
+        badge.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoBadge = new GradientDrawable();
+        fondoBadge.setCornerRadius(dp(100));
+        fondoBadge.setColor(conAlfa(ACENTO, 38));
+        fondoBadge.setStroke(dp(1), conAlfa(ACENTO, 77));
+        badge.setBackground(fondoBadge);
+        badge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        final View punto = new View(this);
+        GradientDrawable formaPunto = new GradientDrawable();
+        formaPunto.setShape(GradientDrawable.OVAL);
+        formaPunto.setColor(mezclar(ACENTO, Color.WHITE, 0.35f));
+        punto.setBackground(formaPunto);
+        badge.addView(punto, new LinearLayout.LayoutParams(dp(6), dp(6)));
+        TextView etiquetaVersion = new TextView(this);
+        etiquetaVersion.setText(info.etiqueta);
+        etiquetaVersion.setTextSize(11);
+        etiquetaVersion.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiquetaVersion.setTextColor(mezclar(ACENTO, Color.WHITE, 0.35f));
+        LinearLayout.LayoutParams lpEtiqueta = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpEtiqueta.leftMargin = dp(6);
+        badge.addView(etiquetaVersion, lpEtiqueta);
+        cabecera.addView(badge, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        final ValueAnimator brilloBadge = ValueAnimator.ofFloat(1f, 0.4f);
+        brilloBadge.setDuration(2000);
+        brilloBadge.setRepeatCount(ValueAnimator.INFINITE);
+        brilloBadge.setRepeatMode(ValueAnimator.REVERSE);
+        brilloBadge.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                punto.setAlpha((Float) a.getAnimatedValue());
+            }
+        });
+        if (escala > 0f) brilloBadge.start();
+        punto.setTag(brilloBadge);
+        caja.addView(cabecera, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Tarjeta de información: versión actual -> nueva y fecha.
+        LinearLayout infoCard = new LinearLayout(this);
+        infoCard.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable fondoInfo = new GradientDrawable();
+        fondoInfo.setCornerRadius(dp(18));
+        fondoInfo.setColor(0x08FFFFFF);
+        fondoInfo.setStroke(dp(1), 0x10FFFFFF);
+        infoCard.setBackground(fondoInfo);
+        infoCard.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams lpInfo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpInfo.topMargin = dp(18);
+        caja.addView(infoCard, lpInfo);
+
+        LinearLayout colVersion = new LinearLayout(this);
+        colVersion.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpCol = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f);
+        TextView lblActual = etiquetaInfo("VERSIÓN ACTUAL");
+        colVersion.addView(lblActual);
+        LinearLayout filaVersion = new LinearLayout(this);
+        filaVersion.setOrientation(LinearLayout.HORIZONTAL);
+        filaVersion.setGravity(Gravity.CENTER_VERTICAL);
+        TextView actual = new TextView(this);
+        actual.setText(AppInfo.versionCompleta(this));
+        actual.setTextSize(13);
+        actual.setTextColor(0xFF6B6B7D);
+        actual.setPaintFlags(actual.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        filaVersion.addView(actual);
+        TextView flecha = new TextView(this);
+        flecha.setText("  →  ");
+        flecha.setTextSize(13);
+        flecha.setTextColor(0xFF4A4A5C);
+        filaVersion.addView(flecha);
+        TextView nueva = new TextView(this);
+        nueva.setText(info.etiqueta);
+        nueva.setTextSize(14);
+        nueva.setTypeface(null, android.graphics.Typeface.BOLD);
+        nueva.setTextColor(mezclar(ACENTO, Color.WHITE, 0.35f));
+        filaVersion.addView(nueva);
+        colVersion.addView(filaVersion);
+        infoCard.addView(colVersion, lpCol);
+
+        LinearLayout colFecha = new LinearLayout(this);
+        colFecha.setOrientation(LinearLayout.VERTICAL);
+        colFecha.addView(etiquetaInfo("FECHA"));
+        TextView fecha = new TextView(this);
+        fecha.setText(info.fecha);
+        fecha.setTextSize(13);
+        fecha.setTextColor(Color.WHITE);
+        colFecha.addView(fecha);
+        infoCard.addView(colFecha, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Detalle de descarga: tamaño del APK.
+        LinearLayout detalle = new LinearLayout(this);
+        detalle.setOrientation(LinearLayout.HORIZONTAL);
+        detalle.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoDetalle = new GradientDrawable();
+        fondoDetalle.setCornerRadius(dp(18));
+        fondoDetalle.setColor(0x08FFFFFF);
+        fondoDetalle.setStroke(dp(1), 0x10FFFFFF);
+        detalle.setBackground(fondoDetalle);
+        detalle.setPadding(dp(18), dp(12), dp(18), dp(12));
+        LinearLayout.LayoutParams lpDetalle = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDetalle.topMargin = dp(10);
+        caja.addView(detalle, lpDetalle);
+        TextView tamano = new TextView(this);
+        tamano.setText("Tamaño");
+        tamano.setTextSize(13);
+        tamano.setTextColor(0xFFB8B8C8);
+        LinearLayout.LayoutParams lpTam = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        detalle.addView(tamano, lpTam);
+        TextView valorTamano = new TextView(this);
+        valorTamano.setText(tamanoTexto(info.size));
+        valorTamano.setTextSize(13);
+        valorTamano.setTypeface(null, android.graphics.Typeface.BOLD);
+        valorTamano.setTextColor(Color.WHITE);
+        detalle.addView(valorTamano, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Progreso de descarga.
+        LinearLayout progreso = new LinearLayout(this);
+        progreso.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpProgreso = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpProgreso.topMargin = dp(18);
+        caja.addView(progreso, lpProgreso);
+        LinearLayout etiquetas = new LinearLayout(this);
+        etiquetas.setOrientation(LinearLayout.HORIZONTAL);
+        TextView lblProgreso = new TextView(this);
+        lblProgreso.setText("Progreso de descarga");
+        lblProgreso.setTextSize(11);
+        lblProgreso.setTypeface(null, android.graphics.Typeface.BOLD);
+        lblProgreso.setTextColor(0xFF7A7A8C);
+        etiquetas.addView(lblProgreso, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView textoProgreso = new TextView(this);
+        textoProgreso.setText("0%");
+        textoProgreso.setTextSize(11);
+        textoProgreso.setTypeface(null, android.graphics.Typeface.BOLD);
+        textoProgreso.setTextColor(0xFF7A7A8C);
+        textoProgreso.setGravity(Gravity.RIGHT);
+        etiquetas.addView(textoProgreso, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        progreso.addView(etiquetas);
+        final ProgressBar barra = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        barra.setMax(100);
+        barra.getProgressDrawable().setColorFilter(ACENTO, PorterDuff.Mode.SRC_IN);
+        progreso.addView(barra, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
+
+        // Acciones: Más tarde y Actualizar; durante la descarga solo Cancelar.
+        final LinearLayout acciones = new LinearLayout(this);
+        acciones.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpAcciones = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpAcciones.topMargin = dp(20);
+        caja.addView(acciones, lpAcciones);
+
+        Button masTarde = botonDialogo("Más tarde", 0, 0x20FFFFFF, false);
+        masTarde.setTextColor(0xFFD0D0DC);
+        masTarde.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_clock"), 0xFFD0D0DC), null, null, null);
+        masTarde.setCompoundDrawablePadding(dp(8));
+        masTarde.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        acciones.addView(masTarde, new LinearLayout.LayoutParams(0, dp(50), 1f));
+
+        Button actualizar = botonDialogo("Actualizar", ACENTO,
+                mezclar(ACENTO, Color.WHITE, 0.18f), true);
+        actualizar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_download")), null, null, null);
+        actualizar.setCompoundDrawablePadding(dp(8));
+        LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        lpActualizar.leftMargin = dp(10);
+        acciones.addView(actualizar, lpActualizar);
+
+        final Button cancelarDescarga = botonDialogo("Cancelar", 0, 0x20FFFFFF, false);
+        cancelarDescarga.setTextColor(0xFFD0D0DC);
+        cancelarDescarga.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_xmark")), null, null, null);
+        cancelarDescarga.setCompoundDrawablePadding(dp(8));
+        cancelarDescarga.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lpCancelar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        lpCancelar.topMargin = dp(20);
+        caja.addView(cancelarDescarga, lpCancelar);
+
+        actualizar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                descargarActualizacion(info, barra, textoProgreso,
+                        acciones, cancelarDescarga);
+            }
+        });
+
+        mostrarDialogo(dialog, tarjeta);
+    }
+
+    private TextView etiquetaInfo(String texto) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(10);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setTextColor(0xFF7A7A8C);
+        return t;
+    }
+
+    private static String tamanoTexto(long bytes) {
+        if (bytes <= 0) return "2.7 MB";
+        if (bytes < 1024 * 1024) return (bytes / 1024) + " KB";
+        return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576f);
+    }
+
+    /** Descarga el APK con DownloadManager; mientras dura, solo se ve Cancelar. */
+    private void descargarActualizacion(final Actualizaciones.Info info, final ProgressBar barra,
+                                        final TextView textoProgreso, final LinearLayout acciones,
+                                        final Button cancelar) {
+        barra.setProgress(0);
+        textoProgreso.setText("0%");
+        acciones.setVisibility(View.GONE);
+        cancelar.setVisibility(View.VISIBLE);
+
+        final DownloadManager gestor = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        gestorDescargas = gestor;
+        final Handler manejador = new Handler();
+
+        final Runnable restaurar = new Runnable() {
+            @Override public void run() {
+                cancelar.setVisibility(View.GONE);
+                acciones.setVisibility(View.VISIBLE);
+            }
+        };
+
+        cancelar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                manejador.removeCallbacksAndMessages(null);
+                barra.setProgress(0);
+                textoProgreso.setText("0%");
+                restaurar.run();
+                cancelarDescargaActiva();
+            }
+        });
+
+        try {
+            DownloadManager.Request peticion = new DownloadManager.Request(Uri.parse(info.descarga));
+            peticion.setTitle("BancoAcred " + info.etiqueta);
+            peticion.setDescription("Descargando actualización…");
+            peticion.setMimeType("application/vnd.android.package-archive");
+            peticion.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            peticion.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                    "Visiones-BancoAcred.apk");
+            idDescargaActiva = gestor.enqueue(peticion);
+
+            manejador.post(new Runnable() {
+                @Override public void run() {
+                    if (idDescargaActiva < 0) return; // descarga cancelada desde la X del diálogo
+                    DownloadManager.Query consulta = new DownloadManager.Query();
+                    consulta.setFilterById(idDescargaActiva);
+                    Cursor cursor = gestor.query(consulta);
+                    boolean continuar = true;
+                    try {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int estado = cursor.getInt(cursor.getColumnIndex(
+                                    DownloadManager.COLUMN_STATUS));
+                            long recibidos = cursor.getLong(cursor.getColumnIndex(
+                                    DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                            long total = cursor.getLong(cursor.getColumnIndex(
+                                    DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                            int porcentaje = total > 0 ? (int) (recibidos * 100 / total) : 0;
+                            if (porcentaje > 100) porcentaje = 100;
+                            barra.setProgress(porcentaje);
+                            textoProgreso.setText(porcentaje + "%");
+                            if (estado == DownloadManager.STATUS_SUCCESSFUL) {
+                                continuar = false;
+                                textoProgreso.setText("Completado");
+                                Uri uri = gestor.getUriForDownloadedFile(idDescargaActiva);
+                                idDescargaActiva = -1L;
+                                abrirInstalador(uri);
+                            } else if (estado == DownloadManager.STATUS_FAILED) {
+                                continuar = false;
+                                idDescargaActiva = -1L;
+                                textoProgreso.setText("Error");
+                                Toast.makeText(MainActivity.this,
+                                        "No se pudo descargar la actualización",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        }
+                    } finally {
+                        if (cursor != null) cursor.close();
+                    }
+                    if (continuar) {
+                        manejador.postDelayed(this, 350);
+                    } else {
+                        restaurar.run();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            restaurar.run();
+            Toast.makeText(this, "No se pudo iniciar la descarga", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void abrirInstalador(Uri uri) {
+        if (uri == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "No se pudo abrir el instalador", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static int mezclar(int a, int b, float t) {
+        return Color.rgb(
+                (int) (Color.red(a) + (Color.red(b) - Color.red(a)) * t),
+                (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * t),
+                (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
+    }
+
+    /** Modal de aviso sin conexión: icono animado y botón Reintentar. */
+    private void mostrarDialogoSinConexion() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = tarjetaDialogo();
+        FrameLayout marco = circuloIcono("fa_wifi", 0xFFFF9F43, true);
+        caja.addView(marco, marcoParams());
+
+        caja.addView(tituloDialogo("Sin conexión a internet"), tituloParams());
+
+        TextView sub = new TextView(this);
+        sub.setText("No se pudo comprobar si hay una versión nueva. Revisa tu conexión y vuelve a intentarlo.");
+        sub.setTextSize(13);
+        sub.setTextColor(TEXTO_SUAVE);
+        sub.setGravity(Gravity.CENTER);
+        sub.setLineSpacing(0, 1.3f);
+        caja.addView(sub, subParams());
+
+        Button reintentar = botonDialogo("Reintentar", ACENTO, ACENTO_SUAVE, true);
+        reintentar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_rotate")), null, null, null);
+        reintentar.setCompoundDrawablePadding(dp(8));
+        reintentar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                comprobarActualizacion();
+            }
+        });
+        LinearLayout.LayoutParams lpReintentar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        lpReintentar.topMargin = dp(18);
+        caja.addView(reintentar, lpReintentar);
+
+        Button cancelar = botonDialogo("Cancelar", 0, 0, false);
+        cancelar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_xmark")), null, null, null);
+        cancelar.setCompoundDrawablePadding(dp(8));
+        cancelar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        LinearLayout.LayoutParams lpCancelar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        lpCancelar.topMargin = dp(4);
+        caja.addView(cancelar, lpCancelar);
+
+        mostrarDialogo(dialog, caja);
+    }
+
+    private LinearLayout tarjetaDialogo() {
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF1C1C24, 0xFF14141A});
+        fondo.setCornerRadius(dp(32));
+        fondo.setStroke(dp(1), 0x14FFFFFF);
+        caja.setBackground(fondo);
+        caja.setElevation(dp(24));
+        caja.setPadding(dp(22), dp(22), dp(22), dp(22));
+        return caja;
+    }
+
+    private TextView tituloDialogo(String texto) {
+        TextView titulo = new TextView(this);
+        titulo.setText(texto);
+        titulo.setTextSize(20);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(TEXTO);
+        titulo.setGravity(Gravity.CENTER);
+        return titulo;
+    }
+
+    private LinearLayout.LayoutParams tituloParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams subParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams marcoParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        return lp;
+    }
+
+    /** Círculo con un icono del tema y un latido suave mientras el modal está abierto. */
+    private FrameLayout circuloIcono(String nombreIcono, int color, boolean animar) {
+        final FrameLayout marco = new FrameLayout(this);
+        GradientDrawable circulo = new GradientDrawable();
+        circulo.setShape(GradientDrawable.OVAL);
+        circulo.setColor(conAlfa(color, 51));
+        circulo.setStroke(dp(1), conAlfa(color, 102));
+        View aro = new View(this);
+        aro.setBackground(circulo);
+        marco.addView(aro, new FrameLayout.LayoutParams(dp(64), dp(64)));
+
+        int id = drawableId(nombreIcono);
+        if (id != 0) {
+            ImageView icono = new ImageView(this);
+            Drawable dibujo = getDrawable(id).mutate();
+            dibujo.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            icono.setImageDrawable(dibujo);
+            marco.addView(icono, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+        }
+
+        float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (animar && escala > 0f) {
+            final ValueAnimator latido = ValueAnimator.ofFloat(0f, 1f);
+            latido.setDuration(1600);
+            latido.setRepeatCount(ValueAnimator.INFINITE);
+            latido.setRepeatMode(ValueAnimator.REVERSE);
+            latido.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    float t = (Float) a.getAnimatedValue();
+                    marco.setScaleX(1f + 0.06f * t);
+                    marco.setScaleY(1f + 0.06f * t);
+                    marco.setAlpha(0.75f + 0.25f * t);
+                }
+            });
+            latido.start();
+            marco.setTag(latido);
+        }
+        return marco;
+    }
+
+    private Button botonDialogo(String texto, int inicio, int fin, boolean relleno) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.setTextColor(relleno ? Color.WHITE : 0xFFD0D0DC);
+        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        if (relleno) {
+            GradientDrawable fondo = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{inicio, fin});
+            fondo.setCornerRadius(dp(100));
+            b.setBackground(fondo);
+            b.setElevation(dp(8));
+        } else {
+            GradientDrawable fondo = new GradientDrawable();
+            fondo.setCornerRadius(dp(100));
+            fondo.setColor(0x0DFFFFFF);
+            fondo.setStroke(dp(1), fin != 0 ? fin : 0x1AFFFFFF);
+            b.setBackground(fondo);
+        }
+        efectoPresionado(b);
+        return b;
+    }
+
+    private void mostrarDialogo(final Dialog dialog, final View caja) {
+        dialog.setContentView(caja);
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { cancelarLatidos(caja); }
+        });
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setDimAmount(0.62f);
+        }
+        dialog.show();
+        if (ventana != null) {
+            int ancho = Math.min(dp(410),
+                    getResources().getDisplayMetrics().widthPixels - dp(28));
+            ventana.setLayout(ancho, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    private static void cancelarLatidos(View vista) {
+        Object marca = vista.getTag();
+        if (marca instanceof ValueAnimator) ((ValueAnimator) marca).cancel();
+        if (vista instanceof ViewGroup) {
+            ViewGroup grupo = (ViewGroup) vista;
+            for (int i = 0; i < grupo.getChildCount(); i++) {
+                cancelarLatidos(grupo.getChildAt(i));
+            }
+        }
+    }
+
+    private static int conAlfa(int color, int alfa) {
+        return Color.argb(alfa, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    private static String recortar(String texto, int maximo) {
+        String limpio = texto.replace("\r", "").trim();
+        return limpio.length() <= maximo ? limpio : limpio.substring(0, maximo).trim() + "…";
     }
 
     private int drawableId(String nombre) {
@@ -369,7 +1026,7 @@ public class MainActivity extends Activity {
         nombre.setTextColor(TEXTO);
         textos.addView(nombre);
         TextView sub = new TextView(this);
-        sub.setText("v" + AppInfo.version(this));
+        sub.setText(AppInfo.versionCompleta(this));
         sub.setTextSize(13);
         sub.setTextColor(ACENTO);
         textos.addView(sub);
@@ -897,7 +1554,7 @@ public class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText(AppInfo.linea(this) + " · Base de datos local SQLite");
+        version.setText(AppInfo.versionCompleta(this) + " · Base de datos local SQLite");
         version.setTextSize(13);
         version.setTextColor(ACENTO);
         version.setGravity(Gravity.CENTER);
@@ -931,39 +1588,20 @@ public class MainActivity extends Activity {
         lpAutor.topMargin = dp(14);
         cuerpo.addView(autor, lpAutor);
 
-        Button actualizar = boton("Actualizar", new View.OnClickListener() {
-            @Override public void onClick(View v) { }
+        Button buscar = boton("Buscar Actualizaciones", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                comprobarActualizacion();
+            }
         });
-        actualizar.setBackground(tarjeta(ACENTO, 0, 8, 0));
-        actualizar.setTypeface(null, android.graphics.Typeface.BOLD);
-        actualizar.setCompoundDrawablesWithIntrinsicBounds(
-                iconoBlanco(drawableId("fa_download")), null, null, null);
-
-        Button cerrar = boton("Cerrar", new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
-        });
-        cerrar.setBackground(tarjeta(ACENTO, 0, 8, 0));
-        cerrar.setTypeface(null, android.graphics.Typeface.BOLD);
-        cerrar.setCompoundDrawablesWithIntrinsicBounds(
-                iconoBlanco(drawableId("fa_xmark")), null, null, null);
-
-        // Los dos botones van uno al lado del otro, con el mismo ancho.
-        LinearLayout filaBotones = new LinearLayout(this);
-        filaBotones.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
+        buscar.setBackground(tarjeta(ACENTO, 0, 8, 0));
+        buscar.setTypeface(null, android.graphics.Typeface.BOLD);
+        buscar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_rotate")), null, null, null);
+        LinearLayout.LayoutParams lpBuscar = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpFila.topMargin = dp(16);
-        cuerpo.addView(filaBotones, lpFila);
-
-        LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lpActualizar.setMargins(0, 0, dp(6), 0);
-        filaBotones.addView(actualizar, lpActualizar);
-
-        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lpCerrar.setMargins(dp(6), 0, 0, 0);
-        filaBotones.addView(cerrar, lpCerrar);
+        lpBuscar.topMargin = dp(16);
+        cuerpo.addView(buscar, lpBuscar);
 
         caja.addView(cuerpo);
         mostrarModal(dialog, caja, 420);

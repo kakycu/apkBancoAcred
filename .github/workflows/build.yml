@@ -46,7 +46,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content version.txt -Raw).Trim()
-          $code = (Get-Content version_code.txt -Raw).Trim()
+          # El versionCode es el número de compilación, para que el APK sepa su
+          # propia compilación (v1.0.3-b15) y pueda compararse con la última Release.
+          $code = $env:GITHUB_RUN_NUMBER
           "version=$version" >> $env:GITHUB_OUTPUT
           "code=$code" >> $env:GITHUB_OUTPUT
           "build=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT

@@ -329,10 +329,7 @@ public class SplashActivity extends Activity {
         final Button entrar = botonAccion("Entrar", VERDE, VERDE_OSCURO, "fa_enter");
         entrar.setVisibility(View.INVISIBLE);
         entrar.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(SplashActivity.this, MainActivity.class));
-                finish();
-            }
+            @Override public void onClick(View v) { entrarApp(); }
         });
         marcoEntrar.addView(entrar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
@@ -510,6 +507,11 @@ public class SplashActivity extends Activity {
         halo.setVisibility(View.VISIBLE);
         halo.setAlpha(0.25f);
         pulsarEntrar(entrar, halo);
+    }
+
+    private void entrarApp() {
+        startActivity(new Intent(SplashActivity.this, MainActivity.class));
+        finish();
     }
 
     private void aparecer(View vista) {

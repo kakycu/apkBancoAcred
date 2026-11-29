@@ -2,6 +2,7 @@ package com.visiones.apknom;
 
 import android.animation.ValueAnimator;
 import android.graphics.Color;
+import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.widget.TextView;
@@ -37,6 +38,13 @@ final class BrilloLetras {
     /** Arranca el recorrido continuo de izquierda a derecha. */
     void iniciar() {
         detener();
+        // Si el usuario desactivó las animaciones del sistema, se muestra el texto quieto.
+        float escala = Settings.Global.getFloat(vista.getContext().getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (escala == 0f) {
+            aplicarBase();
+            return;
+        }
         animador = ValueAnimator.ofFloat(0f, 1f);
         animador.setDuration(PERIODO);
         animador.setRepeatCount(ValueAnimator.INFINITE);
