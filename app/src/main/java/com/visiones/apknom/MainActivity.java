@@ -700,6 +700,50 @@ public class MainActivity extends Activity {
         mostrarModal(dialog, caja, 420);
     }
 
+    /** Modal no cerrable con las dos opciones de exportación de datos. */
+    private void modalExportar() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Exportar Datos",
+                "Seleccione qué desea exportar. Puede generar el archivo para acreditación "
+                        + "o guardar una copia completa de la base de datos SQLite (.db3).",
+                ACENTO, "fa_export");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Exportar Acreditaciones", drawableId("fa_money"),
+                ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        mostrarExportar();
+                    }
+                }));
+        botones.addView(botonOpcion("Exportar Base de Datos (SQLlite)",
+                drawableId("fa_database"), BS_SUCCESS, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        exportarBaseDatos();
+                    }
+                }));
+        botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Guarda una copia de la base de datos SQLite en la carpeta elegida por el usuario. */
+    private void exportarBaseDatos() {
+        try {
+            byte[] copia = Exporters.generarDb3(this);
+            Exporters.guardar(this, "nomina.db3", copia);
+            solicitarGuardado("nomina.db3", copia,
+                    "Copia completa de la base de datos SQLite");
+        } catch (Exception e) {
+            aviso("No se pudo exportar la base de datos: " + e.getMessage());
+        }
+    }
+
     /** Modal no cerrable que agrupa las operaciones de procesamiento de datos. */
     private void modalMantenimiento() {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
