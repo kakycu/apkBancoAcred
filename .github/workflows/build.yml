@@ -1,4 +1,5 @@
 name: Compilar APK BancoAcred
+run-name: "BancoAcred · compilación ${{ github.run_number }} (${{ github.ref_name }})"
 
 on:
   push:
@@ -88,23 +89,55 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Preparar descripción del Release
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          BUILD: ${{ steps.version.outputs.build }}
+        run: |
+          $rutaNotas = Join-Path $pwd 'release_notes.md'
+          $notas = if (Test-Path $rutaNotas) {
+            [System.IO.File]::ReadAllText($rutaNotas, [System.Text.Encoding]::UTF8).Trim()
+          } else {
+            'Actualización de la aplicación.'
+          }
+          $cuerpo = @"
+          # BancoAcred $env:VERSION — compilación $env:BUILD
+
+          $notas
+
+          <details>
+          <summary>Datos técnicos (para quien mantiene la app)</summary>
+
+          - versionName: ``$env:VERSION``
+          - versionCode: ``$env:CODE``
+          - Paquete: ``com.visiones.apknom``
+          - Firma: esquemas v2 y v3, un firmante
+          - Android mínimo: 6.0 (API 24), compilado con SDK 35
+          - Histórico completo: [CHANGELOG.md](https://github.com/kakycu/apkBancoAcred/blob/main/CHANGELOG.md)
+
+          </details>
+          "@
+          $rutaSalida = Join-Path $pwd 'notas_release.md'
+          [System.IO.File]::WriteAllText($rutaSalida, $cuerpo, (New-Object System.Text.UTF8Encoding($false)))
+
       - name: Publicar release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
-          CODE: ${{ steps.version.outputs.code }}
           BUILD: ${{ steps.version.outputs.build }}
         run: |
           $tag = "v$env:VERSION-b$env:BUILD"
-          $titulo = "BancoAcred v$env:VERSION (build $env:BUILD)"
-          Write-Host "versionCode=$env:CODE versionName=$env:VERSION"
+          $titulo = "BancoAcred v$env:VERSION — compilación $env:BUILD"
+          Write-Host "Publicando $tag con la descripción de release_notes.md"
           if (gh release view $tag 2>$null) {
             gh release upload $tag 'Visiones-BancoAcred.apk' --clobber
-            gh release edit $tag --title $titulo
+            gh release edit $tag --title $titulo --notes-file 'notas_release.md'
           } else {
             gh release create $tag 'Visiones-BancoAcred.apk' `
               --title $titulo `
-              --generate-notes `
+              --notes-file 'notas_release.md' `
               --target $env:GITHUB_SHA
           }

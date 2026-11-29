@@ -27,6 +27,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1
 
 Salida: `app/visiones-apknom.apk`, firmada con `app/debug.keystore` (alias `androiddebugkey`). No regenerar el keystore: eso cambiaría la firma.
 
+## Descripciones de cada compilación
+
+- `release_notes.md`: texto que ven los usuarios en el Release (qué incluye la app y cómo instalarla). Edítalo antes de hacer `push`.
+- `CHANGELOG.md`: historial de versiones en lenguaje claro.
+- El workflow genera el título `BancoAcred v<versión> — compilación <n>` y añade los datos técnicos (firma, `versionCode`, SDK) en una sección plegable del Release.
+- El nombre de cada ejecución en Actions es `BancoAcred · compilación <n> (rama)`.
+
 ## Estructura
 
 - `app/src/main/java/com/visiones/apknom/` — código Java (UI, SQLite, exportadores, temas).
