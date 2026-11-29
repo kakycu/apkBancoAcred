@@ -124,11 +124,13 @@ public class MainActivity extends Activity {
     private int TEXTO_SUAVE = 0xFFB8C4D0;
     private int BARRA = 0xFF333333;
 
-    // Colores Bootstrap (usados en los avisos, 100% locales)
-    private static final int BS_PRIMARY = 0xFF0D6EFD;
-    private static final int BS_SUCCESS = 0xFF198754;
+    // Avisos y botones especiales: verdes en el tema AZUL, azules en el OSCURO.
+    // El rojo se conserva para errores y eliminaciones.
+    private int BS_PRIMARY;
+    private int BS_SUCCESS;
     private static final int BS_DANGER = 0xFFDC3545;
-    private static final int BS_INFO = 0xFF0DCAF0;
+    private int BS_INFO;
+    private int COLOR_BLUETOOTH;
 
     private static final int REQ_IMPORT_TRABAJADORES = 2001;
     private static final int REQ_IMPORT_ACREDITACIONES = 2002;
@@ -174,6 +176,10 @@ public class MainActivity extends Activity {
         TEXTO = paleta.texto;
         TEXTO_SUAVE = paleta.textoSuave;
         BARRA = paleta.barra;
+        BS_PRIMARY = ACENTO;
+        BS_SUCCESS = ACENTO;
+        BS_INFO = ACENTO_SUAVE;
+        COLOR_BLUETOOTH = ACENTO;
         aplicarStatusBar();
 
         db = new DbHelper(this);
@@ -3158,7 +3164,7 @@ public class MainActivity extends Activity {
             rb.setId(100 + i);
             SpannableStringBuilder textoFormato = new SpannableStringBuilder(nombres[i]);
             if (i == Exporters.FMT_DBF_V1) {
-                // Toda la etiqueta va en negrita; "Predetrm." además en verde.
+                // Toda la etiqueta va en negrita; "Predetrm." usa el color del tema.
                 int inicio = textoFormato.length();
                 textoFormato.append("   Predetrm.");
                 textoFormato.setSpan(new StyleSpan(android.graphics.Typeface.BOLD),
@@ -3768,7 +3774,7 @@ public class MainActivity extends Activity {
                         compartirPorZapya(archivos);
                     }
                 }));
-        botones.addView(botonOpcion("Bluetooth", drawableId("fa_cloud"), 0xFF2F7DE1,
+        botones.addView(botonOpcion("Bluetooth", drawableId("fa_cloud"), COLOR_BLUETOOTH,
                 new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();

@@ -6,7 +6,7 @@ Visiones BancoAcred permite registrar trabajadores y emitir acreditaciones banca
 - **Acreditaciones:** importe, trabajador asociado y total general al final de la lista.
 - **Exportación:** DBF v1 y v2, XML, CSV (separador de coma), PDF, ZIP y base de datos SQLite (`nomina.db3`). El botón **EXPORTAR DATOS** abre un modal con acreditaciones, ficha de trabajadores en CSV y PDF, y copia de la base de datos. El CSV de trabajadores sigue el formato de `ejemplo_trabajadores.csv`.
 - **Importación:** CSV, XML, DBF v1, DBF v2 y copias SQLite (`.db3`). El formato se detecta solo y se valida el carné de 11 dígitos. Los ZIP no se importan.
-- **Interfaz:** menú **PROCESAMIENTO DE LOS DATOS** con **EXPORTAR DATOS**, **IMPORTAR DATOS** y **ELIMINAR DATOS**; temas claro y oscuro, orden de columnas, selección múltiple, lista de archivos sin duplicados y guardado en la carpeta `BancoAcred` de Documentos.
+- **Interfaz:** menú **PROCESAMIENTO DE LOS DATOS** con **EXPORTAR DATOS**, **IMPORTAR DATOS** y **ELIMINAR DATOS**; selector **OSCURO / AZUL** con botones y pestañas verdes en **AZUL** y azules en **OSCURO**, orden de columnas, selección múltiple, lista de archivos sin duplicados y guardado en la carpeta `BancoAcred` de Documentos.
 - **Pantallas:** la barra superior del sistema se respeta en Android 15/16 y el splash mantiene su progreso al girar el teléfono.
 - **Compartir:** correo (Gmail), WhatsApp, Zapya y Bluetooth desde la propia aplicación.
 

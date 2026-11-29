@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 12
+
+- El selector de apariencia vuelve a mostrar **OSCURO / AZUL**.
+- En el tema **AZUL**, los botones y las pestañas usan tonos verdes.
+- En el tema **OSCURO**, esos mismos botones y pestañas usan tonos azules.
+- Los colores de marca de Gmail, WhatsApp y Zapya, y el rojo de errores y eliminaciones, no cambian.
+
 ## 1.0.3 — compilación 11
 
 - El menú lateral usa ahora **PROCESAMIENTO DE LOS DATOS**, **EXPORTAR DATOS**, **IMPORTAR DATOS** y **ELIMINAR DATOS**.
