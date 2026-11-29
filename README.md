@@ -7,7 +7,7 @@ APK Android nativa (Java, sin librerías externas) para registrar trabajadores y
 - **Releases**: https://github.com/kakycu/apkBancoAcred/releases — APK firme lista para instalar.
 - **Artifacts de CI**: entra en la pestaña **Actions**, abre el workflow del commit y descarga `Visiones-BancoAcred-v...-b...`.
 
-Cada `push` dispara `.github/workflows/build.yml`: compila, firma, verifica y deja el APK descargable. Los `push` a `main` además publican un Release con tag `v1.0.3-b<n>`.
+Cada `push` dispara `.github/workflows/build.yml`: compila, firma, verifica y deja el APK descargable. Los `push` a `main` además publican un Release con tag `v1.0.3-b<n>`. La versión se lee de `version.txt` y `version_code.txt`, así que la APK de CI es idéntica a la local (`1.0.3`, `versionCode=3`); el número de build solo identifica la ejecución.
 
 ## Compilar en local (Windows)
 
@@ -38,4 +38,4 @@ Salida: `app/visiones-apknom.apk`, firmada con `app/debug.keystore` (alias `andr
 
 ## Versión
 
-La versión se toma del APK (`versionName` / `versionCode`). En CI el `versionCode` crece con el número de ejecución y el `versionName` se mantiene en `1.0.3`.
+La versión se toma del APK (`versionName` / `versionCode`) y se decide en `version.txt` (`1.0.3`) y `version_code.txt` (`3`). En CI el número de ejecución solo se usa en el tag del Release.

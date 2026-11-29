@@ -7,6 +7,10 @@ $ErrorActionPreference = "Continue"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
+if ([string]::IsNullOrWhiteSpace($VersionCode)) {
+    $archivoCodigo = Join-Path $root "version_code.txt"
+    if (Test-Path $archivoCodigo) { $VersionCode = (Get-Content $archivoCodigo -Raw).Trim() }
+}
 if ([string]::IsNullOrWhiteSpace($VersionCode)) { $VersionCode = "3" }
 if ([string]::IsNullOrWhiteSpace($VersionName)) {
     $archivoVersion = Join-Path $root "version.txt"

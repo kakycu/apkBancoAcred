@@ -45,9 +45,11 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content version.txt -Raw).Trim()
+          $code = (Get-Content version_code.txt -Raw).Trim()
           "version=$version" >> $env:GITHUB_OUTPUT
-          "code=$([int]$env:GITHUB_RUN_NUMBER + 2)" >> $env:GITHUB_OUTPUT
-          Write-Host "versionName=$version versionCode=$([int]$env:GITHUB_RUN_NUMBER + 2)"
+          "code=$code" >> $env:GITHUB_OUTPUT
+          "build=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT
+          Write-Host "versionName=$version versionCode=$code build=$env:GITHUB_RUN_NUMBER"
 
       - name: Preparar firma estable
         shell: pwsh
@@ -92,9 +94,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
           CODE: ${{ steps.version.outputs.code }}
+          BUILD: ${{ steps.version.outputs.build }}
         run: |
-          $tag = "v$env:VERSION-b$env:CODE"
-          $titulo = "BancoAcred v$env:VERSION (build $env:CODE)"
+          $tag = "v$env:VERSION-b$env:BUILD"
+          $titulo = "BancoAcred v$env:VERSION (build $env:BUILD)"
+          Write-Host "versionCode=$env:CODE versionName=$env:VERSION"
           if (gh release view $tag 2>$null) {
             gh release upload $tag 'Visiones-BancoAcred.apk' --clobber
             gh release edit $tag --title $titulo
