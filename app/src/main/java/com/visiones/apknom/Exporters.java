@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.pdf.PdfDocument;
 
 import com.visiones.apknom.DbHelper.Acreditacion;
+import com.visiones.apknom.DbHelper.Trabajador;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -230,6 +231,29 @@ public final class Exporters {
         return sb.toString().getBytes(Charset.forName("UTF-8"));
     }
 
+    /** CSV de trabajadores con el formato de ejemplo_trabajadores.csv. */
+    public static byte[] generarCsvTrabajadores(List<Trabajador> rows) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Nombre,1er Apellido,2do Apellido,No CI,Cuenta\n");
+        for (Trabajador t : rows) {
+            sb.append(csvCampo(t.nombre)).append(',')
+                    .append(csvCampo(t.apellido1)).append(',')
+                    .append(csvCampo(t.apellido2)).append(',')
+                    .append(csvCampo(t.ci)).append(',')
+                    .append(csvCampo(t.cuenta)).append('\n');
+        }
+        return sb.toString().getBytes(Charset.forName("UTF-8"));
+    }
+
+    private static String csvCampo(String s) {
+        String valor = nulo(s);
+        if (valor.indexOf(',') < 0 && valor.indexOf('"') < 0
+                && valor.indexOf('\n') < 0 && valor.indexOf('\r') < 0) {
+            return valor;
+        }
+        return '"' + valor.replace("\"", "\"\"") + '"';
+    }
+
     // ------------------------------------------------------------------
     // PDF / impresión
     // ------------------------------------------------------------------
@@ -339,6 +363,113 @@ public final class Exporters {
         doc.writeTo(out);
         doc.close();
         return out.toByteArray();
+    }
+
+    /** Ficha en PDF con todos los trabajadores: nombre, apellidos, carné y cuenta. */
+    public static byte[] generarFichaTrabajadoresPdf(Context ctx, List<Trabajador> rows)
+            throws IOException {
+        PdfDocument doc = new PdfDocument();
+        int ancho = 1240;
+        int alto = 1754;
+        int margen = 70;
+
+        Paint tituloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tituloPaint.setTextSize(34);
+        tituloPaint.setFakeBoldText(true);
+        tituloPaint.setColor(Color.rgb(25, 55, 85));
+
+        Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        subPaint.setTextSize(21);
+        subPaint.setColor(Color.rgb(80, 80, 80));
+
+        Paint cabeceraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cabeceraPaint.setTextSize(22);
+        cabeceraPaint.setFakeBoldText(true);
+        cabeceraPaint.setColor(Color.WHITE);
+
+        Paint cuerpoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cuerpoPaint.setTextSize(21);
+        cuerpoPaint.setColor(Color.rgb(30, 30, 30));
+
+        Paint piePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        piePaint.setTextSize(18);
+        piePaint.setColor(Color.rgb(110, 110, 110));
+
+        int numPagina = 1;
+        PdfDocument.Page pagina = doc.startPage(
+                new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+        Canvas c = pagina.getCanvas();
+        c.drawColor(Color.WHITE);
+
+        int tamanoIcono = 96;
+        Bitmap icono = iconoAplicacion(ctx, tamanoIcono);
+        int textoX = margen;
+        if (icono != null) {
+            c.drawBitmap(icono, margen, margen, null);
+            textoX = margen + tamanoIcono + 26;
+        }
+        int y = margen + 24;
+        c.drawText("Ficha de Datos de los Trabajadores", textoX, y, tituloPaint);
+        y += 36;
+        c.drawText("GENERADO: " + fechaLarga(), textoX, y, subPaint);
+        y += 30;
+        c.drawText("TRABAJADORES: " + rows.size(), textoX, y, subPaint);
+
+        y = Math.max(y + 44, margen + tamanoIcono + 28);
+        dibujarCabeceraTrabajadores(c, margen, ancho, y, cabeceraPaint);
+        y += 46;
+
+        for (int i = 0; i < rows.size(); i++) {
+            if (y > alto - margen - 90) {
+                c.drawText("Página " + numPagina, ancho - margen - 100,
+                        alto - margen + 10, piePaint);
+                doc.finishPage(pagina);
+                numPagina++;
+                pagina = doc.startPage(
+                        new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+                c = pagina.getCanvas();
+                c.drawColor(Color.WHITE);
+                y = margen;
+                dibujarCabeceraTrabajadores(c, margen, ancho, y, cabeceraPaint);
+                y += 46;
+            }
+            Trabajador t = rows.get(i);
+            c.drawText(String.valueOf(i + 1), margen, y, cuerpoPaint);
+            c.drawText(recortarTexto(t.nombreCompleto(), 430, cuerpoPaint),
+                    margen + 70, y, cuerpoPaint);
+            c.drawText(nulo(t.ci), margen + 620, y, cuerpoPaint);
+            c.drawText(nulo(t.cuenta), margen + 800, y, cuerpoPaint);
+            y += 38;
+        }
+
+        c.drawText("Página " + numPagina, ancho - margen - 100,
+                alto - margen + 10, piePaint);
+        doc.finishPage(pagina);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        doc.writeTo(out);
+        doc.close();
+        return out.toByteArray();
+    }
+
+    private static void dibujarCabeceraTrabajadores(Canvas c, int margen, int ancho,
+                                                     int y, Paint p) {
+        Paint fondo = new Paint();
+        fondo.setColor(Color.rgb(25, 55, 85));
+        c.drawRect(new Rect(margen, y - 26, ancho - margen, y + 12), fondo);
+        c.drawText("No.", margen + 6, y + 4, p);
+        c.drawText("NOMBRE Y APELLIDOS", margen + 70, y + 4, p);
+        c.drawText("NID (CI)", margen + 620, y + 4, p);
+        c.drawText("CUENTA", margen + 800, y + 4, p);
+    }
+
+    private static String recortarTexto(String texto, int ancho, Paint p) {
+        String s = nulo(texto);
+        if (p.measureText(s) <= ancho) return s;
+        int disponible = (int) (ancho - p.measureText("..."));
+        if (disponible <= 0) return "...";
+        int caracteres = p.breakText(s, true, disponible, null);
+        return s.substring(0, Math.max(0, caracteres)) + "...";
     }
 
     /** Icono de lanzamiento de la app dibujado como bitmap para el PDF. */

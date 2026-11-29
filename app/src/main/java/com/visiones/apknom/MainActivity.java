@@ -396,14 +396,14 @@ public class MainActivity extends Activity {
         agregarItemMenu(contenidoMenu, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
             @Override public void run() { mostrarAcreditaciones(); }
         });
-        contenidoMenu.addView(seccionMenu("PROCESAMIENTO"));
-        agregarItemMenu(contenidoMenu, cerrar, "Exportar Datos ACREDITACIÓN", "fa_export", 0, new Runnable() {
+        contenidoMenu.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
+        agregarItemMenu(contenidoMenu, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
             @Override public void run() { modalExportar(); }
         });
-        agregarItemMenu(contenidoMenu, cerrar, "Importar DATOS BASE DATOS", "fa_download", 0, new Runnable() {
+        agregarItemMenu(contenidoMenu, cerrar, "IMPORTAR DATOS", "fa_download", 0, new Runnable() {
             @Override public void run() { modalImportar(); }
         });
-        agregarItemMenu(contenidoMenu, cerrar, "Eliminar Datos", "fa_database", BS_DANGER, new Runnable() {
+        agregarItemMenu(contenidoMenu, cerrar, "ELIMINAR DATOS", "fa_database", BS_DANGER, new Runnable() {
             @Override public void run() { modalMantenimiento(); }
         });
 
@@ -700,15 +700,16 @@ public class MainActivity extends Activity {
         mostrarModal(dialog, caja, 420);
     }
 
-    /** Modal no cerrable con las dos opciones de exportación de datos. */
+    /** Modal no cerrable con las opciones de exportación de datos. */
     private void modalExportar() {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
         LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Exportar Datos",
-                "Seleccione qué desea exportar. Puede generar el archivo para acreditación "
-                        + "o guardar una copia completa de la base de datos SQLite (.db3).",
+                "Seleccione qué desea exportar: la acreditación bancaria, la ficha de datos "
+                        + "de los trabajadores en CSV o PDF, o una copia completa de la base "
+                        + "de datos SQLite (.db3).",
                 ACENTO, "fa_export");
         LinearLayout botones = botonesOpciones();
         botones.addView(botonOpcion("Exportar Acreditaciones", drawableId("fa_money"),
@@ -716,6 +717,20 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         dialog.dismiss();
                         mostrarExportar();
+                    }
+                }));
+        botones.addView(botonOpcion("Exportar Ficha de Datos (CSV)",
+                drawableId("fa_users"), ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        exportarFichaTrabajadoresCsv();
+                    }
+                }));
+        botones.addView(botonOpcion("Exportar Ficha de Datos (PDF)",
+                drawableId("fa_print"), ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        exportarFichaTrabajadoresPdf();
                     }
                 }));
         botones.addView(botonOpcion("Exportar Base de Datos (SQLlite)",
@@ -741,6 +756,40 @@ public class MainActivity extends Activity {
                     "Copia completa de la base de datos SQLite");
         } catch (Exception e) {
             aviso("No se pudo exportar la base de datos: " + e.getMessage());
+        }
+    }
+
+    /** Genera la ficha de trabajadores en CSV con el formato de ejemplo_trabajadores.csv. */
+    private void exportarFichaTrabajadoresCsv() {
+        try {
+            List<Trabajador> filas = db.listaTrabajadores("");
+            if (filas.isEmpty()) {
+                aviso("No hay trabajadores para exportar");
+                return;
+            }
+            byte[] csv = Exporters.generarCsvTrabajadores(filas);
+            Exporters.guardar(this, "ficha_trabajadores.csv", csv);
+            solicitarGuardado("ficha_trabajadores.csv", csv,
+                    "Ficha de Datos de los Trabajadores en CSV");
+        } catch (Exception e) {
+            aviso("No se pudo exportar el CSV: " + e.getMessage());
+        }
+    }
+
+    /** Genera la ficha de datos de los trabajadores en PDF y pide dónde guardarla. */
+    private void exportarFichaTrabajadoresPdf() {
+        try {
+            List<Trabajador> filas = db.listaTrabajadores("");
+            if (filas.isEmpty()) {
+                aviso("No hay trabajadores para exportar");
+                return;
+            }
+            byte[] pdf = Exporters.generarFichaTrabajadoresPdf(this, filas);
+            Exporters.guardar(this, "ficha_trabajadores.pdf", pdf);
+            solicitarGuardado("ficha_trabajadores.pdf", pdf,
+                    "Ficha de Datos de los Trabajadores en PDF");
+        } catch (Exception e) {
+            aviso("No se pudo exportar la ficha: " + e.getMessage());
         }
     }
 

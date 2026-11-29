@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 11
+
+- El menú lateral usa ahora **PROCESAMIENTO DE LOS DATOS**, **EXPORTAR DATOS**, **IMPORTAR DATOS** y **ELIMINAR DATOS**.
+- El modal de exportación incluye **Exportar Ficha de Datos (CSV)** y **Exportar Ficha de Datos (PDF)** para los trabajadores.
+- El CSV usa la cabecera y el orden de columnas de `ejemplo_trabajadores.csv`: `Nombre,1er Apellido,2do Apellido,No CI,Cuenta`.
+- Ambos formatos se guardan como `ficha_trabajadores.csv` o `ficha_trabajadores.pdf` en la carpeta elegida.
+
 ## 1.0.3 — compilación 9
 
 - El botón **Exportar** abre ahora un modal como el de importación, con las opciones **Exportar Acreditaciones** y **Exportar Base de Datos (SQLlite)**.
