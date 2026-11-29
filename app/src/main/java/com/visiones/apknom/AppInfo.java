@@ -40,14 +40,39 @@ public final class AppInfo {
         return segunda < 0 ? completa : completa.substring(0, segunda);
     }
 
-    /** Versión completa con compilación, por ejemplo v1.0.3-b15. */
-    public static String versionCompleta(Context contexto) {
-        return "v" + version(contexto) + "-b" + compilacion(contexto);
+    /** Versión sin el sufijo de compilación, por ejemplo 1.0.4 dentro de 1.0.4-b1. */
+    public static String versionSinCompilacion(Context contexto) {
+        String completa = version(contexto);
+        int marca = completa.lastIndexOf("-b");
+        return marca > 0 ? completa.substring(0, marca) : completa;
     }
 
-    /** Línea corta que se muestra en la portada, el splash y el modal «Sobre...». */
+    /** Número de compilación que ve el usuario; si no viene en el nombre, usa el versionCode. */
+    public static int etiquetaCompilacion(Context contexto) {
+        String completa = version(contexto);
+        int marca = completa.lastIndexOf("-b");
+        if (marca > 0) {
+            try {
+                return Integer.parseInt(completa.substring(marca + 2).trim());
+            } catch (NumberFormatException ignorado) {
+                // Se cae al versionCode del APK.
+            }
+        }
+        return compilacion(contexto);
+    }
+
+    /** Versión completa con compilación, por ejemplo v1.0.4-b1. */
+    public static String versionCompleta(Context contexto) {
+        String completa = version(contexto);
+        return completa.contains("-b")
+                ? "v" + completa
+                : "v" + completa + "-b" + compilacion(contexto);
+    }
+
+    /** Línea corta en portada y splash: incluye siempre el número de compilación. */
     public static String linea(Context contexto) {
-        return "Versión " + versionBase(contexto) + " · Compilación " + compilacion(contexto);
+        return "Versión " + versionSinCompilacion(contexto)
+                + " · Compilación " + etiquetaCompilacion(contexto);
     }
 
     /** Cierra la aplicación por completo: ni el back ni un temporizador la reabren. */

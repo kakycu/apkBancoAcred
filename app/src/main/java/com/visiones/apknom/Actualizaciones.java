@@ -23,9 +23,9 @@ public final class Actualizaciones {
 
     /** Datos de la última versión publicada. */
     public static final class Info {
-        public final String version;   // 1.0.3
-        public final int build;        // 15
-        public final String etiqueta;  // v1.0.3-b15
+        public final String version;   // 1.0.4
+        public final int build;        // 1
+        public final String etiqueta;  // v1.0.4-b1
         public final String descarga;  // URL directa del APK
         public final String notas;     // descripción de la release
         public final long size;        // bytes del APK
@@ -82,9 +82,12 @@ public final class Actualizaciones {
     }
 
     private static boolean esMasNueva(Info info, Context contexto) {
-        int actual = AppInfo.compilacion(contexto);
-        if (info.build > 0) return info.build > actual;
-        return compararVersiones(info.version, AppInfo.version(contexto)) > 0;
+        // Primero manda el número de versión (1.0.4 sobre 1.0.3); si es el mismo,
+        // se compara el número de compilación (b2 sobre b1).
+        int cambio = compararVersiones(info.version, AppInfo.versionSinCompilacion(contexto));
+        if (cambio != 0) return cambio > 0;
+        if (info.build > 0) return info.build > AppInfo.etiquetaCompilacion(contexto);
+        return false;
     }
 
     private static final class Consulta {

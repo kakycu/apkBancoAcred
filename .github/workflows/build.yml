@@ -45,14 +45,18 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $version = (Get-Content version.txt -Raw).Trim()
-          # El versionCode es el número de compilación, para que el APK sepa su
-          # propia compilación (v1.0.3-b15) y pueda compararse con la última Release.
+          $nombreCompleto = (Get-Content version.txt -Raw).Trim()
+          $version = $nombreCompleto -replace '-b\d+$',''
+          $build = ($nombreCompleto -replace '^.*-b','')
+          if ($build -eq $nombreCompleto) { $build = '1' }
+          # El versionCode sube con cada ejecución para Android pueda actualizar
+          # sin desinstalar; el usuario ve la etiqueta amable del archivo version.txt.
           $code = $env:GITHUB_RUN_NUMBER
           "version=$version" >> $env:GITHUB_OUTPUT
+          "versionName=$nombreCompleto" >> $env:GITHUB_OUTPUT
           "code=$code" >> $env:GITHUB_OUTPUT
-          "build=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_OUTPUT
-          Write-Host "versionName=$version versionCode=$code build=$env:GITHUB_RUN_NUMBER"
+          "build=$build" >> $env:GITHUB_OUTPUT
+          Write-Host "versionName=$nombreCompleto versionCode=$code build=$build"
 
       - name: Preparar firma estable
         shell: pwsh
@@ -66,7 +70,7 @@ jobs:
         shell: pwsh
         run: |
           $env:VERSION_CODE = "${{ steps.version.outputs.code }}"
-          $env:VERSION_NAME = "${{ steps.version.outputs.version }}"
+          $env:VERSION_NAME = "${{ steps.version.outputs.versionName }}"
           powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 `
             -VersionCode $env:VERSION_CODE -VersionName $env:VERSION_NAME
 

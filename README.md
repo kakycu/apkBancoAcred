@@ -7,7 +7,7 @@ APK Android nativa (Java, sin librerías externas) para registrar trabajadores y
 - **Releases**: https://github.com/kakycu/apkBancoAcred/releases — APK firme lista para instalar.
 - **Artifacts de CI**: entra en la pestaña **Actions**, abre el workflow del commit y descarga `Visiones-BancoAcred-v...-b...`.
 
-Cada `push` dispara `.github/workflows/build.yml`: compila, firma, verifica y deja el APK descargable. Los `push` a `main` además publican un Release con tag `v1.0.3-b<n>`. La versión se lee de `version.txt` y `version_code.txt`, así que la APK de CI es idéntica a la local (`1.0.3`, `versionCode=3`); el número de build solo identifica la ejecución.
+Cada `push` dispara `.github/workflows/build.yml`: compila, firma, verifica y deja el APK descargable. Los `push` a `main` publican el Release con el tag que indica `version.txt` (por ejemplo `v1.0.4-b1`). La etiqueta que ve el usuario sale de `version.txt`; el `versionCode` crece con cada ejecución para permitir actualizar sin desinstalar.
 
 ## Tildes en Windows
 
@@ -55,4 +55,4 @@ Salida: `app/visiones-apknom.apk`, firmada con `app/debug.keystore` (alias `andr
 
 ## Versión
 
-La versión se toma del APK (`versionName` / `versionCode`) y se decide en `version.txt` (`1.0.3`) y `version_code.txt` (`3`). En CI el número de ejecución solo se usa en el tag del Release.
+La versión visible sale de `version.txt` (`1.0.4-b1`). El `versionCode` se toma de `version_code.txt` en compilaciones locales y del número de ejecución en CI; solo sirve para que Android permita actualizar. La app compara primero el número de versión y, si es igual, el número `b`.

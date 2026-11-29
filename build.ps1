@@ -19,7 +19,7 @@ if ([string]::IsNullOrWhiteSpace($VersionName)) {
     $archivoVersion = Join-Path $root "version.txt"
     if (Test-Path $archivoVersion) { $VersionName = (Get-Content $archivoVersion -Raw).Trim() }
 }
-if ([string]::IsNullOrWhiteSpace($VersionName)) { $VersionName = "1.0.3" }
+if ([string]::IsNullOrWhiteSpace($VersionName)) { $VersionName = "1.0.4-b1" }
 $sdk = $env:ANDROID_HOME
 if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = $env:ANDROID_SDK_ROOT }
 if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk" }

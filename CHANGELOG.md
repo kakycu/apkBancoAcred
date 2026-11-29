@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.4 — compilación 1
+
+Esta es la versión más reciente. El número `b1` quiere decir que es la primera actualización dentro de la versión 1.0.4.
+
+- La pantalla de entrada y la pantalla de carga muestran ahora la versión y el número `b1`. Así puedes saber de un vistazo qué versión tienes instalada.
+- La aplicación revisa mejor si hay una versión más nueva: avisa tanto si cambia el número principal (por ejemplo, de 1.0.3 a 1.0.4) como si solo sube el número `b` (de b1 a b2).
+- En GitHub queda publicada esta versión como la última, para que siempre descargues la más reciente.
+- Este historial está escrito con palabras sencillas. Antes usaba términos técnicos; ahora está pensado para quien usa la aplicación.
+
+
 ## 1.0.3 — compilación 19
 
 - Corrección de texto: **SQLlite / SQLLite** pasan a **SQLite** en los botones de importación/exportación y en el histórico.
