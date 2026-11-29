@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema de arranque: evita la pantalla blanca del sistema antes de la portada. -->
+    <style name="TemaArranque" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#071426</item>
+        <item name="android:statusBarColor">#071426</item>
+        <item name="android:navigationBarColor">#071426</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

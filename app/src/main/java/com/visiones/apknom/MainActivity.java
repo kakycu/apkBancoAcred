@@ -1,0 +1,4129 @@
+package com.visiones.apknom;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ContentResolver;
+import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.text.InputFilter;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.text.method.DigitsKeyListener;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.Window;
+import android.view.WindowManager;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.visiones.apknom.DbHelper.Acreditacion;
+import com.visiones.apknom.DbHelper.Trabajador;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+
+    private DbHelper db;
+    private LinearLayout raiz;
+    private FrameLayout contenido;
+    private Button navTrabajadores;
+    private Button navAcreditaciones;
+    private Button navExportar;
+    private int pantalla = 0;
+
+    // Estado de búsquedas y filtros (se conserva al volver de editar)
+    private String busquedaTrabajadores = "";
+    private String busquedaAcreditaciones = "";
+    private int filtroCuentaAcreditaciones = 0;
+    private int rangoImporteAcreditaciones = 0;
+
+    // Orden por columna: al tocar el título se ordena por ese campo; otro toque invierte.
+    private int columnaOrdenTrabajadores = 0;
+    private boolean ascTrabajadores = true;
+    private int columnaOrdenAcreditaciones = 0;
+    private boolean ascAcreditaciones = true;
+
+    private static final String[] FILTRO_CUENTA = {
+            "Todas las cuentas", "Cuenta 14 dígitos", "Cuenta 16 dígitos"
+    };
+    private static final String[] RANGO_IMPORTE = {
+            "Todos los importes", "Hasta 1000.00", "1000.01 a 3000.00", "Más de 3000.00"
+    };
+
+    // Paleta activa (se carga desde Tema antes de construir la interfaz).
+    private int FONDO = 0xFF202020;
+    private int PANEL = 0xFF2B2B2B;
+    private int BORDE = 0xFF3B3B3B;
+    private int ACENTO = 0xFF0078D4;
+    private int ACENTO_SUAVE = 0xFF1F5E96;
+    private int PELIGRO = 0xFFC42B1C;
+    private int TEXTO = 0xFFF3F3F3;
+    private int TEXTO_SUAVE = 0xFFB8C4D0;
+    private int BARRA = 0xFF333333;
+
+    // Colores Bootstrap (usados en los avisos, 100% locales)
+    private static final int BS_PRIMARY = 0xFF0D6EFD;
+    private static final int BS_SUCCESS = 0xFF198754;
+    private static final int BS_DANGER = 0xFFDC3545;
+    private static final int BS_INFO = 0xFF0DCAF0;
+
+    private static final int REQ_IMPORT_TRABAJADORES = 2001;
+    private static final int REQ_IMPORT_ACREDITACIONES = 2002;
+    private static final int REQ_GUARDAR = 2003;
+    private static final String PREFS_EXPORTADOS = "visiones_exportados";
+    private static final String CARPETA_EXPORTACION = "BancoAcred";
+
+    private byte[] pendienteDatos;
+    private String pendienteNombre;
+    private final Set<String> seleccionArchivos = new HashSet<String>();
+    private boolean seleccionandoArchivos = false;
+    private LinearLayout botonesBarraExportar;
+    private TextView etiquetaBotonesBarraExportar;
+    private Runnable accionPendienteMenu;
+    private Dialog menuDialog;
+    private boolean cambiandoTema = false;
+
+    private boolean seleccionandoTrabajadores = false;
+    private final Set<Long> seleccionTrabajadores = new HashSet<>();
+    private int paginaTrabajadores = 0;
+    private static final int FILAS_POR_PAGINA = 10;
+    private boolean seleccionandoAcreditaciones = false;
+    private final Set<Long> seleccionAcreditaciones = new HashSet<>();
+    private int paginaAcreditaciones = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        setTheme(android.R.style.Theme_Material_NoActionBar);
+        super.onCreate(savedInstanceState);
+        // Con targetSdk 35 Android fuerza edge-to-edge; el manifiesto opta por salir
+        // y adjustPan desplaza el formulario completo por encima del teclado.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(true);
+        }
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+
+        Tema.Paleta paleta = Tema.paleta(this);
+        FONDO = paleta.fondo;
+        PANEL = paleta.panel;
+        BORDE = paleta.borde;
+        ACENTO = paleta.acento;
+        ACENTO_SUAVE = paleta.acentoSuave;
+        PELIGRO = paleta.peligro;
+        TEXTO = paleta.texto;
+        TEXTO_SUAVE = paleta.textoSuave;
+        BARRA = paleta.barra;
+        aplicarStatusBar();
+
+        db = new DbHelper(this);
+
+        raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(FONDO);
+        raiz.setPadding(0, 0, 0, alturaBarraNavegacion());
+
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        cabecera.setBackgroundColor(PANEL);
+        cabecera.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        ImageButton menu = new ImageButton(this);
+        menu.setImageResource(drawableId("fa_bars"));
+        menu.setColorFilter(Color.WHITE);
+        menu.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        menu.setPadding(dp(8), dp(8), dp(8), dp(8));
+        menu.setContentDescription("Abrir menú");
+        menu.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { mostrarMenu(); }
+        });
+        efectoPresionado(menu);
+        cabecera.addView(menu, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(drawableId("visioneslogo"));
+        logo.setAdjustViewBounds(true);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams lpLogo = new LinearLayout.LayoutParams(dp(34), dp(34));
+        lpLogo.leftMargin = dp(10);
+        cabecera.addView(logo, lpLogo);
+
+        TextView titulo = new TextView(this);
+        titulo.setText("  BancoAcred v" + AppInfo.version(this));
+        titulo.setTextSize(21);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(TEXTO);
+        titulo.setPadding(dp(10), 0, dp(8), 0);
+        cabecera.addView(titulo, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageButton cerrar = botonSalida(0xFFFF6B75, new View.OnClickListener() {
+            @Override public void onClick(View v) { confirmarSalida(); }
+        });
+        cabecera.addView(cerrar, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        raiz.addView(cabecera, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View lineaAcento = new View(this);
+        lineaAcento.setBackgroundColor(ACENTO);
+        raiz.addView(lineaAcento, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        barra.setBackgroundColor(FONDO);
+        barra.setPadding(dp(10), dp(10), dp(10), dp(6));
+
+        navTrabajadores = boton("Trabajadores", new View.OnClickListener() {
+            @Override public void onClick(View v) { mostrarTrabajadores(); }
+        });
+        navAcreditaciones = boton("Acreditaciones", new View.OnClickListener() {
+            @Override public void onClick(View v) { mostrarAcreditaciones(); }
+        });
+        navExportar = boton("Exportar", new View.OnClickListener() {
+            @Override public void onClick(View v) { mostrarExportar(); }
+        });
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
+                dp(62), 1f);
+        bp.setMargins(dp(3), 0, dp(3), 0);
+        barra.addView(navTrabajadores, bp);
+        barra.addView(navAcreditaciones, bp);
+        barra.addView(navExportar, bp);
+        raiz.addView(barra, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        contenido = new FrameLayout(this);
+        contenido.setBackgroundColor(FONDO);
+        raiz.addView(contenido, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(raiz);
+        mostrarTrabajadores();
+    }
+
+    private int drawableId(String nombre) {
+        return getResources().getIdentifier(nombre, "drawable", getPackageName());
+    }
+
+    private void aplicarStatusBar() {
+        Window ventana = getWindow();
+        ventana.setStatusBarColor(FONDO);
+        ventana.setNavigationBarColor(FONDO);
+        if (Build.VERSION.SDK_INT >= 23) {
+            int flags = ventana.getDecorView().getSystemUiVisibility();
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            ventana.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    /** Alto de la barra de navegación para que no tape el contenido. */
+    private int alturaBarraNavegacion() {
+        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : dp(48);
+    }
+
+    private void cambiarTema(final boolean azul) {
+        if (cambiandoTema || Tema.esAzul(this) == azul) return;
+        cambiandoTema = true;
+        Tema.guardar(this, azul);
+        // Se recrea en el siguiente ciclo, con el menú ya cerrado, para que
+        // ninguna ventana quede asociada a la actividad destruida.
+        contenido.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    recreate();
+                } catch (Exception e) {
+                    cambiandoTema = false;
+                }
+            }
+        });
+    }
+
+    /** Menú lateral propio, con animación de entrada y de salida. */
+    private void mostrarMenu() {
+        if (menuDialog != null && menuDialog.isShowing()) return;
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        menuDialog = dialog;
+        // El cierre siempre pasa por cerrar.run() para no perder la animación.
+        dialog.setCancelable(false);
+
+        final FrameLayout marco = new FrameLayout(this);
+        marco.setBackgroundColor(0xB3000000);
+
+        final ScrollView panel = new ScrollView(this);
+        panel.setBackgroundColor(PANEL);
+        panel.setFillViewport(true);
+        panel.setClickable(true);
+        panel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { }
+        });
+
+        final boolean[] cerrando = new boolean[1];
+        accionPendienteMenu = null;
+        final Runnable cerrar = new Runnable() {
+            @Override public void run() {
+                if (cerrando[0]) return;
+                cerrando[0] = true;
+                panel.animate().cancel();
+                panel.animate().translationX(-dp(310)).setDuration(180)
+                        .setInterpolator(new AccelerateInterpolator())
+                        .withEndAction(new Runnable() {
+                            @Override public void run() {
+                                dialog.dismiss();
+                                if (menuDialog == dialog) menuDialog = null;
+                                Runnable accion = accionPendienteMenu;
+                                accionPendienteMenu = null;
+                                if (accion != null) accion.run();
+                            }
+                        }).start();
+            }
+        };
+
+        LinearLayout contenidoMenu = new LinearLayout(this);
+        contenidoMenu.setOrientation(LinearLayout.VERTICAL);
+        contenidoMenu.setPadding(dp(18), dp(18), dp(18), dp(18));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(drawableId("visioneslogo"));
+        logo.setAdjustViewBounds(true);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        encabezado.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        TextView nombre = new TextView(this);
+        nombre.setText("BancoAcred");
+        nombre.setTextSize(20);
+        nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+        nombre.setTextColor(TEXTO);
+        textos.addView(nombre);
+        TextView sub = new TextView(this);
+        sub.setText("v" + AppInfo.version(this));
+        sub.setTextSize(13);
+        sub.setTextColor(ACENTO);
+        textos.addView(sub);
+        encabezado.addView(textos);
+        contenidoMenu.addView(encabezado);
+
+        LinearLayout tituloCierre = new LinearLayout(this);
+        tituloCierre.setOrientation(LinearLayout.HORIZONTAL);
+        tituloCierre.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tituloMenu = new TextView(this);
+        tituloMenu.setText("MENÚ PRINCIPAL");
+        tituloMenu.setTextSize(13);
+        tituloMenu.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloMenu.setTextColor(ACENTO);
+        tituloCierre.addView(tituloMenu, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton cerrarMenu = botonX(TEXTO_SUAVE, new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrar.run(); }
+        });
+        cerrarMenu.setContentDescription("Cerrar menú");
+        tituloCierre.addView(cerrarMenu, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        contenidoMenu.addView(tituloCierre);
+
+        contenidoMenu.addView(separadorMenu());
+        contenidoMenu.addView(seccionMenu("OPERACIONES"));
+
+        agregarItemMenu(contenidoMenu, cerrar, "Trabajadores", "fa_users", 0, new Runnable() {
+            @Override public void run() { mostrarTrabajadores(); }
+        });
+        agregarItemMenu(contenidoMenu, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
+            @Override public void run() { mostrarAcreditaciones(); }
+        });
+        contenidoMenu.addView(seccionMenu("DATOS"));
+        agregarItemMenu(contenidoMenu, cerrar, "Exportar", "fa_export", 0, new Runnable() {
+            @Override public void run() { mostrarExportar(); }
+        });
+        agregarItemMenu(contenidoMenu, cerrar, "Importar", "fa_download", 0, new Runnable() {
+            @Override public void run() { modalImportar(); }
+        });
+        agregarItemMenu(contenidoMenu, cerrar, "Eliminar", "fa_database", BS_DANGER, new Runnable() {
+            @Override public void run() { modalMantenimiento(); }
+        });
+
+        contenidoMenu.addView(seccionMenu("APARIENCIA"));
+        agregarSliderTema(contenidoMenu, cerrar);
+
+        contenidoMenu.addView(separadorMenu());
+        agregarItemMenu(contenidoMenu, cerrar, "Sobre...", "fa_check", 0, new Runnable() {
+            @Override public void run() { mostrarSobre(); }
+        });
+        int colorSalir = BS_SUCCESS;
+        agregarItemMenu(contenidoMenu, cerrar, "Salir", "fa_exit", colorSalir, new Runnable() {
+            @Override public void run() { confirmarSalida(); }
+        });
+
+        panel.addView(contenidoMenu);
+        FrameLayout.LayoutParams paramsPanel = new FrameLayout.LayoutParams(
+                dp(310), ViewGroup.LayoutParams.MATCH_PARENT);
+        paramsPanel.gravity = Gravity.START;
+        marco.addView(panel, paramsPanel);
+        marco.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrar.run(); }
+        });
+
+        dialog.setContentView(marco);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+            dialog.getWindow().setDimAmount(0f);
+            // El tema del diálogo trae su propia animación de ventana; sin esto
+            // el panel se ve aparecer una vez por la ventana y otra por el slide.
+            dialog.getWindow().setWindowAnimations(0);
+        }
+        dialog.setOnKeyListener(new DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(DialogInterface d, int tecla, KeyEvent evento) {
+                if (tecla == KeyEvent.KEYCODE_BACK && evento.getAction() == KeyEvent.ACTION_UP) {
+                    cerrar.run();
+                    return true;
+                }
+                return false;
+            }
+        });
+        // Fuera de pantalla ANTES del primer dibujo: si se mueve después, el
+        // usuario ve el panel completo y luego el slide otra vez.
+        panel.setTranslationX(-dp(310));
+        dialog.show();
+        panel.post(new Runnable() {
+            @Override public void run() {
+                if (cerrando[0]) return;
+                panel.animate().translationX(0).setDuration(220)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+            }
+        });
+    }
+
+    private void agregarItemMenu(LinearLayout panel, final Runnable cerrar, String texto,
+                                 String icono, int color, final Runnable accion) {
+        int colorItem = color == 0 ? TEXTO : color;
+        TextView item = new TextView(this);
+        item.setText(texto);
+        item.setTextSize(15);
+        item.setTextColor(colorItem);
+        item.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId(icono), color == 0 ? ACENTO : color), null, null, null);
+        item.setCompoundDrawablePadding(dp(12));
+        item.setPadding(dp(10), dp(13), dp(10), dp(13));
+        item.setBackground(tarjeta(color == 0 ? BARRA : mezclarConFondo(color, 0.78f), 0, 8, 0));
+        item.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                accionPendienteMenu = accion;
+                cerrar.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(5);
+        efectoPresionado(item);
+        panel.addView(item, lp);
+    }
+
+    /** Mezcla un color con el fondo para obtener un relleno tenue de tarjeta. */
+    private int mezclarConFondo(int color, float parteFondo) {
+        float parteColor = 1f - parteFondo;
+        return Color.rgb(
+                (int) (Color.red(color) * parteColor + Color.red(FONDO) * parteFondo),
+                (int) (Color.green(color) * parteColor + Color.green(FONDO) * parteFondo),
+                (int) (Color.blue(color) * parteColor + Color.blue(FONDO) * parteFondo));
+    }
+
+    /** Selector deslizante Azul / Oscuro del menú lateral. */
+    private void agregarSliderTema(LinearLayout panel, final Runnable cerrar) {
+        final boolean azul = Tema.esAzul(this);
+
+        LinearLayout pista = new LinearLayout(this);
+        pista.setOrientation(LinearLayout.HORIZONTAL);
+        pista.setBackground(tarjeta(BARRA, BORDE, 22, 1));
+        pista.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        TextView opcionOscuro = opcionTema("OSCURO", !azul, "fa_moon");
+        TextView opcionAzul = opcionTema("AZUL", azul, "fa_cloud");
+
+        opcionOscuro.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                accionPendienteMenu = new Runnable() {
+                    @Override public void run() { cambiarTema(false); }
+                };
+                cerrar.run();
+            }
+        });
+        opcionAzul.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                accionPendienteMenu = new Runnable() {
+                    @Override public void run() { cambiarTema(true); }
+                };
+                cerrar.run();
+            }
+        });
+
+        pista.addView(opcionOscuro, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pista.addView(opcionAzul, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        panel.addView(pista, lp);
+    }
+
+    private TextView opcionTema(String texto, boolean activo, String nombreIcono) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(13);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(activo ? Color.WHITE : TEXTO_SUAVE);
+        t.setPadding(dp(10), dp(10), dp(10), dp(10));
+        t.setBackground(tarjeta(activo ? ACENTO : Color.TRANSPARENT, 0, 18, 0));
+        Drawable icono = iconoColor(drawableId(nombreIcono),
+                activo ? Color.WHITE : TEXTO_SUAVE);
+        if (icono != null) {
+            icono.setBounds(0, 0, dp(15), dp(15));
+            t.setCompoundDrawables(icono, null, null, null);
+            t.setCompoundDrawablePadding(dp(8));
+        }
+        efectoPresionado(t);
+        return t;
+    }
+
+    private TextView seccionMenu(String texto) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(11);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setTextColor(ACENTO);
+        t.setPadding(dp(10), dp(16), 0, dp(6));
+        return t;
+    }
+
+    private View separadorMenu() {
+        View v = new View(this);
+        v.setBackgroundColor(BORDE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        lp.topMargin = dp(12);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** Tarjeta base para los modales de opciones del menú lateral. */
+    private LinearLayout cajaOpciones(String etiqueta, String titulo, String mensaje,
+                                      int color, String nombreIcono) {
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, color, 16, 2));
+        caja.setPadding(dp(18), dp(18), dp(18), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(color);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        encabezado.setPadding(0, dp(10), 0, 0);
+        ImageView icono = new ImageView(this);
+        icono.setImageDrawable(iconoBlanco(drawableId(nombreIcono)));
+        icono.setBackground(circulo(color));
+        icono.setPadding(dp(9), dp(9), dp(9), dp(9));
+        encabezado.addView(icono, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        TextView etq = new TextView(this);
+        etq.setText(etiqueta);
+        etq.setTextSize(11);
+        etq.setTypeface(null, android.graphics.Typeface.BOLD);
+        etq.setTextColor(color);
+        textos.addView(etq);
+        TextView tit = new TextView(this);
+        tit.setText(titulo);
+        tit.setTextSize(19);
+        tit.setTypeface(null, android.graphics.Typeface.BOLD);
+        tit.setTextColor(TEXTO);
+        textos.addView(tit);
+        encabezado.addView(textos, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(encabezado);
+
+        TextView detalle = new TextView(this);
+        detalle.setText(mensaje);
+        detalle.setTextSize(14);
+        detalle.setTextColor(TEXTO_SUAVE);
+        detalle.setPadding(0, dp(12), 0, dp(6));
+        caja.addView(detalle);
+        return caja;
+    }
+
+    private LinearLayout botonesOpciones() {
+        LinearLayout botones = new LinearLayout(this);
+        botones.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        botones.setLayoutParams(lp);
+        return botones;
+    }
+
+    private Button botonOpcion(String texto, int icono, int color, Runnable accion) {
+        return botonOpcion(texto, icono, color, 24, accion);
+    }
+
+    /** Igual que botonOpcion, pero permite agrandar el icono (por ejemplo, Zapya). */
+    private Button botonOpcion(String texto, int icono, int color, int tamanoIconoDp,
+                               Runnable accion) {
+        Button b = boton(texto, new View.OnClickListener() {
+            @Override public void onClick(View v) { accion.run(); }
+        });
+        b.setBackground(tarjeta(color, 0, 8, 0));
+        b.setTextColor(Color.WHITE);
+        Drawable dibujo = iconoBlanco(icono);
+        if (dibujo != null) {
+            int tamano = dp(tamanoIconoDp);
+            dibujo.setBounds(0, 0, tamano, tamano);
+        }
+        b.setCompoundDrawables(dibujo, null, null, null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /** Modal no cerrable con las dos opciones de importación de CSV. */
+    private void modalImportar() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Importar Datos",
+                "Seleccione qué desea importar. El archivo se elegirá desde el administrador "
+                        + "de archivos del teléfono.", ACENTO, "fa_download");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Importar trabajadores (CSV)", drawableId("fa_users"),
+                ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        elegirCsv(REQ_IMPORT_TRABAJADORES);
+                    }
+                }));
+        botones.addView(botonOpcion("Importar acreditaciones (CSV)", drawableId("fa_money"),
+                ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        elegirCsv(REQ_IMPORT_ACREDITACIONES);
+                    }
+                }));
+        botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Modal no cerrable que agrupa las operaciones de procesamiento de datos. */
+    private void modalMantenimiento() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Eliminación de Datos",
+                "Seleccione la operación a realizar sobre la base de datos.",
+                PELIGRO, "fa_database");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Todo Nuevo", drawableId("fa_database"), PELIGRO,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        confirmarTodoNuevo();
+                    }
+                }));
+        botones.addView(botonOpcion("Eliminar todos los trabajadores", drawableId("fa_trash"),
+                PELIGRO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        confirmarEliminarTodoTrabajadores();
+                    }
+                }));
+        botones.addView(botonOpcion("Eliminar todas las acreditaciones", drawableId("fa_trash"),
+                PELIGRO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        confirmarEliminarTodasAcreditaciones();
+                    }
+                }));
+        botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Modal “Sobre...” con barra de título propia, X y botón de cierre con icono. */
+    private void mostrarSobre() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+
+        LinearLayout barraTitulo = new LinearLayout(this);
+        barraTitulo.setOrientation(LinearLayout.HORIZONTAL);
+        barraTitulo.setGravity(Gravity.CENTER_VERTICAL);
+        barraTitulo.setBackgroundColor(mezclarConFondo(ACENTO, 0.72f));
+        barraTitulo.setPadding(dp(14), dp(8), dp(8), dp(8));
+        TextView tituloBarra = new TextView(this);
+        tituloBarra.setText("SOBRE Visiones BancoAcred");
+        tituloBarra.setTextSize(13);
+        tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloBarra.setTextColor(TEXTO);
+        tituloBarra.setLetterSpacing(0.04f);
+        barraTitulo.addView(tituloBarra, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton x = botonX(TEXTO, new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        barraTitulo.addView(x, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        caja.addView(barraTitulo);
+
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        cuerpo.setGravity(Gravity.CENTER_HORIZONTAL);
+        cuerpo.setPadding(dp(20), dp(14), dp(20), dp(16));
+
+        // Bitmap completo de app_icon.png: sin máscara adaptativa ni recorte.
+        // FIT_CENTER conserva la imagen entera dentro del cuadro de 96 dp.
+        ImageView iconoApk = new ImageView(this);
+        int idIconoApk = getResources().getIdentifier("app_icon", "drawable", getPackageName());
+        if (idIconoApk != 0) {
+            iconoApk.setImageResource(idIconoApk);
+            iconoApk.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iconoApk.setContentDescription("Icono de Visiones BancoAcred");
+            cuerpo.addView(iconoApk, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        }
+
+        TextView nombre = new TextView(this);
+        nombre.setText("Visiones BancoAcred");
+        nombre.setTextSize(21);
+        nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+        nombre.setTextColor(TEXTO);
+        nombre.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpNombre = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpNombre.topMargin = dp(10);
+        cuerpo.addView(nombre, lpNombre);
+
+        TextView version = new TextView(this);
+        version.setText(AppInfo.linea(this) + " · Base de datos local SQLite");
+        version.setTextSize(13);
+        version.setTextColor(ACENTO);
+        version.setGravity(Gravity.CENTER);
+        cuerpo.addView(version, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView descripcion = new TextView(this);
+        descripcion.setText("Aplicación para registrar trabajadores y generar los ficheros "
+                + "de acreditaciones Bancarias para BANCO en los formatos DBF, XML, CSV "
+                        + "y SQLite.");
+        descripcion.setTextSize(14);
+        descripcion.setTextColor(TEXTO_SUAVE);
+        descripcion.setGravity(Gravity.CENTER);
+        descripcion.setLineSpacing(0, 1.4f);
+        LinearLayout.LayoutParams lpDescripcion = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDescripcion.topMargin = dp(12);
+        cuerpo.addView(descripcion, lpDescripcion);
+
+        TextView autor = new TextView(this);
+        autor.setText("Franklin Ramos Lamadrid (Kaky°)\n"
+                + "CEO Unicornio Software Cuba®\n"
+                + "Copyright © 2006 USC. All Right Reserved.");
+        autor.setTextSize(15);
+        autor.setTypeface(null, android.graphics.Typeface.BOLD);
+        autor.setTextColor(TEXTO);
+        autor.setGravity(Gravity.CENTER);
+        autor.setLineSpacing(0, 1.4f);
+        LinearLayout.LayoutParams lpAutor = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpAutor.topMargin = dp(14);
+        cuerpo.addView(autor, lpAutor);
+
+        Button cerrar = boton("Cerrar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        cerrar.setBackground(tarjeta(ACENTO, 0, 8, 0));
+        cerrar.setTypeface(null, android.graphics.Typeface.BOLD);
+        cerrar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_xmark")), null, null, null);
+        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpCerrar.topMargin = dp(16);
+        cuerpo.addView(cerrar, lpCerrar);
+
+        caja.addView(cuerpo);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    private void elegirCsv(int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "text/csv", "text/comma-separated-values", "text/plain",
+                "application/vnd.ms-excel", "application/octet-stream"
+        });
+        try {
+            startActivityForResult(intent, requestCode);
+        } catch (Exception e) {
+            Intent alterno = new Intent(Intent.ACTION_GET_CONTENT);
+            alterno.addCategory(Intent.CATEGORY_OPENABLE);
+            alterno.setType("*/*");
+            startActivityForResult(alterno, requestCode);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_GUARDAR) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    guardarEnCarpeta(data.getData());
+                } catch (Exception e) {
+                    pendienteDatos = null;
+                    pendienteNombre = null;
+                    aviso("No se pudo guardar: " + e.getMessage());
+                    mostrarExportar();
+                }
+            }
+            return;
+        }
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try (InputStream entrada = getContentResolver().openInputStream(uri)) {
+            if (entrada == null) {
+                avisoModal("IMPORTACIÓN", "No se pudo leer el archivo",
+                        "El archivo seleccionado no está disponible.");
+                return;
+            }
+            if (requestCode == REQ_IMPORT_TRABAJADORES) {
+                Importers.Resultado r = Importers.importarTrabajadores(entrada, db);
+                mostrarTrabajadores();
+                resumenImportacion("Trabajadores importados", r);
+            } else if (requestCode == REQ_IMPORT_ACREDITACIONES) {
+                Importers.Resultado r = Importers.importarAcreditaciones(entrada, db);
+                mostrarAcreditaciones();
+                resumenImportacion("Acreditaciones importadas", r);
+            }
+        } catch (Exception e) {
+            avisoModal("IMPORTACIÓN", "No se pudo importar",
+                    "Revise el archivo CSV e inténtelo de nuevo.\n\n" + e.getMessage());
+        }
+    }
+
+    private void resumenImportacion(String titulo, Importers.Resultado r) {
+        StringBuilder mensaje = new StringBuilder();
+        mensaje.append("Importados: ").append(r.importados)
+                .append("\nOmitidos: ").append(r.omitidos());
+        if (!r.errores.isEmpty()) {
+            mensaje.append("\n\n");
+            int limite = Math.min(6, r.errores.size());
+            for (int i = 0; i < limite; i++) {
+                mensaje.append("• ").append(r.errores.get(i)).append("\n");
+            }
+            if (r.errores.size() > limite) {
+                mensaje.append("• … y ").append(r.errores.size() - limite).append(" más.");
+            }
+        }
+        avisoModal("IMPORTACIÓN", titulo, mensaje.toString().trim(),
+                r.importados > 0 ? BS_SUCCESS : BS_DANGER,
+                r.importados > 0 ? "fa_check" : "fa_xmark");
+    }
+
+    private void confirmarEliminarTodoTrabajadores() {
+        confirmarEliminar("Eliminar todos los trabajadores",
+                "Se eliminarán todos los trabajadores y sus acreditaciones. "
+                        + "Esta acción no se puede deshacer.",
+                "SÍ, eliminar todo", new Runnable() {
+                    @Override public void run() {
+                        db.eliminarTodosTrabajadores();
+                        mostrarTrabajadores();
+                        aviso("Todos los trabajadores fueron eliminados");
+                    }
+                });
+    }
+
+    private void confirmarEliminarTodasAcreditaciones() {
+        confirmarEliminar("Eliminar todas las acreditaciones",
+                "Se eliminarán todas las filas de acreditación. "
+                        + "Esta acción no se puede deshacer.",
+                "SÍ, eliminar todo", new Runnable() {
+                    @Override public void run() {
+                        db.eliminarTodasAcreditaciones();
+                        mostrarAcreditaciones();
+                        aviso("Todas las acreditaciones fueron eliminadas");
+                    }
+                });
+    }
+
+    /** "Todo Nuevo": modal propio con Sí / No / Cancelar antes de reiniciar la base. */
+    private void confirmarTodoNuevo() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, PELIGRO, 16, 2));
+        caja.setPadding(dp(20), dp(20), dp(20), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(PELIGRO);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        encabezado.setPadding(0, dp(12), 0, 0);
+        ImageView icono = new ImageView(this);
+        icono.setImageDrawable(iconoBlanco(drawableId("fa_database")));
+        icono.setBackground(circulo(PELIGRO));
+        icono.setPadding(dp(9), dp(9), dp(9), dp(9));
+        encabezado.addView(icono, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        TextView etiqueta = new TextView(this);
+        etiqueta.setText("REINICIAR BASE DE DATOS");
+        etiqueta.setTextSize(11);
+        etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiqueta.setTextColor(PELIGRO);
+        textos.addView(etiqueta);
+        TextView tituloVista = new TextView(this);
+        tituloVista.setText("Todo Nuevo");
+        tituloVista.setTextSize(19);
+        tituloVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloVista.setTextColor(TEXTO);
+        textos.addView(tituloVista);
+        encabezado.addView(textos, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(encabezado);
+
+        TextView mensajeVista = new TextView(this);
+        mensajeVista.setText("¿Desea eliminar todos los trabajadores y las acreditaciones? "
+                + "La base se optimizará y los próximos registros comenzarán en el número 1. "
+                + "Esta acción no se puede deshacer.");
+        mensajeVista.setTextSize(15);
+        mensajeVista.setTextColor(TEXTO_SUAVE);
+        mensajeVista.setPadding(0, dp(14), 0, dp(18));
+        caja.addView(mensajeVista);
+
+        Button si = boton("Sí", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                db.reiniciarBaseDatos();
+                mostrarTrabajadores();
+                aviso("Base reiniciada: los ID comienzan en 1");
+            }
+        });
+        si.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+        Button no = boton("No", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                aviso("Los datos se conservaron");
+            }
+        });
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        caja.addView(fila(si, no, cancelar));
+
+        mostrarModal(dialog, caja, 400);
+    }
+
+    /** Icono FontAwesome local, teñido de blanco para el tema oscuro. */
+    private Drawable iconoBlanco(int id) {
+        return iconoColor(id, Color.WHITE);
+    }
+
+    private Drawable iconoColor(int id, int color) {
+        if (id == 0) return null;
+        Drawable d = getResources().getDrawable(id).mutate();
+        d.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+        return d;
+    }
+
+    /** X de cierre con su tarjeta de siempre; solo se ajusta el glifo al botón. */
+    private ImageButton botonX(int colorIcono, View.OnClickListener listener) {
+        return botonIcono(drawableId("fa_xmark"), colorIcono, listener);
+    }
+
+    /** Botón de icono local con la misma tarjeta y feedback que la X. */
+    private ImageButton botonIcono(int idIcono, int colorIcono, View.OnClickListener listener) {
+        ImageButton b = new ImageButton(this);
+        Drawable d = iconoColor(idIcono, colorIcono);
+        if (d != null) d.setBounds(0, 0, dp(20), dp(20));
+        b.setImageDrawable(d);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setBackground(tarjeta(BARRA, BORDE, 9, 1));
+        b.setPadding(dp(6), dp(6), dp(6), dp(6));
+        b.setContentDescription("Cerrar");
+        b.setOnClickListener(listener);
+        efectoPresionado(b);
+        return b;
+    }
+
+    /** Salida de la barra: puerta roja, tarjeta roja y rojo más fuerte al tocar. */
+    private ImageButton botonSalida(int colorIcono, View.OnClickListener listener) {
+        ImageButton b = new ImageButton(this);
+        Drawable d = iconoColor(drawableId("fa_exit"), colorIcono);
+        if (d != null) d.setBounds(0, 0, dp(20), dp(20));
+        b.setImageDrawable(d);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+
+        StateListDrawable fondo = new StateListDrawable();
+        fondo.addState(new int[]{android.R.attr.state_pressed},
+                tarjeta(BS_DANGER, BS_DANGER, 9, 1));
+        fondo.addState(new int[]{}, tarjeta(mezclarConFondo(BS_DANGER, 0.78f), BS_DANGER, 9, 1));
+        b.setBackground(fondo);
+        b.setPadding(dp(6), dp(6), dp(6), dp(6));
+        b.setContentDescription("Cerrar aplicación");
+        b.setOnClickListener(listener);
+        return b;
+    }
+
+    /**
+     * Muestra cualquier modal dentro de un ScrollView y limita su altura al viewport,
+     * de modo que nunca quede cortado en pantallas pequeñas.
+     */
+    private void mostrarModal(final Dialog dialog, View contenidoModal, int anchoDp) {
+        ScrollView scroller = new ScrollView(this);
+        scroller.setBackgroundColor(Color.TRANSPARENT);
+        scroller.addView(contenidoModal, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(scroller);
+
+        final int ancho = Math.min(dp(anchoDp),
+                getResources().getDisplayMetrics().widthPixels - dp(24));
+        final Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setGravity(Gravity.CENTER);
+            ventana.setDimAmount(0.65f);
+            ventana.setLayout(ancho, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        scroller.post(new Runnable() {
+            @Override public void run() {
+                if (ventana == null) return;
+                int maximo = getResources().getDisplayMetrics().heightPixels - dp(32);
+                int deseado = contenidoModal.getHeight() + dp(4);
+                ventana.setLayout(ancho, Math.min(deseado, maximo));
+            }
+        });
+    }
+
+    /**
+     * Prepara un formulario para teclado: espacio inferior para poder desplazar el
+     * último campo por encima del teclado y desplazamiento automático al enfocar.
+     */
+    private void prepararFormulario(final ScrollView scroll, LinearLayout vista, View... campos) {
+        vista.setPadding(dp(16), dp(14), dp(16), dp(300));
+        final View[] camposFormulario = campos;
+        final Runnable ajustar = new Runnable() {
+            @Override public void run() {
+                View foco = getCurrentFocus();
+                if (foco == null) return;
+                boolean esCampo = false;
+                for (View campo : camposFormulario) if (campo == foco) esCampo = true;
+                if (!esCampo) return;
+                Rect visible = new Rect();
+                scroll.getWindowVisibleDisplayFrame(visible);
+                int[] pos = new int[2];
+                foco.getLocationOnScreen(pos);
+                int exceso = pos[1] + foco.getHeight() + dp(16) - visible.bottom;
+                if (exceso > 0 && visible.bottom > 0) {
+                    scroll.scrollBy(0, exceso);
+                }
+            }
+        };
+        for (final View campo : campos) {
+            campo.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean tieneFoco) {
+                    if (!tieneFoco) return;
+                    campo.postDelayed(ajustar, 220);
+                }
+            });
+        }
+        scroll.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        ajustar.run();
+                    }
+                });
+    }
+
+    /** Realimentación visual al mantener presionado (Android no tiene hover). */
+    private void efectoPresionado(final View vista) {
+        vista.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent evento) {
+                if (!v.isEnabled()) return false;
+                int accion = evento.getActionMasked();
+                if (accion == MotionEvent.ACTION_DOWN) {
+                    v.animate().cancel();
+                    v.animate().alpha(0.62f).setDuration(80).start();
+                } else if (accion == MotionEvent.ACTION_UP
+                        || accion == MotionEvent.ACTION_CANCEL) {
+                    v.animate().cancel();
+                    v.animate().alpha(1f).setDuration(130).start();
+                }
+                return false;
+            }
+        });
+    }
+
+    /** Botón de paginación con aspecto deshabilitado cuando no aplica. */
+    private void estadoPaginacion(Button boton, boolean habilitado) {
+        boton.setEnabled(habilitado);
+        boton.setAlpha(habilitado ? 1f : 0.4f);
+        boton.setTextColor(habilitado ? Color.WHITE : TEXTO_SUAVE);
+    }
+
+    /** Coloca una "x" pequeña al final del input para limpiar los filtros. */
+    private void activarBorrado(final EditText campo, final Runnable alBorrar) {
+        final Drawable x = iconoColor(drawableId("fa_xmark"), TEXTO_SUAVE);
+        if (x != null) {
+            x.setBounds(0, 0, dp(20), dp(20));
+            x.setVisible(campo.length() > 0, false);
+        }
+        campo.setCompoundDrawables(campo.getCompoundDrawables()[0], null, x, null);
+        campo.setCompoundDrawablePadding(dp(6));
+        campo.setPadding(dp(12), dp(10), dp(26), dp(10));
+        campo.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (x != null) x.setVisible(s.length() > 0, false);
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        campo.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent event) {
+                if (x == null) return false;
+                int accion = event.getActionMasked();
+                if (accion == MotionEvent.ACTION_DOWN) {
+                    x.setColorFilter(ACENTO, PorterDuff.Mode.SRC_IN);
+                    x.invalidateSelf();
+                } else if (accion == MotionEvent.ACTION_UP
+                        || accion == MotionEvent.ACTION_CANCEL) {
+                    x.setColorFilter(TEXTO_SUAVE, PorterDuff.Mode.SRC_IN);
+                    x.invalidateSelf();
+                    if (accion == MotionEvent.ACTION_UP && x.isVisible()) {
+                        Drawable end = campo.getCompoundDrawables()[2];
+                        int limite = campo.getWidth() - campo.getPaddingRight()
+                                - (end == null ? 0 : end.getBounds().width()) - dp(6);
+                        if (event.getX() >= limite) {
+                            alBorrar.run();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        });
+    }
+
+    /** Todos los botones llevan un icono FontAwesome según su acción. */
+    private int iconoPara(String texto) {
+        String t = texto.toLowerCase(Locale.getDefault());
+        if (t.contains("cancelar") || t.contains("cerrar") || t.contains("salir")
+                || t.contains("ocultar")) return drawableId("fa_xmark");
+        if (t.contains("entendido") || t.contains("limpiar")) return drawableId("fa_check");
+        if (t.contains("eliminar")) return drawableId("fa_trash");
+        if (t.contains("guardar")) return drawableId("fa_save");
+        if (t.contains("fecha")) return drawableId("fa_calendar");
+        if (t.contains("imprimir")) return drawableId("fa_print");
+        if (t.contains("todo") || t.contains("zip")) return drawableId("fa_archive");
+        if (t.contains("exportar") || t.contains("compartir")) return drawableId("fa_export");
+        if (t.contains("nueva fila")) return drawableId("fa_user_check");
+        if (t.contains("nuevo trabajador")) return drawableId("fa_user_plus");
+        if (t.contains("trabajadores")) return drawableId("fa_users");
+        if (t.contains("acreditaciones")) return drawableId("fa_money");
+        return drawableId("fa_check");
+    }
+
+    private GradientDrawable tarjeta(int relleno, int borde, int radio, int grosorBorde) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(radio));
+        d.setColor(relleno);
+        d.setStroke(dp(grosorBorde), borde);
+        return d;
+    }
+
+    private int dp(int valor) {
+        return (int) (valor * getResources().getDisplayMetrics().density);
+    }
+
+    private Button boton(String texto, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setTextSize(14);
+        b.setAllCaps(true);
+        b.setOnClickListener(listener);
+        String t = texto.toLowerCase();
+        int relleno = ACENTO;
+        if (t.contains("cancelar")) relleno = BARRA;
+        if (t.contains("eliminar")) relleno = PELIGRO;
+        b.setBackground(tarjeta(relleno, 0, 8, 0));
+        b.setTextColor(Color.WHITE);
+        b.setPadding(dp(12), dp(10), dp(12), dp(10));
+        b.setCompoundDrawablesWithIntrinsicBounds(iconoBlanco(iconoPara(texto)), null, null, null);
+        b.setCompoundDrawablePadding(dp(8));
+        efectoPresionado(b);
+        return b;
+    }
+
+    private TextView etiqueta(String texto, float tam, boolean negrita) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(tam);
+        t.setTextColor(negrita ? TEXTO : TEXTO_SUAVE);
+        t.setPadding(0, dp(6), 0, dp(6));
+        if (negrita) {
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+        }
+        return t;
+    }
+
+    /** Celda de texto para los listados tipo tabla. */
+    private TextView celdaTabla(String texto, boolean encabezado) {
+        return celdaTabla(texto, encabezado, encabezado ? 12 : 14);
+    }
+
+    private TextView celdaTabla(String texto, boolean encabezado, float tam) {
+        TextView t = new TextView(this);
+        t.setText(texto == null ? "" : texto);
+        t.setTextSize(tam);
+        t.setTextColor(encabezado ? TEXTO_SUAVE : TEXTO);
+        t.setSingleLine(!encabezado);
+        if (encabezado) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setPadding(dp(4), dp(2), dp(2), dp(2));
+        return t;
+    }
+
+    /** Fila de encabezado de una tabla, con los mismos pesos que las celdas. */
+    private LinearLayout cabeceraTabla(String[] titulos, float[] pesos) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setBackgroundColor(BARRA);
+        fila.setPadding(dp(8), dp(8), dp(8), dp(8));
+        for (int i = 0; i < titulos.length; i++) {
+            fila.addView(celdaTabla(titulos[i], true),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, pesos[i]));
+        }
+        return fila;
+    }
+
+    /** Cabecera de tabla cuyos títulos se pueden tocar para ordenar por esa columna. */
+    private LinearLayout cabeceraOrdenable(String[] titulos, float[] pesos,
+            final int[] columna, final boolean[] ascendente, final TextView[] celdas,
+            final Runnable alCambiar) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setBackgroundColor(BARRA);
+        fila.setPadding(dp(8), dp(8), dp(8), dp(8));
+        for (int i = 0; i < titulos.length; i++) {
+            final int col = i;
+            TextView t = celdaTabla(titulos[i], true);
+            t.setTextColor(ACENTO);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (columna[0] == col) ascendente[0] = !ascendente[0];
+                    else { columna[0] = col; ascendente[0] = true; }
+                    alCambiar.run();
+                }
+            });
+            efectoPresionado(t);
+            celdas[i] = t;
+            fila.addView(t, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, pesos[i]));
+        }
+        return fila;
+    }
+
+    /** Muestra ▲/▼ únicamente en la columna que manda el orden. */
+    private void marcarOrden(String[] titulos, TextView[] celdas, int columna, boolean asc) {
+        for (int i = 0; i < celdas.length; i++) {
+            if (celdas[i] == null) continue;
+            String flecha = i == columna ? (asc ? " ▲" : " ▼") : "";
+            celdas[i].setText(titulos[i] + flecha);
+        }
+    }
+
+    /** X al final del input: aparece al escribir y limpia el campo al tocarla. */
+    private void ponerX(final EditText campo) {
+        final Drawable x = iconoColor(drawableId("fa_xmark"), TEXTO_SUAVE);
+        if (x != null) {
+            x.setBounds(0, 0, dp(20), dp(20));
+            x.setVisible(campo.length() > 0, false);
+        }
+        Drawable izquierda = campo.getCompoundDrawables()[0];
+        campo.setCompoundDrawables(izquierda, null, x, null);
+        campo.setCompoundDrawablePadding(dp(6));
+        campo.setPadding(dp(12), dp(10), dp(26), dp(10));
+        campo.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (x != null) x.setVisible(s.length() > 0, false);
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        campo.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent evento) {
+                if (x == null) return false;
+                int accion = evento.getActionMasked();
+                if (accion == MotionEvent.ACTION_DOWN) {
+                    x.setColorFilter(ACENTO, PorterDuff.Mode.SRC_IN);
+                    x.invalidateSelf();
+                } else if (accion == MotionEvent.ACTION_UP
+                        || accion == MotionEvent.ACTION_CANCEL) {
+                    x.setColorFilter(TEXTO_SUAVE, PorterDuff.Mode.SRC_IN);
+                    x.invalidateSelf();
+                    if (accion == MotionEvent.ACTION_UP && x.isVisible()) {
+                        int limite = campo.getWidth() - campo.getPaddingRight()
+                                - x.getBounds().width() - dp(6);
+                        if (evento.getX() >= limite) {
+                            campo.setText("");
+                            campo.requestFocus();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        });
+    }
+
+    private EditText campo(String hint, int maxLongitud, String digitos, String valor) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(TEXTO_SUAVE);
+        e.setSingleLine(true);
+        e.setTextSize(16);
+        e.setTextColor(TEXTO);
+        e.setBackground(tarjeta(BARRA, BORDE, 6, 1));
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (digitos != null) {
+            e.setKeyListener(DigitsKeyListener.getInstance(digitos));
+        }
+        if (maxLongitud > 0) {
+            e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLongitud)});
+        }
+        if (valor != null) e.setText(valor);
+        ponerX(e);
+        return e;
+    }
+
+    private EditText campoConIcono(String hint, String valor, int icono) {
+        EditText e = campo(hint, 0, null, valor);
+        Drawable izquierda = iconoBlanco(icono);
+        if (izquierda != null) izquierda.setBounds(0, 0, dp(16), dp(16));
+        Drawable derecha = e.getCompoundDrawables()[2];
+        e.setCompoundDrawables(izquierda, null, derecha, null);
+        e.setCompoundDrawablePadding(dp(8));
+        return e;
+    }
+
+    /** Spinner con el mismo tema oscuro que el resto de tarjetas. */
+    private Spinner spinnerFiltro(String[] opciones, int seleccion) {
+        Spinner s = new Spinner(this);
+        ArrayAdapter<String> adaptador = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, opciones) {
+            @Override public View getView(int pos, View convertible, ViewGroup padre) {
+                TextView t = (TextView) super.getView(pos, convertible, padre);
+                t.setTextColor(TEXTO);
+                t.setTextSize(14);
+                return t;
+            }
+            @Override public View getDropDownView(int pos, View convertible, ViewGroup padre) {
+                TextView t = (TextView) super.getDropDownView(pos, convertible, padre);
+                t.setTextColor(TEXTO);
+                t.setTextSize(14);
+                t.setBackgroundColor(PANEL);
+                t.setPadding(dp(12), dp(10), dp(12), dp(10));
+                return t;
+            }
+        };
+        adaptador.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        s.setAdapter(adaptador);
+        s.setBackground(tarjeta(BARRA, BORDE, 6, 1));
+        s.setPopupBackgroundDrawable(tarjeta(PANEL, BORDE, 8, 1));
+        s.setSelection(seleccion, false);
+        return s;
+    }
+
+    private String tamCuentaSeleccion(int pos) {
+        if (pos == 1) return "14";
+        if (pos == 2) return "16";
+        return null;
+    }
+
+    /** Clave de orden de trabajadores según la columna pulsada y la dirección. */
+    private String ordenTrabajadores() {
+        if (columnaOrdenTrabajadores == 1) return ascTrabajadores ? "ci" : "ci_desc";
+        if (columnaOrdenTrabajadores == 2) return ascTrabajadores ? "cuenta" : "cuenta_desc";
+        return ascTrabajadores ? "apellido" : "apellido_desc";
+    }
+
+    private String rangoImporteSeleccion(int pos) {
+        switch (pos) {
+            case 1: return "hasta1000";
+            case 2: return "1000a3000";
+            case 3: return "mas3000";
+            default: return null;
+        }
+    }
+
+    /** Clave de orden de acreditaciones según la columna pulsada y la dirección. */
+    private String ordenAcreditaciones() {
+        if (columnaOrdenAcreditaciones == 1) return ascAcreditaciones ? "ci" : "ci_desc";
+        if (columnaOrdenAcreditaciones == 2) return ascAcreditaciones ? "cuenta" : "cuenta_desc";
+        if (columnaOrdenAcreditaciones == 3) return ascAcreditaciones ? "importe_asc" : "importe_desc";
+        return ascAcreditaciones ? "trabajador" : "trabajador_desc";
+    }
+
+    private LinearLayout columna() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(tarjeta(PANEL, BORDE, 12, 1));
+        l.setPadding(dp(16), dp(14), dp(16), dp(16));
+        return l;
+    }
+
+    private boolean ciValido(String ci) {
+        return Validaciones.ciValido(ci);
+    }
+
+    private LinearLayout fila(View... vistas) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        for (View v : vistas) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
+                    v instanceof Button ? dp(48) : ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            p.setMargins(dp(2), 0, dp(2), 0);
+            l.addView(v, p);
+        }
+        return l;
+    }
+
+    /** Añade separación vertical entre bloques de la misma pantalla. */
+    private View conMargen(View vista, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topDp);
+        vista.setLayoutParams(lp);
+        return vista;
+    }
+
+    /** Fila de botones con una etiqueta legible encima de cada uno (clave en vertical). */
+    private LinearLayout filaConEtiquetas(String[] etiquetas, View... vistas) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < vistas.length; i++) {
+            LinearLayout celda = new LinearLayout(this);
+            celda.setOrientation(LinearLayout.VERTICAL);
+            TextView titulo = etiqueta(i < etiquetas.length ? etiquetas[i] : "", 10, true);
+            titulo.setTextColor(TEXTO_SUAVE);
+            titulo.setGravity(Gravity.CENTER);
+            celda.addView(titulo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams pb = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    vistas[i] instanceof Button ? dp(48) : ViewGroup.LayoutParams.WRAP_CONTENT);
+            celda.addView(vistas[i], pb);
+            LinearLayout.LayoutParams pc = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            pc.setMargins(dp(2), 0, dp(2), 0);
+            fila.addView(celda, pc);
+        }
+        return fila;
+    }
+
+    /** Deja los botones exactamente iguales en ancho, color, alto y padding. */
+    private void igualarBotones(Button... botones) {
+        for (Button b : botones) {
+            b.setBackground(tarjeta(ACENTO, 0, 8, 0));
+            b.setTextColor(Color.WHITE);
+            b.setMinHeight(dp(48));
+            b.setSingleLine(true);
+            // El ancho mínimo por defecto del Button impedía que fila() los igualara.
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(dp(12), dp(12), dp(12), dp(12));
+            ViewGroup.LayoutParams lp = b.getLayoutParams();
+            if (lp instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) lp).width = 0;
+                ((LinearLayout.LayoutParams) lp).weight = 1f;
+            }
+        }
+    }
+
+    private void actualizarBotonSeleccion(Button boton, View acciones, boolean activo) {
+        String texto = activo ? "Cancelar" : "Seleccionar";
+        boton.setText(texto);
+        boton.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(iconoPara(texto)), null, null, null);
+        acciones.setVisibility(activo ? View.VISIBLE : View.GONE);
+    }
+
+    private void alternarSeleccionTrabajador(long id) {
+        if (!seleccionTrabajadores.remove(id)) seleccionTrabajadores.add(id);
+    }
+
+    private void alternarSeleccionAcreditacion(long id) {
+        if (!seleccionAcreditaciones.remove(id)) seleccionAcreditaciones.add(id);
+    }
+
+    /** Nombre legible cuando el registro duplicado no tiene ficha de trabajador. */
+    private String nombreSeguro(String nombre) {
+        return nombre == null || nombre.trim().isEmpty()
+                ? "otro trabajador registrado" : nombre.trim();
+    }
+
+    /** Modal de duplicados: tarjeta propia, sin AlertDialog nativo. */
+    private void avisoModal(String titulo, String mensaje) {
+        avisoModal("AVISO DE DUPLICADO", titulo, mensaje);
+    }
+
+    /** Modal propio de aviso, con etiqueta configurable. */
+    private void avisoModal(String etiquetaAviso, String titulo, String mensaje) {
+        avisoModal(etiquetaAviso, titulo, mensaje, BS_DANGER, "fa_xmark");
+    }
+
+    private void avisoModal(String etiquetaAviso, String titulo, String mensaje,
+                            int color, String nombreIcono) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, color, 16, 2));
+        caja.setPadding(dp(20), dp(18), dp(20), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(color);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        encabezado.setPadding(0, dp(12), 0, 0);
+
+        ImageView icono = new ImageView(this);
+        icono.setImageDrawable(iconoBlanco(drawableId(nombreIcono)));
+        icono.setBackground(circulo(color));
+        icono.setPadding(dp(9), dp(9), dp(9), dp(9));
+        encabezado.addView(icono, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        TextView etiqueta = new TextView(this);
+        etiqueta.setText(etiquetaAviso);
+        etiqueta.setTextSize(11);
+        etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiqueta.setTextColor(color);
+        textos.addView(etiqueta);
+        TextView tituloVista = new TextView(this);
+        tituloVista.setText(titulo);
+        tituloVista.setTextSize(19);
+        tituloVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloVista.setTextColor(TEXTO);
+        textos.addView(tituloVista);
+        encabezado.addView(textos, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(encabezado);
+
+        TextView mensajeVista = new TextView(this);
+        mensajeVista.setText(mensaje);
+        mensajeVista.setTextSize(15);
+        mensajeVista.setTextColor(TEXTO_SUAVE);
+        mensajeVista.setPadding(0, dp(14), 0, dp(18));
+        caja.addView(mensajeVista);
+
+        Button entendido = boton("Entendido", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        entendido.setBackground(tarjeta(color, 0, 8, 0));
+        caja.addView(entendido, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        mostrarModal(dialog, caja, 400);
+    }
+
+    /** Confirmación de guardado: nombre del archivo y ruta exacta de exportación. */
+    private void modalGuardado(String nombre, String ruta) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = cajaOpciones("EXPORTACIÓN COMPLETADA", "Archivo guardado",
+                "El archivo quedó disponible en el teléfono.", BS_SUCCESS, "fa_check");
+
+        TextView etiquetaArchivo = new TextView(this);
+        etiquetaArchivo.setText("Archivo:");
+        etiquetaArchivo.setTextSize(12);
+        etiquetaArchivo.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiquetaArchivo.setTextColor(ACENTO);
+        etiquetaArchivo.setPadding(0, dp(12), 0, dp(2));
+        caja.addView(etiquetaArchivo);
+
+        TextView valorArchivo = new TextView(this);
+        valorArchivo.setText(nombre);
+        valorArchivo.setTextSize(16);
+        valorArchivo.setTextColor(TEXTO);
+        caja.addView(valorArchivo);
+
+        TextView etiquetaRuta = new TextView(this);
+        etiquetaRuta.setText("Exportado a:");
+        etiquetaRuta.setTextSize(12);
+        etiquetaRuta.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiquetaRuta.setTextColor(ACENTO);
+        etiquetaRuta.setPadding(0, dp(12), 0, dp(2));
+        caja.addView(etiquetaRuta);
+
+        TextView valorRuta = new TextView(this);
+        valorRuta.setText(ruta);
+        valorRuta.setTextSize(14);
+        valorRuta.setTextColor(TEXTO);
+        caja.addView(valorRuta);
+
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Entendido", drawableId("fa_check"), BS_SUCCESS,
+                new Runnable() {
+                    @Override public void run() { dialog.dismiss(); }
+                }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Modal de salida totalmente personalizado (sin botones nativos). */
+    private void confirmarSalida() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+        caja.setPadding(dp(20), dp(20), dp(20), dp(16));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icono = new ImageView(this);
+        icono.setImageResource(drawableId("fa_exit"));
+        icono.setColorFilter(ACENTO);
+        encabezado.addView(icono, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView titulo = new TextView(this);
+        titulo.setText("  Cerrar aplicación");
+        titulo.setTextSize(20);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(TEXTO);
+        encabezado.addView(titulo, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(encabezado);
+
+        TextView mensaje = new TextView(this);
+        mensaje.setText("¿Desea cerrar Visiones BancoAcred?");
+        mensaje.setTextSize(15);
+        mensaje.setTextColor(TEXTO_SUAVE);
+        mensaje.setPadding(0, dp(14), 0, dp(18));
+        caja.addView(mensaje);
+
+        Button salir = boton("Salir", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                AppInfo.salir(MainActivity.this);
+            }
+        });
+        salir.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        caja.addView(fila(salir, cancelar));
+
+        mostrarModal(dialog, caja, 380);
+    }
+
+    private void confirmarEliminar(String titulo, String mensaje, final Runnable accion) {
+        confirmarEliminar(titulo, mensaje, "Eliminar", accion);
+    }
+
+    /** Modal de borrado con tarjeta propia, mismo lenguaje visual que el de salida. */
+    private void confirmarEliminar(String titulo, String mensaje, String etiquetaConfirmar,
+                                   final Runnable accion) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, PELIGRO, 16, 2));
+        caja.setPadding(dp(20), dp(20), dp(20), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(PELIGRO);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        LinearLayout encabezado = new LinearLayout(this);
+        encabezado.setOrientation(LinearLayout.HORIZONTAL);
+        encabezado.setGravity(Gravity.CENTER_VERTICAL);
+        encabezado.setPadding(0, dp(12), 0, 0);
+
+        ImageView icono = new ImageView(this);
+        icono.setImageDrawable(iconoBlanco(drawableId("fa_trash")));
+        icono.setBackground(circulo(PELIGRO));
+        icono.setPadding(dp(9), dp(9), dp(9), dp(9));
+        encabezado.addView(icono, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.setPadding(dp(12), 0, 0, 0);
+        TextView etiqueta = new TextView(this);
+        etiqueta.setText("CONFIRMAR ELIMINACIÓN");
+        etiqueta.setTextSize(11);
+        etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiqueta.setTextColor(PELIGRO);
+        textos.addView(etiqueta);
+        TextView tituloVista = new TextView(this);
+        tituloVista.setText(titulo);
+        tituloVista.setTextSize(19);
+        tituloVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloVista.setTextColor(TEXTO);
+        textos.addView(tituloVista);
+        encabezado.addView(textos, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(encabezado);
+
+        TextView mensajeVista = new TextView(this);
+        mensajeVista.setText(mensaje);
+        mensajeVista.setTextSize(15);
+        mensajeVista.setTextColor(TEXTO_SUAVE);
+        mensajeVista.setPadding(0, dp(14), 0, dp(18));
+        caja.addView(mensajeVista);
+
+        Button eliminar = boton(etiquetaConfirmar, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                accion.run();
+            }
+        });
+        eliminar.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        caja.addView(fila(eliminar, cancelar));
+
+        mostrarModal(dialog, caja, 400);
+    }
+
+    /** Confirmación de borrado de trabajador, avisando si tiene acreditaciones ligadas. */
+    private void confirmarEliminarTrabajador(final Trabajador t) {
+        final List<Acreditacion> vinculadas = db.acreditacionesDeTrabajador(t.id, t.ci);
+        String mensaje;
+        String etiqueta = "Eliminar";
+
+        if (vinculadas.isEmpty()) {
+            mensaje = "¿Eliminar a " + t.nombreCompleto()
+                    + "? Esta acción no se puede deshacer.";
+        } else {
+            etiqueta = "SÍ, eliminar";
+            mensaje = "El trabajador existe en las acreditaciones con Importe a Acreditar. "
+                    + "Si selecciona SÍ, eliminar, también se eliminará su acreditación correspondiente.";
+        }
+
+        confirmarEliminar("Eliminar trabajador", mensaje, etiqueta, new Runnable() {
+            @Override public void run() {
+                if (!vinculadas.isEmpty()) {
+                    db.eliminarAcreditacionesDeTrabajador(t.id, t.ci);
+                }
+                db.eliminarTrabajador(t.id);
+                aviso(vinculadas.isEmpty() ? "Trabajador eliminado"
+                        : "Trabajador y acreditación eliminados");
+                mostrarTrabajadores();
+            }
+        });
+    }
+
+    private GradientDrawable circulo(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        return d;
+    }
+
+    /** Aviso propio: tarjeta Bootstrap local, nunca el toast nativo. */
+    private void aviso(String mensaje) {
+        String m = mensaje.toLowerCase(Locale.getDefault());
+        int color = BS_PRIMARY;
+        int icono = drawableId("fa_check");
+        String etiqueta = "INFORMACIÓN";
+        if (m.contains("error") || m.contains("no hay") || m.contains("seleccione")
+                || m.contains("no está") || m.contains("no disponible")) {
+            color = BS_DANGER;
+            icono = drawableId("fa_xmark");
+            etiqueta = "ERROR";
+        } else if (m.contains("guardado") || m.contains("generado") || m.contains("eliminado")) {
+            color = BS_SUCCESS;
+            icono = drawableId("fa_check");
+            etiqueta = "ÉXITO";
+        } else if (m.contains("zip") || m.contains("compartir")) {
+            color = BS_INFO;
+            icono = drawableId("fa_archive");
+            etiqueta = "ARCHIVO";
+        }
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.HORIZONTAL);
+        caja.setGravity(Gravity.CENTER_VERTICAL);
+        caja.setBackground(tarjeta(PANEL, color, 12, 2));
+        caja.setPadding(dp(10), dp(10), dp(16), dp(10));
+
+        ImageView ico = new ImageView(this);
+        ico.setImageDrawable(iconoBlanco(icono));
+        ico.setBackground(circulo(color));
+        ico.setPadding(dp(8), dp(8), dp(8), dp(8));
+        caja.addView(ico, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        LinearLayout texto = new LinearLayout(this);
+        texto.setOrientation(LinearLayout.VERTICAL);
+        texto.setPadding(dp(12), 0, 0, 0);
+        TextView titulo = new TextView(this);
+        titulo.setText(etiqueta);
+        titulo.setTextSize(11);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(color);
+        TextView detalle = new TextView(this);
+        detalle.setText(mensaje);
+        detalle.setTextSize(14);
+        detalle.setTextColor(TEXTO);
+        texto.addView(titulo);
+        texto.addView(detalle);
+        caja.addView(texto, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Aviso propio: se puede tocar para cerrarlo y se retira solo a los 4 s.
+        final WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+        final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                Math.min(dp(460), getResources().getDisplayMetrics().widthPixels - dp(24)),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        params.y = dp(72);
+        params.token = getWindow().getDecorView().getWindowToken();
+
+        final Runnable quitar = new Runnable() {
+            @Override public void run() {
+                if (caja.getParent() != null) wm.removeView(caja);
+            }
+        };
+        caja.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                caja.removeCallbacks(quitar);
+                quitar.run();
+            }
+        });
+        try {
+            wm.addView(caja, params);
+            caja.postDelayed(quitar, 4200L);
+        } catch (Exception e) {
+            // Fallback para dispositivos que no permiten paneles propios.
+            Toast toast = new Toast(this);
+            toast.setView(caja);
+            toast.setDuration(Toast.LENGTH_LONG);
+            toast.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(72));
+            toast.show();
+        }
+    }
+
+    /** Fondo de pestaña: esquinas redondeadas arriba y una línea inferior de activo. */
+    private Drawable fondoTab(boolean activo) {
+        GradientDrawable base = new GradientDrawable();
+        base.setShape(GradientDrawable.RECTANGLE);
+        base.setColor(activo ? ACENTO_SUAVE : BARRA);
+        base.setCornerRadii(new float[]{dp(12), dp(12), dp(12), dp(12),
+                0, 0, 0, 0});
+        GradientDrawable linea = new GradientDrawable();
+        linea.setShape(GradientDrawable.RECTANGLE);
+        linea.setColor(activo ? ACENTO : BORDE);
+        LayerDrawable capas = new LayerDrawable(new Drawable[]{base, linea});
+        capas.setLayerInset(1, 0, dp(58), 0, 0);
+        return capas;
+    }
+
+    private void actualizarNav() {
+        Button[] bots = {navTrabajadores, navAcreditaciones, navExportar};
+        for (int i = 0; i < bots.length; i++) {
+            boolean activo = i == pantalla;
+            bots[i].setBackground(fondoTab(activo));
+            bots[i].setTextColor(activo ? Color.WHITE : TEXTO_SUAVE);
+            bots[i].setTypeface(null, activo ? android.graphics.Typeface.BOLD
+                    : android.graphics.Typeface.NORMAL);
+        }
+    }
+
+    // ==================================================================
+    // PANTALLA 1: TRABAJADORES
+    // ==================================================================
+
+    private void mostrarTrabajadores() {
+        pantalla = 0;
+        seleccionandoTrabajadores = false;
+        seleccionTrabajadores.clear();
+        paginaTrabajadores = 0;
+        actualizarNav();
+        contenido.removeAllViews();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        LinearLayout v = columna();
+
+        v.addView(etiqueta("Ficha de trabajadores", 20, true));
+        v.addView(etiqueta("Campos: Nombre, 1er Apellido, 2do Apellido, CI y Cuenta bancaria (14 o 16 dígitos).", 14, false));
+
+        final EditText buscar = campoConIcono("Buscar por nombre, apellido, CI o cuenta…",
+                busquedaTrabajadores, drawableId("fa_users"));
+
+        v.addView(buscar);
+        v.addView(etiqueta("Toque el título de una columna para ordenar por ese campo.",
+                13, false));
+
+        Button nuevo = boton("+ Nuevo trabajador", new View.OnClickListener() {
+            @Override public void onClick(View view) { editarTrabajador(null); }
+        });
+
+        final TextView contador = etiqueta("", 13, false);
+        v.addView(conMargen(contador, 8));
+
+        final ListView lista = new ListView(this);
+        lista.setBackgroundColor(PANEL);
+        lista.setDivider(new ColorDrawable(BORDE));
+        lista.setDividerHeight(1);
+        final ArrayAdapter<Trabajador> adapter = new ArrayAdapter<Trabajador>(this,
+                android.R.layout.simple_list_item_1) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                Trabajador x = getItem(position);
+                boolean marcado = seleccionandoTrabajadores && seleccionTrabajadores.contains(x.id);
+                LinearLayout fila = new LinearLayout(MainActivity.this);
+                fila.setOrientation(LinearLayout.HORIZONTAL);
+                fila.setPadding(dp(8), dp(9), dp(8), dp(9));
+                fila.setBackgroundColor(marcado ? ACENTO_SUAVE
+                        : (position % 2 == 0 ? PANEL : BARRA));
+                String prefijo = seleccionandoTrabajadores ? (marcado ? "☑  " : "☐  ") : "";
+                fila.addView(celdaTabla(prefijo + x.nombreCompleto(), false, 13.5f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
+                fila.addView(celdaTabla(x.ci, false, 12.5f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
+                fila.addView(celdaTabla(x.cuenta, false, 11f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.3f));
+                efectoPresionado(fila);
+                return fila;
+            }
+        };
+
+        final TextView paginaInfo = etiqueta("", 13, false);
+        paginaInfo.setGravity(Gravity.CENTER);
+        final Button anterior = boton("‹ Anterior", null);
+        final Button siguiente = boton("Siguiente ›", null);
+
+        final String[] titulos = {"Trabajador", "CI", "Cuenta"};
+        final float[] pesos = {3f, 1.7f, 2.3f};
+        final int[] columna = {columnaOrdenTrabajadores};
+        final boolean[] asc = {ascTrabajadores};
+        final TextView[] celdas = new TextView[titulos.length];
+
+        final Runnable refrescar = new Runnable() {
+            @Override public void run() {
+                columnaOrdenTrabajadores = columna[0];
+                ascTrabajadores = asc[0];
+                List<Trabajador> todos = db.listaTrabajadores(buscar.getText().toString(),
+                        null, ordenTrabajadores());
+                int total = todos.size();
+                int paginas = Math.max(1, (total + FILAS_POR_PAGINA - 1) / FILAS_POR_PAGINA);
+                if (paginaTrabajadores >= paginas) paginaTrabajadores = paginas - 1;
+                if (paginaTrabajadores < 0) paginaTrabajadores = 0;
+                int desde = paginaTrabajadores * FILAS_POR_PAGINA;
+                int hasta = Math.min(desde + FILAS_POR_PAGINA, total);
+
+                adapter.clear();
+                if (desde < hasta) adapter.addAll(todos.subList(desde, hasta));
+                adapter.notifyDataSetChanged();
+
+                int primerVisible = total == 0 ? 0 : desde + 1;
+                if (seleccionandoTrabajadores) {
+                    contador.setText(seleccionTrabajadores.size()
+                            + " seleccionado(s) de " + total
+                            + " · toque para marcar o desmarcar");
+                } else {
+                    contador.setText("Mostrando " + primerVisible + " a " + hasta
+                            + " de " + total + " trabajadores");
+                }
+                marcarOrden(titulos, celdas, columna[0], asc[0]);
+                paginaInfo.setText("Página " + (paginaTrabajadores + 1) + " de " + paginas);
+                estadoPaginacion(anterior, paginaTrabajadores > 0);
+                estadoPaginacion(siguiente, paginaTrabajadores < paginas - 1);
+            }
+        };
+        anterior.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (paginaTrabajadores > 0) {
+                    paginaTrabajadores--;
+                    refrescar.run();
+                }
+            }
+        });
+        siguiente.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                paginaTrabajadores++;
+                refrescar.run();
+            }
+        });
+
+        final LinearLayout accionesTrabajadores = new LinearLayout(this);
+        accionesTrabajadores.setOrientation(LinearLayout.VERTICAL);
+        accionesTrabajadores.setVisibility(View.GONE);
+        final Button seleccionar = boton("Seleccionar", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoTrabajadores = !seleccionandoTrabajadores;
+                seleccionTrabajadores.clear();
+                actualizarBotonSeleccion((Button) view, accionesTrabajadores,
+                        seleccionandoTrabajadores);
+                refrescar.run();
+            }
+        });
+        igualarBotones(nuevo, seleccionar);
+        final Button eliminarSel = boton("Eliminar seleccionados", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (seleccionTrabajadores.isEmpty()) {
+                    aviso("Seleccione al menos un trabajador");
+                    return;
+                }
+                confirmarEliminar("Eliminar trabajadores",
+                        "¿Eliminar " + seleccionTrabajadores.size()
+                                + " trabajador(es) seleccionado(s) y sus acreditaciones? "
+                                + "Esta acción no se puede deshacer.",
+                        "SÍ, eliminar", new Runnable() {
+                            @Override public void run() {
+                                for (Long id : new HashSet<>(seleccionTrabajadores)) {
+                                    Trabajador t = db.trabajadorPorId(id);
+                                    if (t != null) {
+                                        db.eliminarAcreditacionesDeTrabajador(t.id, t.ci);
+                                        db.eliminarTrabajador(t.id);
+                                    }
+                                }
+                                seleccionTrabajadores.clear();
+                                seleccionandoTrabajadores = false;
+                                mostrarTrabajadores();
+                                aviso("Trabajadores seleccionados eliminados");
+                            }
+                        });
+            }
+        });
+        final Button cancelarSel = boton("Cancelar selección", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoTrabajadores = false;
+                seleccionTrabajadores.clear();
+                actualizarBotonSeleccion(seleccionar, accionesTrabajadores, false);
+                refrescar.run();
+            }
+        });
+        final Button todosSel = boton("Seleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                for (Trabajador t : db.listaTrabajadores(buscar.getText().toString(),
+                        null, ordenTrabajadores())) {
+                    seleccionTrabajadores.add(t.id);
+                }
+                refrescar.run();
+            }
+        });
+        final Button ningunoSel = boton("Deseleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionTrabajadores.clear();
+                refrescar.run();
+            }
+        });
+        ningunoSel.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+
+        accionesTrabajadores.addView(conMargen(fila(todosSel, ningunoSel), 0));
+        accionesTrabajadores.addView(conMargen(fila(eliminarSel, cancelarSel), 10));
+
+        v.addView(conMargen(fila(nuevo, seleccionar), 10));
+        v.addView(conMargen(accionesTrabajadores, 8));
+
+        // Separador visible: la tabla no queda pegada a los botones de arriba.
+        View separador = new View(this);
+        separador.setBackgroundColor(BORDE);
+        LinearLayout.LayoutParams lpSeparador = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        lpSeparador.topMargin = dp(18);
+        lpSeparador.bottomMargin = dp(2);
+        v.addView(separador, lpSeparador);
+
+        v.addView(conMargen(cabeceraOrdenable(titulos, pesos, columna, asc, celdas,
+                new Runnable() {
+                    @Override public void run() {
+                        paginaTrabajadores = 0;
+                        refrescar.run();
+                    }
+                }), 10));
+
+        lista.setAdapter(adapter);
+        lista.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> p, View view, int pos, long id) {
+                if (seleccionandoTrabajadores) {
+                    alternarSeleccionTrabajador(adapter.getItem(pos).id);
+                    refrescar.run();
+                } else {
+                    editarTrabajador(adapter.getItem(pos));
+                }
+            }
+        });
+        lista.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> p, View view, int pos, long id) {
+                if (seleccionandoTrabajadores) {
+                    alternarSeleccionTrabajador(adapter.getItem(pos).id);
+                    refrescar.run();
+                    return true;
+                }
+                confirmarEliminarTrabajador(adapter.getItem(pos));
+                return true;
+            }
+        });
+
+        buscar.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                busquedaTrabajadores = s.toString();
+                refrescar.run();
+            }
+        });
+
+        activarBorrado(buscar, new Runnable() {
+            @Override public void run() {
+                busquedaTrabajadores = "";
+                buscar.setText("");
+                columna[0] = 0;
+                asc[0] = true;
+                refrescar.run();
+            }
+        });
+
+        LinearLayout.LayoutParams lpListaTrabajadores = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(400));
+        lpListaTrabajadores.topMargin = dp(10);
+        v.addView(lista, lpListaTrabajadores);
+        v.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
+        refrescar.run();
+        scroll.addView(v);
+        contenido.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void editarTrabajador(final Trabajador original) {
+        contenido.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        LinearLayout v = columna();
+
+        v.addView(etiqueta(original == null ? "Nuevo trabajador" : "Editar trabajador", 20, true));
+
+        final EditText nombre = campo("Nombre *", 60, null, original == null ? "" : original.nombre);
+        final EditText ap1 = campo("1er Apellido *", 60, null, original == null ? "" : original.apellido1);
+        final EditText ap2 = campo("2do Apellido", 60, null, original == null ? "" : original.apellido2);
+        final EditText ci = campo("No. CI *", 11, "0123456789", original == null ? "" : original.ci);
+        final EditText cuenta = campo("No. Cuenta Bancaria (14 o 16 dígitos) *", 16, "0123456789",
+                original == null ? "" : original.cuenta);
+
+        v.addView(etiqueta("Nombre *", 14, false));
+        v.addView(nombre);
+        v.addView(etiqueta("1er Apellido *", 14, false));
+        v.addView(ap1);
+        v.addView(etiqueta("2do Apellido", 14, false));
+        v.addView(ap2);
+        v.addView(etiqueta("No. CI *", 14, false));
+        v.addView(ci);
+
+        v.addView(etiqueta("No. Cuenta Bancaria (14 o 16 dígitos) *", 14, false));
+        v.addView(cuenta);
+
+        Button guardar = boton("Guardar", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                String sNombre = nombre.getText().toString().trim();
+                String sAp1 = ap1.getText().toString().trim();
+                String sAp2 = ap2.getText().toString().trim();
+                String sCi = ci.getText().toString().trim();
+                String sCuenta = cuenta.getText().toString().trim();
+
+                nombre.setError(null);
+                ap1.setError(null);
+                ci.setError(null);
+                cuenta.setError(null);
+
+                if (sNombre.length() == 0) { nombre.setError("Requerido"); return; }
+                if (sAp1.length() == 0) { ap1.setError("Requerido"); return; }
+                if (!ciValido(sCi)) {
+                    ci.setError("CI no válido");
+                    return;
+                }
+                if (!sCuenta.matches("\\d{14}|\\d{16}")) {
+                    cuenta.setError("La cuenta debe tener 14 o 16 dígitos");
+                    return;
+                }
+
+                long idActual = original == null ? 0 : original.id;
+                if (db.existeCiTrabajador(sCi, idActual)) {
+                    ci.setError("Ya existe");
+                    String otro = db.nombreTrabajadorPorCi(sCi, idActual);
+                    avisoModal("CI duplicado",
+                            "El CI " + sCi + " ya pertenece a " + nombreSeguro(otro)
+                                    + ". No pueden existir dobles.");
+                    return;
+                }
+                if (db.existeCuentaTrabajador(sCuenta, idActual)) {
+                    cuenta.setError("Ya existe");
+                    String otro = db.nombreTrabajadorPorCuenta(sCuenta, idActual);
+                    avisoModal("Cuenta duplicada",
+                            "La cuenta " + sCuenta + " ya pertenece a " + nombreSeguro(otro)
+                                    + ". No pueden existir dobles.");
+                    return;
+                }
+
+                Trabajador t = new Trabajador();
+                t.id = idActual;
+                t.nombre = sNombre;
+                t.apellido1 = sAp1;
+                t.apellido2 = sAp2;
+                t.ci = sCi;
+                t.cuenta = sCuenta;
+                try {
+                    if (original == null) db.insertarTrabajador(t);
+                    else db.actualizarTrabajador(t);
+                    aviso("Trabajador guardado");
+                    mostrarTrabajadores();
+                } catch (Exception e) {
+                    avisoModal("No se pudo guardar",
+                            "El CI y la cuenta deben ser únicos. No pueden existir dobles.");
+                }
+            }
+        });
+
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View view) { mostrarTrabajadores(); }
+        });
+        igualarBotones(guardar, cancelar);
+        v.addView(conMargen(fila(guardar, cancelar), 14));
+
+        if (original != null) {
+            Button eliminar = boton("Eliminar", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    confirmarEliminarTrabajador(original);
+                }
+            });
+            eliminar.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+            eliminar.setTextColor(Color.WHITE);
+            v.addView(conMargen(eliminar, 10));
+        }
+
+        prepararFormulario(scroll, v, nombre, ap1, ap2, ci, cuenta);
+        scroll.addView(v);
+        contenido.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    // ==================================================================
+    // PANTALLA 2: ACREDITACIONES (segunda tabla)
+    // ==================================================================
+
+    private void mostrarAcreditaciones() {
+        pantalla = 1;
+        seleccionandoAcreditaciones = false;
+        seleccionAcreditaciones.clear();
+        paginaAcreditaciones = 0;
+        actualizarNav();
+        contenido.removeAllViews();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        LinearLayout v = columna();
+
+        v.addView(etiqueta("Datos a exportar (BANCO)", 20, true));
+        v.addView(etiqueta("Tabla: No. CI · No. Cuenta · Importe. Toque una fila para editarla; mantenga pulsada para eliminarla.", 14, false));
+
+        final EditText buscar = campoConIcono("Buscar por CI, cuenta, importe o trabajador…",
+                busquedaAcreditaciones, drawableId("fa_money"));
+        final Spinner filtroCuenta = spinnerFiltro(FILTRO_CUENTA, filtroCuentaAcreditaciones);
+        final Spinner rango = spinnerFiltro(RANGO_IMPORTE, rangoImporteAcreditaciones);
+        final TextView contador = etiqueta("", 13, false);
+
+        final ListView lista = new ListView(this);
+        lista.setBackgroundColor(PANEL);
+        lista.setDivider(new ColorDrawable(BORDE));
+        lista.setDividerHeight(1);
+        final ArrayAdapter<Acreditacion> adapter = new ArrayAdapter<Acreditacion>(this,
+                android.R.layout.simple_list_item_1) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                Acreditacion a = getItem(position);
+                boolean marcado = seleccionandoAcreditaciones
+                        && seleccionAcreditaciones.contains(a.id);
+                LinearLayout fila = new LinearLayout(MainActivity.this);
+                fila.setOrientation(LinearLayout.HORIZONTAL);
+                fila.setPadding(dp(8), dp(9), dp(8), dp(9));
+                fila.setBackgroundColor(marcado ? ACENTO_SUAVE
+                        : (position % 2 == 0 ? PANEL : BARRA));
+                Trabajador worker = a.trabajadorId > 0 ? db.trabajadorPorId(a.trabajadorId) : null;
+                String nombre = worker == null ? "—" : worker.nombreCompleto();
+                String prefijo = seleccionandoAcreditaciones ? (marcado ? "☑  " : "☐  ") : "";
+                fila.addView(celdaTabla(prefijo + nombre, false, 13f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.8f));
+                fila.addView(celdaTabla(a.ci, false, 12.5f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.9f));
+                fila.addView(celdaTabla(a.cuenta, false, 11f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f));
+                fila.addView(celdaTabla(Exporters.importe2(a.importe), false, 12.5f),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+                efectoPresionado(fila);
+                return fila;
+            }
+        };
+
+        final TextView paginaInfo = etiqueta("", 13, false);
+        paginaInfo.setGravity(Gravity.CENTER);
+        final Button anterior = boton("‹ Anterior", null);
+        final Button siguiente = boton("Siguiente ›", null);
+
+        final TextView valorTotal = etiqueta("", 13, true);
+        valorTotal.setGravity(Gravity.RIGHT);
+        valorTotal.setSingleLine(true);
+        valorTotal.setPadding(dp(8), dp(2), 0, dp(2));
+        LinearLayout pie = new LinearLayout(this);
+        pie.setOrientation(LinearLayout.HORIZONTAL);
+        pie.setBackgroundColor(ACENTO_SUAVE);
+        pie.setPadding(dp(8), dp(10), dp(8), dp(10));
+        TextView etiquetaTotal = celdaTabla("TOTAL GENERAL (todas las filas)", true, 13f);
+        etiquetaTotal.setSingleLine(true);
+        etiquetaTotal.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        etiquetaTotal.setTextColor(Color.WHITE);
+        valorTotal.setTextColor(Color.WHITE);
+        // La etiqueta ocupa el espacio restante y el importe mide su propio ancho:
+        // así el número nunca baja a una segunda línea, por grande que sea.
+        pie.addView(etiquetaTotal, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        pie.addView(valorTotal, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final String[] titulos = {"Trabajador", "CI", "Cuenta", "Importe"};
+        final float[] pesos = {2.8f, 1.9f, 2.2f, 1.4f};
+        final int[] columna = {columnaOrdenAcreditaciones};
+        final boolean[] asc = {ascAcreditaciones};
+        final TextView[] celdas = new TextView[titulos.length];
+
+        final Runnable refrescar = new Runnable() {
+            @Override public void run() {
+                columnaOrdenAcreditaciones = columna[0];
+                ascAcreditaciones = asc[0];
+                List<Acreditacion> todas = db.listaAcreditaciones(buscar.getText().toString(),
+                        tamCuentaSeleccion(filtroCuenta.getSelectedItemPosition()),
+                        rangoImporteSeleccion(rango.getSelectedItemPosition()),
+                        ordenAcreditaciones());
+                int total = todas.size();
+                int paginas = Math.max(1, (total + FILAS_POR_PAGINA - 1) / FILAS_POR_PAGINA);
+                if (paginaAcreditaciones >= paginas) paginaAcreditaciones = paginas - 1;
+                if (paginaAcreditaciones < 0) paginaAcreditaciones = 0;
+                int desde = paginaAcreditaciones * FILAS_POR_PAGINA;
+                int hasta = Math.min(desde + FILAS_POR_PAGINA, total);
+
+                adapter.clear();
+                if (desde < hasta) adapter.addAll(todas.subList(desde, hasta));
+                adapter.notifyDataSetChanged();
+
+                int primerVisible = total == 0 ? 0 : desde + 1;
+                if (seleccionandoAcreditaciones) {
+                    contador.setText(seleccionAcreditaciones.size()
+                            + " seleccionada(s) de " + total
+                            + " · toque para marcar o desmarcar");
+                } else {
+                    contador.setText("Mostrando " + primerVisible + " a " + hasta
+                            + " de " + total + " acreditaciones");
+                }
+                valorTotal.setText(Exporters.importe2(
+                        Exporters.total(db.listaAcreditaciones()).toPlainString()));
+                marcarOrden(titulos, celdas, columna[0], asc[0]);
+                paginaInfo.setText("Página " + (paginaAcreditaciones + 1) + " de " + paginas);
+                estadoPaginacion(anterior, paginaAcreditaciones > 0);
+                estadoPaginacion(siguiente, paginaAcreditaciones < paginas - 1);
+            }
+        };
+        anterior.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (paginaAcreditaciones > 0) {
+                    paginaAcreditaciones--;
+                    refrescar.run();
+                }
+            }
+        });
+        siguiente.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                paginaAcreditaciones++;
+                refrescar.run();
+            }
+        });
+
+        v.addView(buscar);
+        v.addView(etiqueta("Filtros: tipo de cuenta y rango de importe. "
+                + "Para ordenar, toque el título de una columna.", 13, false));
+        v.addView(fila(filtroCuenta, rango));
+
+        activarBorrado(buscar, new Runnable() {
+            @Override public void run() {
+                busquedaAcreditaciones = "";
+                buscar.setText("");
+                filtroCuentaAcreditaciones = 0;
+                rangoImporteAcreditaciones = 0;
+                columna[0] = 0;
+                asc[0] = true;
+                filtroCuenta.setSelection(0, false);
+                rango.setSelection(0, false);
+                refrescar.run();
+            }
+        });
+
+        Button nueva = boton("+ Nueva fila", new View.OnClickListener() {
+            @Override public void onClick(View view) { editarAcreditacion(null); }
+        });
+        Button irExportar = boton("Exportar", new View.OnClickListener() {
+            @Override public void onClick(View view) { mostrarExportar(); }
+        });
+        Button autoTodos = boton("+ Acreditar todos los trabajadores", new View.OnClickListener() {
+            @Override public void onClick(View view) { modalAcreditarTodos(); }
+        });
+
+        final LinearLayout accionesAcreditaciones = new LinearLayout(this);
+        accionesAcreditaciones.setOrientation(LinearLayout.VERTICAL);
+        accionesAcreditaciones.setVisibility(View.GONE);
+        final Button seleccionar = boton("Seleccionar", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoAcreditaciones = !seleccionandoAcreditaciones;
+                seleccionAcreditaciones.clear();
+                actualizarBotonSeleccion((Button) view, accionesAcreditaciones,
+                        seleccionandoAcreditaciones);
+                refrescar.run();
+            }
+        });
+        igualarBotones(nueva, seleccionar, irExportar, autoTodos);
+        final Button eliminarSel = boton("Eliminar seleccionadas", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (seleccionAcreditaciones.isEmpty()) {
+                    aviso("Seleccione al menos una acreditación");
+                    return;
+                }
+                confirmarEliminar("Eliminar acreditaciones",
+                        "¿Eliminar " + seleccionAcreditaciones.size()
+                                + " acreditación(es) seleccionada(s)? "
+                                + "Esta acción no se puede deshacer.",
+                        "SÍ, eliminar", new Runnable() {
+                            @Override public void run() {
+                                for (Long id : new HashSet<>(seleccionAcreditaciones)) {
+                                    db.eliminarAcreditacion(id);
+                                }
+                                seleccionAcreditaciones.clear();
+                                seleccionandoAcreditaciones = false;
+                                mostrarAcreditaciones();
+                                aviso("Acreditaciones seleccionadas eliminadas");
+                            }
+                        });
+            }
+        });
+        final Button cancelarSel = boton("Cancelar selección", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoAcreditaciones = false;
+                seleccionAcreditaciones.clear();
+                actualizarBotonSeleccion(seleccionar, accionesAcreditaciones, false);
+                refrescar.run();
+            }
+        });
+        final Button todosSel = boton("Seleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                for (Acreditacion a : db.listaAcreditaciones(buscar.getText().toString(),
+                        tamCuentaSeleccion(filtroCuenta.getSelectedItemPosition()),
+                        rangoImporteSeleccion(rango.getSelectedItemPosition()),
+                        ordenAcreditaciones())) {
+                    seleccionAcreditaciones.add(a.id);
+                }
+                refrescar.run();
+            }
+        });
+        final Button ningunoSel = boton("Deseleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionAcreditaciones.clear();
+                refrescar.run();
+            }
+        });
+        ningunoSel.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+
+        accionesAcreditaciones.addView(conMargen(fila(todosSel, ningunoSel), 0));
+        accionesAcreditaciones.addView(conMargen(fila(eliminarSel, cancelarSel), 10));
+
+        v.addView(conMargen(fila(nueva, seleccionar, irExportar), 10));
+        v.addView(conMargen(autoTodos, 10));
+        v.addView(conMargen(accionesAcreditaciones, 8));
+        v.addView(conMargen(contador, 8));
+
+        v.addView(cabeceraOrdenable(titulos, pesos, columna, asc, celdas,
+                new Runnable() {
+                    @Override public void run() {
+                        paginaAcreditaciones = 0;
+                        refrescar.run();
+                    }
+                }));
+
+        lista.setAdapter(adapter);
+        lista.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> p, View view, int pos, long id) {
+                if (seleccionandoAcreditaciones) {
+                    alternarSeleccionAcreditacion(adapter.getItem(pos).id);
+                    refrescar.run();
+                } else {
+                    editarAcreditacion(adapter.getItem(pos));
+                }
+            }
+        });
+        lista.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> p, View view, int pos, long id) {
+                if (seleccionandoAcreditaciones) {
+                    alternarSeleccionAcreditacion(adapter.getItem(pos).id);
+                    refrescar.run();
+                    return true;
+                }
+                final Acreditacion a = adapter.getItem(pos);
+                confirmarEliminar("Eliminar fila",
+                        "¿Eliminar la acreditación de CI " + a.ci
+                                + "? Esta acción no se puede deshacer.",
+                        new Runnable() {
+                            @Override public void run() {
+                                db.eliminarAcreditacion(a.id);
+                                aviso("Fila eliminada");
+                                mostrarAcreditaciones();
+                            }
+                        });
+                return true;
+            }
+        });
+
+        buscar.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                busquedaAcreditaciones = s.toString();
+                refrescar.run();
+            }
+        });
+
+        AdapterView.OnItemSelectedListener cambioFiltro = new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> padre, View vista, int pos, long id) {
+                if (padre == filtroCuenta) filtroCuentaAcreditaciones = pos;
+                else rangoImporteAcreditaciones = pos;
+                refrescar.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> padre) { }
+        };
+        filtroCuenta.setOnItemSelectedListener(cambioFiltro);
+        rango.setOnItemSelectedListener(cambioFiltro);
+
+        LinearLayout.LayoutParams lpListaAcreditaciones = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(400));
+        lpListaAcreditaciones.topMargin = dp(10);
+        v.addView(lista, lpListaAcreditaciones);
+        v.addView(conMargen(pie, 8));
+        v.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
+        refrescar.run();
+
+        scroll.addView(v);
+        contenido.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void editarAcreditacion(final Acreditacion original) {
+        contenido.removeAllViews();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        LinearLayout v = columna();
+
+        v.addView(etiqueta(original == null ? "Nueva fila de acreditación" : "Editar fila", 20, true));
+
+        final EditText ci = campo("No. CI *", 11, "0123456789", original == null ? "" : original.ci);
+        final EditText cuenta = campo("No. Cuenta (14 o 16 dígitos) *", 16, "0123456789",
+                original == null ? "" : original.cuenta);
+        final EditText importe = campo("Importe a Acreditar", 20, "0123456789.",
+                original == null ? "" : original.importe);
+
+        // Desplegable con los trabajadores ya registrados en la base de datos.
+        final List<Trabajador> trabajadores = db.listaTrabajadores("");
+        String[] opciones = new String[trabajadores.size() + 1];
+        opciones[0] = trabajadores.isEmpty()
+                ? "-- No hay trabajadores registrados --"
+                : "-- Seleccione un trabajador registrado --";
+        for (int i = 0; i < trabajadores.size(); i++) {
+            Trabajador t = trabajadores.get(i);
+            opciones[i + 1] = t.nombreCompleto() + " · CI " + t.ci;
+        }
+        final Spinner selector = new Spinner(this);
+        ArrayAdapter<String> adaptadorSelector = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_dropdown_item, opciones);
+        selector.setAdapter(adaptadorSelector);
+        final long[] idTrabajador = {original == null ? 0 : original.trabajadorId};
+        final boolean[] cargando = {true};
+        selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View vista, int pos, long id) {
+                if (cargando[0]) return;
+                if (pos > 0 && pos <= trabajadores.size()) {
+                    Trabajador t = trabajadores.get(pos - 1);
+                    ci.setText(t.ci);
+                    cuenta.setText(t.cuenta);
+                    idTrabajador[0] = t.id;
+                } else {
+                    idTrabajador[0] = 0;
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        if (original != null && original.trabajadorId > 0) {
+            for (int i = 0; i < trabajadores.size(); i++) {
+                if (trabajadores.get(i).id == original.trabajadorId) {
+                    selector.setSelection(i + 1, false);
+                    break;
+                }
+            }
+        }
+        cargando[0] = false;
+
+        if (!trabajadores.isEmpty()) {
+            ci.setEnabled(false);
+            cuenta.setEnabled(false);
+        }
+
+        v.addView(etiqueta("Trabajador registrado (al elegirlo se llenan CI y cuenta)", 14, false));
+        v.addView(selector);
+        v.addView(etiqueta("No. CI *", 14, false));
+        v.addView(ci);
+        v.addView(etiqueta("No. Cuenta Bancaria (14 o 16 dígitos) *", 14, false));
+        v.addView(cuenta);
+        v.addView(etiqueta("Importe a Acreditar *", 14, false));
+        v.addView(importe);
+
+        Button guardar = boton("Guardar fila", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                String sCi = ci.getText().toString().trim();
+                String sCuenta = cuenta.getText().toString().trim();
+                String sImporte = importe.getText().toString().trim();
+
+                ci.setError(null);
+                cuenta.setError(null);
+                importe.setError(null);
+
+                if (!trabajadores.isEmpty() && idTrabajador[0] == 0) {
+                    aviso("Seleccione un trabajador registrado");
+                    return;
+                }
+                if (!ciValido(sCi)) {
+                    ci.setError("CI no válido");
+                    return;
+                }
+                if (!sCuenta.matches("\\d{14}|\\d{16}")) {
+                    cuenta.setError("La cuenta debe tener 14 o 16 dígitos");
+                    return;
+                }
+                if (!sImporte.matches("\\d+(\\.\\d{1,2})?")) {
+                    importe.setError("Use un número con hasta 2 decimales");
+                    return;
+                }
+                if (new BigDecimal(sImporte).compareTo(BigDecimal.ZERO) <= 0) {
+                    avisoModal("IMPORTE NO VÁLIDO", "Importe a Acreditar",
+                            "El importe debe ser mayor a cero.");
+                    return;
+                }
+
+                long idActual = original == null ? 0 : original.id;
+                boolean dupCi = db.existeCiAcreditacion(sCi, idActual);
+                boolean dupCuenta = db.existeCuentaAcreditacion(sCuenta, idActual);
+                if (dupCi || dupCuenta) {
+                    String cual = dupCi && dupCuenta
+                            ? "ese carné de identidad y esa cuenta bancaria"
+                            : dupCi ? "ese carné de identidad" : "esa cuenta bancaria";
+                    String otro = dupCi
+                            ? db.nombreAcreditacionPorCi(sCi, idActual)
+                            : db.nombreAcreditacionPorCuenta(sCuenta, idActual);
+                    avisoModal("No se puede acreditar",
+                            "Ya existe una acreditación con " + cual + " de "
+                                    + nombreSeguro(otro) + ". No pueden existir dobles.");
+                    return;
+                }
+
+                Acreditacion a = new Acreditacion();
+                a.id = idActual;
+                a.trabajadorId = idTrabajador[0];
+                a.ci = sCi;
+                a.cuenta = sCuenta;
+                a.importe = Exporters.importe2(sImporte);
+                try {
+                    if (original == null) db.insertarAcreditacion(a);
+                    else db.actualizarAcreditacion(a);
+                    aviso("Fila guardada");
+                    mostrarAcreditaciones();
+                } catch (Exception e) {
+                    String otro = db.nombreAcreditacionPorCi(sCi, idActual);
+                    if (otro.isEmpty()) otro = db.nombreAcreditacionPorCuenta(sCuenta, idActual);
+                    avisoModal("No se puede acreditar",
+                            "Ya existe una acreditación de " + nombreSeguro(otro)
+                                    + " con ese carné de identidad o cuenta bancaria. "
+                                    + "No pueden existir dobles.");
+                }
+            }
+        });
+
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View view) { mostrarAcreditaciones(); }
+        });
+        igualarBotones(guardar, cancelar);
+        v.addView(conMargen(fila(guardar, cancelar), 14));
+
+        if (original != null) {
+            Button eliminar = boton("Eliminar fila", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    confirmarEliminar("Eliminar fila",
+                            "¿Eliminar la acreditación de CI " + original.ci
+                                    + "? Esta acción no se puede deshacer.",
+                            new Runnable() {
+                                @Override public void run() {
+                                    db.eliminarAcreditacion(original.id);
+                                    aviso("Fila eliminada");
+                                    mostrarAcreditaciones();
+                                }
+                            });
+                }
+            });
+            eliminar.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+            eliminar.setTextColor(Color.WHITE);
+            v.addView(conMargen(eliminar, 10));
+        }
+
+        prepararFormulario(scroll, v, selector, ci, cuenta, importe);
+        scroll.addView(v);
+        contenido.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** Acredita todos los trabajadores de una vez; aquí se les asigna el importe a cada uno. */
+    private void modalAcreditarTodos() {
+        final List<Trabajador> trabajadores = db.listaTrabajadores("");
+        if (trabajadores.isEmpty()) {
+            aviso("No hay trabajadores registrados para acreditar");
+            return;
+        }
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+
+        LinearLayout cabecera = cajaOpciones("ACREDITACIÓN RÁPIDA", "Acreditar todos los trabajadores",
+                "Se han cargado todos los trabajadores de la ficha. Escriba el importe de cada uno "
+                        + "y guarde: los que tengan importe se añadirán o actualizarán.",
+                BS_SUCCESS, "fa_users");
+        caja.addView(cabecera, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        final List<EditText> importes = new ArrayList<EditText>();
+        final List<LinearLayout> filas = new ArrayList<LinearLayout>();
+
+        for (int i = 0; i < trabajadores.size(); i++) {
+            Trabajador t = trabajadores.get(i);
+            LinearLayout fila = new LinearLayout(this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            fila.setGravity(Gravity.CENTER_VERTICAL);
+            fila.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+            fila.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+            LinearLayout datos = new LinearLayout(this);
+            datos.setOrientation(LinearLayout.VERTICAL);
+            TextView nombre = new TextView(this);
+            nombre.setText(t.nombreCompleto());
+            nombre.setTextSize(14);
+            nombre.setTextColor(TEXTO);
+            nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+            TextView detalle = new TextView(this);
+            List<Acreditacion> ya = db.acreditacionesDeTrabajador(t.id, t.ci);
+            detalle.setText("CI " + t.ci + " · Cuenta " + t.cuenta
+                    + (ya.isEmpty() ? "" : " · ya acreditado"));
+            detalle.setTextSize(11);
+            detalle.setTextColor(TEXTO_SUAVE);
+            datos.addView(nombre);
+            datos.addView(detalle);
+            fila.addView(datos, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            EditText importe = campo("Importe", 20, "0123456789.",
+                    ya.isEmpty() ? "" : ya.get(0).importe);
+            importe.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            importes.add(importe);
+            fila.addView(importe, new LinearLayout.LayoutParams(dp(120),
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            lista.addView(conMargen(fila, i == 0 ? 0 : 6));
+            filas.add(fila);
+        }
+        Button guardar = boton("Guardar", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                int guardados = 0;
+                EditText primerInvalido = null;
+                for (int i = 0; i < trabajadores.size(); i++) {
+                    EditText campoImporte = importes.get(i);
+                    String texto = campoImporte.getText().toString().trim();
+                    campoImporte.setError(null);
+                    if (texto.isEmpty()) continue;
+                    if (!texto.matches("\\d+(\\.\\d{1,2})?")) {
+                        campoImporte.setError("Use hasta 2 decimales");
+                        if (primerInvalido == null) primerInvalido = campoImporte;
+                        continue;
+                    }
+                    if (new BigDecimal(texto).compareTo(BigDecimal.ZERO) <= 0) {
+                        campoImporte.setError("Debe ser mayor que cero");
+                        if (primerInvalido == null) primerInvalido = campoImporte;
+                        continue;
+                    }
+                    Trabajador t = trabajadores.get(i);
+                    Acreditacion a = new Acreditacion();
+                    a.trabajadorId = t.id;
+                    a.ci = t.ci;
+                    a.cuenta = t.cuenta;
+                    a.importe = Exporters.importe2(texto);
+                    List<Acreditacion> existentes = db.acreditacionesDeTrabajador(t.id, t.ci);
+                    try {
+                        if (existentes.isEmpty()) db.insertarAcreditacion(a);
+                        else {
+                            a.id = existentes.get(0).id;
+                            db.actualizarAcreditacion(a);
+                        }
+                        guardados++;
+                    } catch (Exception e) {
+                        avisoModal("No se pudo acreditar",
+                                "El CI o la cuenta de " + t.nombreCompleto()
+                                        + " ya pertenece a otra acreditación.");
+                    }
+                }
+                if (primerInvalido != null) {
+                    primerInvalido.requestFocus();
+                    return;
+                }
+                dialog.dismiss();
+                mostrarAcreditaciones();
+                aviso(guardados + " acreditación(es) guardada(s)");
+            }
+        });
+        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View view) { dialog.dismiss(); }
+        });
+        igualarBotones(guardar, cancelar);
+        caja.addView(conMargen(fila(guardar, cancelar), 20), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Solo esta lista se desplaza; cabecera, botones y filtro quedan fijos.
+        final ScrollView scrollerLista = new ScrollView(this);
+        scrollerLista.setBackgroundColor(Color.TRANSPARENT);
+        lista.setPadding(0, 0, 0, dp(8));
+        scrollerLista.addView(lista, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final EditText buscar = campoConIcono("Buscar trabajador, CI o cuenta…", "",
+                drawableId("fa_users"));
+        buscar.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                String q = s.toString().trim().toLowerCase(Locale.getDefault());
+                for (int i = 0; i < trabajadores.size(); i++) {
+                    Trabajador t = trabajadores.get(i);
+                    boolean coincide = q.isEmpty()
+                            || t.nombreCompleto().toLowerCase(Locale.getDefault()).contains(q)
+                            || t.ci.toLowerCase(Locale.getDefault()).contains(q)
+                            || t.cuenta.toLowerCase(Locale.getDefault()).contains(q);
+                    filas.get(i).setVisibility(coincide ? View.VISIBLE : View.GONE);
+                }
+                scrollerLista.scrollTo(0, 0);
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        LinearLayout.LayoutParams lpBuscar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBuscar.topMargin = dp(10);
+        caja.addView(buscar, lpBuscar);
+        LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        lpLista.topMargin = dp(10);
+        caja.addView(scrollerLista, lpLista);
+
+        dialog.setContentView(caja);
+        final Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setGravity(Gravity.CENTER);
+            ventana.setDimAmount(0.65f);
+            int ancho = Math.min(dp(460),
+                    getResources().getDisplayMetrics().widthPixels - dp(24));
+            int alto = (int) (getResources().getDisplayMetrics().heightPixels * 0.88);
+            ventana.setLayout(ancho, alto);
+        }
+        dialog.show();
+    }
+
+    // ==================================================================
+    // PANTALLA 3: EXPORTAR / IMPRIMIR / ZIP
+    // ==================================================================
+
+    private void mostrarExportar() {
+        pantalla = 2;
+        actualizarNav();
+        contenido.removeAllViews();
+
+        final List<Acreditacion> filas = db.listaAcreditaciones();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        LinearLayout v = columna();
+
+        v.addView(etiqueta("Exportación de la Acreditación a BANCO", 20, true));
+        v.addView(etiqueta("Seleccione el tipo de formato.", 14, false));
+        v.addView(etiqueta("Registros: " + filas.size() + "    Total: "
+                + Exporters.total(filas).toPlainString(), 16, true));
+
+        final RadioGroup grupo = new RadioGroup(this);
+        grupo.setOrientation(LinearLayout.VERTICAL);
+        String[] nombres = {
+                Exporters.nombreFormato(Exporters.FMT_DBF_V1),
+                Exporters.nombreFormato(Exporters.FMT_DBF_V2),
+                Exporters.nombreFormato(Exporters.FMT_XML),
+                Exporters.nombreFormato(Exporters.FMT_CSV),
+                Exporters.nombreFormato(Exporters.FMT_DB3)
+        };
+        int[] iconosFormato = {
+                drawableId("fa_database"), drawableId("fa_database"),
+                drawableId("fa_share"), drawableId("fa_archive"),
+                drawableId("fa_database")
+        };
+        for (int i = 0; i < nombres.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(100 + i);
+            SpannableStringBuilder textoFormato = new SpannableStringBuilder(nombres[i]);
+            if (i == Exporters.FMT_DBF_V1) {
+                // Toda la etiqueta va en negrita; "Predetrm." además en verde.
+                int inicio = textoFormato.length();
+                textoFormato.append("   Predetrm.");
+                textoFormato.setSpan(new StyleSpan(android.graphics.Typeface.BOLD),
+                        0, textoFormato.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                textoFormato.setSpan(new ForegroundColorSpan(BS_SUCCESS),
+                        inicio, textoFormato.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            rb.setText(textoFormato);
+            rb.setTextSize(16);
+            rb.setTextColor(TEXTO);
+            rb.setCompoundDrawablesWithIntrinsicBounds(iconoBlanco(iconosFormato[i]), null, null, null);
+            rb.setCompoundDrawablePadding(dp(8));
+            if (i == 0) rb.setChecked(true);
+            efectoPresionado(rb);
+            grupo.addView(rb);
+        }
+        v.addView(conMargen(grupo, 10));
+
+        v.addView(conMargen(etiqueta(
+                "El ZIP nomina.zip contendrá el formato seleccionado y una copia de la base "
+                        + "de datos SQLite (nomina.db3).",
+                14, false), 8));
+
+        Button generar = boton("Exportar archivo para Acreditar en BANCO (nomina.zip)", new View.OnClickListener() {
+            @Override public void onClick(View view) { generarArchivo(filas, grupo); }
+        });
+        generar.setBackground(tarjeta(BS_SUCCESS, 0, 8, 0));
+        generar.setTextColor(Color.WHITE);
+        Button todo = boton("Exportar todo (ZIP con todos los formatos y BD)", new View.OnClickListener() {
+            @Override public void onClick(View view) { generarZip(filas); }
+        });
+        Button imprimir = boton("Imprimir listado (PDF)", new View.OnClickListener() {
+            @Override public void onClick(View view) { imprimirListado(filas); }
+        });
+        v.addView(conMargen(generar, 14));
+        v.addView(conMargen(todo, 10));
+        v.addView(conMargen(imprimir, 10));
+
+        v.addView(conMargen(etiqueta(
+                "Archivos generados (toque para abrir o compartir; mantenga pulsado para marcar):",
+                15, true), 20));
+        final ListView listaArchivos = new ListView(this);
+        listaArchivos.setBackgroundColor(PANEL);
+        listaArchivos.setDivider(new ColorDrawable(BORDE));
+        listaArchivos.setDividerHeight(1);
+        // Evita que el primer elemento aparezca resaltado al recibir el foco:
+        // el feedback táctil ya lo da efectoPresionado(fila).
+        listaArchivos.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        final List<File> archivos = new ArrayList<File>();
+        Map<String, File> vistos = new LinkedHashMap<String, File>();
+        for (File f : Exporters.listarArchivos(this)) {
+            vistos.put(f.getAbsolutePath(), f);
+        }
+        // Incluye todos los archivos guardados en BancoAcred o en la carpeta elegida.
+        for (File f : archivosGuardados()) {
+            if (!vistos.containsKey(f.getAbsolutePath())) vistos.put(f.getAbsolutePath(), f);
+        }
+        archivos.addAll(vistos.values());
+        if (archivos.isEmpty()) {
+            seleccionandoArchivos = false;
+            seleccionArchivos.clear();
+        }
+        final ArrayAdapter<File> adaptadorArchivos = new ArrayAdapter<File>(this,
+                android.R.layout.simple_list_item_1, archivos) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                LinearLayout fila = (convertView instanceof LinearLayout)
+                        ? (LinearLayout) convertView : new LinearLayout(MainActivity.this);
+                fila.removeAllViews();
+                fila.setOrientation(LinearLayout.VERTICAL);
+                fila.setPadding(dp(8), dp(8), dp(8), dp(8));
+                File f = getItem(position);
+                boolean marcado = seleccionandoArchivos
+                        && seleccionArchivos.contains(f.getAbsolutePath());
+                // La fila marcada cambia de color mientras el check esté activo.
+                fila.setBackgroundColor(marcado ? ACENTO_SUAVE : Color.TRANSPARENT);
+                String marca = seleccionandoArchivos ? (marcado ? "☑  " : "☐  ") : "";
+                TextView nombre = new TextView(MainActivity.this);
+                nombre.setText(marca + f.getName() + "  (" + tamanoArchivo(f) + ")");
+                nombre.setTextSize(15);
+                nombre.setTextColor(TEXTO);
+                TextView ruta = new TextView(MainActivity.this);
+                ruta.setText(rutaLegibleArchivo(f));
+                ruta.setTextSize(11);
+                ruta.setTextColor(TEXTO_SUAVE);
+                fila.addView(nombre);
+                fila.addView(ruta);
+                efectoPresionado(fila);
+                return fila;
+            }
+        };
+        listaArchivos.setAdapter(adaptadorArchivos);
+        // El ListView vive dentro de un ScrollView: se expande a la altura real de
+        // todas sus filas para que el último archivo no quede cortado.
+        listaArchivos.post(new Runnable() {
+            @Override public void run() {
+                int altura = listaArchivos.getPaddingTop() + listaArchivos.getPaddingBottom();
+                int ancho = View.MeasureSpec.makeMeasureSpec(listaArchivos.getWidth(),
+                        View.MeasureSpec.EXACTLY);
+                for (int i = 0; i < adaptadorArchivos.getCount(); i++) {
+                    View item = adaptadorArchivos.getView(i, null, listaArchivos);
+                    item.measure(ancho, View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED));
+                    altura += item.getMeasuredHeight();
+                }
+                altura += listaArchivos.getDividerHeight()
+                        * Math.max(0, adaptadorArchivos.getCount() - 1);
+                ViewGroup.LayoutParams lp = listaArchivos.getLayoutParams();
+                lp.height = altura + dp(4);
+                listaArchivos.setLayoutParams(lp);
+            }
+        });
+
+        final TextView contadorArchivos = etiqueta("", 13, false);
+
+        // Barra de estado fija: se rellena más abajo, cuando ya existen los botones.
+        final TextView estadoSeleccion = etiqueta("", 13, true);
+        final TextView estadoDetalle = etiqueta("", 11, false);
+        estadoDetalle.setTextColor(TEXTO_SUAVE);
+        estadoDetalle.setGravity(Gravity.RIGHT);
+        final LinearLayout barraEstado = new LinearLayout(this);
+        barraEstado.setOrientation(LinearLayout.VERTICAL);
+        barraEstado.setBackgroundColor(BARRA);
+        barraEstado.setPadding(dp(14), dp(8), dp(14), dp(8));
+        View separadorEstado = new View(this);
+        separadorEstado.setBackgroundColor(BORDE);
+        barraEstado.addView(separadorEstado,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
+        final Runnable refrescarArchivos = new Runnable() {
+            @Override public void run() {
+                adaptadorArchivos.notifyDataSetChanged();
+                List<File> marcados = archivosMarcados();
+                String resumen = seleccionandoArchivos
+                        ? marcados.size() + " de " + archivos.size() + " archivos marcados"
+                        : archivos.size() + " archivo(s) disponible(s)";
+                contadorArchivos.setText(resumen);
+                estadoSeleccion.setText(resumen);
+                estadoDetalle.setText(seleccionandoArchivos
+                        ? tamanoLegible(bytesArchivos(marcados)) + " seleccionados"
+                        : "Toque para abrir · mantenga para marcar");
+                // Las acciones rápidas solo aparecen cuando hay al menos un archivo marcado.
+                int visibilidad = marcados.isEmpty() ? View.GONE : View.VISIBLE;
+                if (etiquetaBotonesBarraExportar != null) {
+                    etiquetaBotonesBarraExportar.setVisibility(visibilidad);
+                }
+                if (botonesBarraExportar != null) {
+                    botonesBarraExportar.setVisibility(visibilidad);
+                }
+            }
+        };
+
+        final LinearLayout accionesArchivos = new LinearLayout(this);
+        accionesArchivos.setOrientation(LinearLayout.VERTICAL);
+        accionesArchivos.setVisibility(seleccionandoArchivos ? View.VISIBLE : View.GONE);
+        final Button seleccionarArchivos = boton("Seleccionar", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoArchivos = !seleccionandoArchivos;
+                if (!seleccionandoArchivos) seleccionArchivos.clear();
+                actualizarBotonSeleccion((Button) view, accionesArchivos, seleccionandoArchivos);
+                refrescarArchivos.run();
+            }
+        });
+        igualarBotones(seleccionarArchivos);
+
+        listaArchivos.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> p, View view, int pos, long id) {
+                File archivo = adaptadorArchivos.getItem(pos);
+                if (seleccionandoArchivos) {
+                    alternarSeleccionArchivo(archivo);
+                    refrescarArchivos.run();
+                } else {
+                    mostrarAccionesArchivo(archivo);
+                }
+            }
+        });
+        listaArchivos.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> p, View view, int pos, long id) {
+                if (!seleccionandoArchivos) {
+                    seleccionandoArchivos = true;
+                    actualizarBotonSeleccion(seleccionarArchivos, accionesArchivos, true);
+                }
+                alternarSeleccionArchivo(adaptadorArchivos.getItem(pos));
+                refrescarArchivos.run();
+                return true;
+            }
+        });
+
+        final Button todosArchivos = boton("Seleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                for (File f : archivos) seleccionArchivos.add(f.getAbsolutePath());
+                refrescarArchivos.run();
+            }
+        });
+        final Button ningunoArchivos = boton("Deseleccionar todos", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionArchivos.clear();
+                refrescarArchivos.run();
+            }
+        });
+        ningunoArchivos.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        final Button eliminarArchivos = boton("Eliminar seleccionados", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (seleccionArchivos.isEmpty()) {
+                    aviso("Marque al menos un archivo");
+                    return;
+                }
+                final int cantidad = seleccionArchivos.size();
+                confirmarEliminar("Eliminar archivos",
+                        "¿Eliminar " + cantidad + " archivo(s) marcado(s)? "
+                                + "Esta acción no se puede deshacer.",
+                        "SÍ, eliminar", new Runnable() {
+                            @Override public void run() {
+                                int borrados = 0;
+                                for (String ruta : new HashSet<String>(seleccionArchivos)) {
+                                    File f = new File(ruta);
+                                    boolean borrado = f.delete();
+                                    if (eliminarRegistroExportado(f.getName())) borrado = true;
+                                    if (borrado) borrados++;
+                                }
+                                seleccionArchivos.clear();
+                                seleccionandoArchivos = false;
+                                mostrarExportar();
+                                aviso(borrados + " archivo(s) eliminado(s)");
+                            }
+                        });
+            }
+        });
+        final Button cancelarArchivos = boton("Cancelar selección", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionandoArchivos = false;
+                seleccionArchivos.clear();
+                actualizarBotonSeleccion(seleccionarArchivos, accionesArchivos, false);
+                refrescarArchivos.run();
+            }
+        });
+        accionesArchivos.addView(conMargen(fila(todosArchivos, ningunoArchivos), 0));
+        accionesArchivos.addView(conMargen(fila(eliminarArchivos, cancelarArchivos), 10));
+
+        // Acciones rápidas de la barra inferior fija.
+        final Button barraTodo = boton("Todo", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                for (File f : archivos) seleccionArchivos.add(f.getAbsolutePath());
+                refrescarArchivos.run();
+            }
+        });
+        final Button barraNinguno = boton("Ninguno", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionArchivos.clear();
+                refrescarArchivos.run();
+            }
+        });
+        final Button barraCompartir = boton("Compartir", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                List<File> marcados = archivosMarcados();
+                if (marcados.isEmpty()) {
+                    aviso("Marque al menos un archivo");
+                    return;
+                }
+                mostrarCompartirArchivo(marcados);
+            }
+        });
+        final Button barraBorrar = boton("Borrar", new View.OnClickListener() {
+            @Override public void onClick(View view) { eliminarArchivos.performClick(); }
+        });
+        final Button barraSalir = boton("Salir", new View.OnClickListener() {
+            @Override public void onClick(View view) { cancelarArchivos.performClick(); }
+        });
+        barraBorrar.setBackground(tarjeta(PELIGRO, 0, 8, 0));
+        barraSalir.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+
+        // Cada botón queda representado por su icono y por una etiqueta legible
+        // encima, porque en vertical el texto dentro del botón se pierde.
+        String[] nombresBarra = {"MARCAR TODO", "QUITAR MARCAS", "COMPARTIR", "BORRAR", "SALIR"};
+        String[] descBarra = {"Marcar todos los archivos", "Quitar todas las marcas",
+                "Compartir archivos marcados", "Borrar archivos marcados",
+                "Salir de la selección"};
+        int[] iconosBarra = {drawableId("fa_check"), drawableId("fa_xmark"),
+                drawableId("fa_share"), drawableId("fa_trash"), drawableId("fa_xmark")};
+        Button[] botonesBarra = {barraTodo, barraNinguno, barraCompartir,
+                barraBorrar, barraSalir};
+        for (int i = 0; i < botonesBarra.length; i++) {
+            botonesBarra[i].setText("");
+            botonesBarra[i].setContentDescription(descBarra[i]);
+            botonesBarra[i].setGravity(Gravity.CENTER);
+            botonesBarra[i].setCompoundDrawablesWithIntrinsicBounds(
+                    iconoBlanco(iconosBarra[i]), null, null, null);
+            botonesBarra[i].setPadding(dp(6), dp(8), dp(6), dp(8));
+        }
+
+        LinearLayout infoBarra = new LinearLayout(this);
+        infoBarra.setOrientation(LinearLayout.HORIZONTAL);
+        infoBarra.addView(estadoSeleccion, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
+        infoBarra.addView(estadoDetalle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+        barraEstado.addView(infoBarra);
+
+        TextView etiquetaAcciones = etiqueta("ACCIONES RÁPIDAS SOBRE LA SELECCIÓN", 11, true);
+        etiquetaAcciones.setTextColor(TEXTO_SUAVE);
+        etiquetaAcciones.setGravity(Gravity.CENTER);
+        etiquetaBotonesBarraExportar = etiquetaAcciones;
+        botonesBarraExportar = filaConEtiquetas(nombresBarra, botonesBarra);
+        barraEstado.addView(conMargen(etiquetaBotonesBarraExportar, 6));
+        barraEstado.addView(conMargen(botonesBarraExportar, 4));
+
+        if (!archivos.isEmpty()) {
+            v.addView(conMargen(accionesArchivos, 8));
+            LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpLista.topMargin = dp(8);
+            v.addView(listaArchivos, lpLista);
+        } else {
+            v.addView(conMargen(etiqueta("Aún no hay archivos generados.", 14, false), 8));
+        }
+        refrescarArchivos.run();
+
+        scroll.addView(v);
+        LinearLayout pantalla = new LinearLayout(this);
+        pantalla.setOrientation(LinearLayout.VERTICAL);
+        pantalla.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        pantalla.addView(barraEstado, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contenido.addView(pantalla, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void generarArchivo(List<Acreditacion> filas, RadioGroup grupo) {
+        int id = grupo.getCheckedRadioButtonId();
+        int fmt;
+        if (id == 101) fmt = Exporters.FMT_DBF_V2;
+        else if (id == 102) fmt = Exporters.FMT_XML;
+        else if (id == 103) fmt = Exporters.FMT_CSV;
+        else if (id == 104) fmt = Exporters.FMT_DB3;
+        else fmt = Exporters.FMT_DBF_V1;
+
+        if (filas.isEmpty() && fmt != Exporters.FMT_DB3) {
+            aviso("No hay filas de acreditación para exportar");
+            return;
+        }
+
+        try {
+            byte[] copiaDb = Exporters.generarDb3(this);
+            byte[] datos;
+            switch (fmt) {
+                case Exporters.FMT_DBF_V2:
+                    datos = Exporters.generarDbf(filas, true);
+                    break;
+                case Exporters.FMT_XML:
+                    datos = Exporters.generarXml(filas);
+                    break;
+                case Exporters.FMT_CSV:
+                    datos = Exporters.generarCsv(filas);
+                    break;
+                case Exporters.FMT_DB3:
+                    datos = copiaDb;
+                    break;
+                default:
+                    datos = Exporters.generarDbf(filas, false);
+                    break;
+            }
+            String nombreInterno = "nomina." + Exporters.extension(fmt);
+            Map<String, byte[]> contenido = new LinkedHashMap<String, byte[]>();
+            contenido.put(nombreInterno, datos);
+            if (fmt != Exporters.FMT_DB3) contenido.put("nomina.db3", copiaDb);
+            byte[] zip = Exporters.composeZip(contenido);
+            Exporters.guardar(this, "nomina.zip", zip);
+            solicitarGuardado("nomina.zip", zip, "Generado con " + nombreInterno);
+        } catch (IOException e) {
+            aviso("Error al generar: " + e.getMessage());
+        }
+    }
+
+    private void generarZip(List<Acreditacion> filas) {
+        if (filas.isEmpty()) {
+            aviso("No hay filas de acreditación para exportar");
+            return;
+        }
+        try {
+            byte[] zip = Exporters.paqueteCompleto(this, filas);
+            String nombre = "nomina_completo.zip";
+            Exporters.guardar(this, nombre, zip);
+            solicitarGuardado(nombre, zip, "Generado con 5 archivos");
+        } catch (Exception e) {
+            aviso("Error al generar ZIP: " + e.getMessage());
+        }
+    }
+
+    private void imprimirListado(List<Acreditacion> filas) {
+        if (filas.isEmpty()) {
+            aviso("No hay filas para imprimir");
+            return;
+        }
+        final byte[] pdf;
+        try {
+            pdf = Exporters.generarPdf(this, "LISTADO DE ACREDITACIÓN BANCARIA", filas);
+        } catch (IOException e) {
+            aviso("Error al generar el PDF: " + e.getMessage());
+            return;
+        }
+        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+        if (pm == null) {
+            aviso("El servicio de impresión no está disponible");
+            return;
+        }
+        PrintDocumentAdapter adapter = new PrintDocumentAdapter() {
+            @Override
+            public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes,
+                                 CancellationSignal cancellationSignal, LayoutResultCallback callback,
+                                 Bundle extras) {
+                PrintDocumentInfo info = new PrintDocumentInfo.Builder("nomina_listado.pdf")
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                        .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                        .build();
+                callback.onLayoutFinished(info, true);
+            }
+
+            @Override
+            public void onWrite(PageRange[] pages, ParcelFileDescriptor destino,
+                                CancellationSignal cancellationSignal, WriteResultCallback callback) {
+                try {
+                    FileOutputStream out = new FileOutputStream(destino.getFileDescriptor());
+                    out.write(pdf);
+                    out.flush();
+                    callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                } catch (IOException e) {
+                    callback.onWriteFailed(e.getMessage());
+                }
+            }
+        };
+        pm.print("Listado de acreditación", adapter, new PrintAttributes.Builder().build());
+    }
+
+    private void alternarSeleccionArchivo(File archivo) {
+        String clave = archivo.getAbsolutePath();
+        if (!seleccionArchivos.remove(clave)) seleccionArchivos.add(clave);
+    }
+
+    /** Archivos marcados que siguen existiendo (los borrados se descartan). */
+    private List<File> archivosMarcados() {
+        List<File> lista = new ArrayList<File>();
+        for (String ruta : seleccionArchivos) {
+            File f = new File(ruta);
+            if (f.exists()) lista.add(f);
+        }
+        return lista;
+    }
+
+    /** Bytes totales de una lista, usando el tamaño guardado si el sistema no lo expone. */
+    private long bytesArchivos(List<File> lista) {
+        long total = 0;
+        SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
+        for (File f : lista) {
+            long n = f.length();
+            if (n == 0) n = prefs.getLong(f.getName() + "_size", 0);
+            total += n;
+        }
+        return total;
+    }
+
+    /** Menú propio para abrir o compartir un archivo ya generado. */
+    private void mostrarAccionesArchivo(final File archivo) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = cajaOpciones("ARCHIVO GENERADO", archivo.getName(),
+                tamanoArchivo(archivo) + ". Elija qué desea hacer con este archivo.",
+                ACENTO, "fa_archive");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Abrir archivo", drawableId("fa_check"), ACENTO,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        abrirArchivo(archivo);
+                    }
+                }));
+        botones.addView(botonOpcion("Compartir archivo", drawableId("fa_share"), BS_SUCCESS,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        mostrarCompartirArchivo(archivo);
+                    }
+                }));
+        botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BARRA,
+                new Runnable() {
+                    @Override public void run() { dialog.dismiss(); }
+                }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    private Uri uriDeArchivo(File archivo) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
+        String guardado = prefs.getString(archivo.getName(), null);
+        if (guardado != null && !guardado.isEmpty()) {
+            Uri uri = Uri.parse(guardado);
+            String nombreGuardado = nombreDocumento(uri);
+            // Un registro antiguo puede apuntar al último número (_1, _2...); se valida.
+            if (nombreGuardado == null || nombreGuardado.equals(archivo.getName())) return uri;
+        }
+        String ruta = prefs.getString(archivo.getName() + "_ruta", null);
+        if (ruta != null && ruta.startsWith("/storage/emulated/0/")) {
+            String relativa = ruta.substring("/storage/emulated/0/".length());
+            Uri media = uriMediaStore(relativa, archivo.getName());
+            if (media != null) return media;
+        }
+        return AppFileProvider.uriPara(archivo);
+    }
+
+    /** Nombre real de un documento guardado, para detectar registros desactualizados. */
+    private String nombreDocumento(Uri uri) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignorado) {
+            // El permiso pudo caducar; se mantiene el URI registrado.
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    /** Localiza en MediaStore un archivo ya guardado en una carpeta relativa. */
+    private Uri uriMediaStore(String carpetaRelativa, String nombre) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(MediaStore.Files.getContentUri("external"),
+                    new String[]{MediaStore.Files.FileColumns._ID},
+                    MediaStore.Files.FileColumns.RELATIVE_PATH + "=? AND "
+                            + MediaStore.Files.FileColumns.DISPLAY_NAME + "=?",
+                    new String[]{carpetaRelativa + "/", nombre}, null);
+            if (c != null && c.moveToFirst()) {
+                return android.content.ContentUris.withAppendedId(
+                        MediaStore.Files.getContentUri("external"), c.getLong(0));
+            }
+        } catch (Exception ignorado) {
+            // Si no se puede consultar, se usa el proveedor de archivos de la app.
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    private String tipoDeArchivo(Uri uri) {
+        String tipo = getContentResolver().getType(uri);
+        return tipo == null ? "application/octet-stream" : tipo;
+    }
+
+    private void abrirArchivo(File archivo) {
+        Uri uri = uriDeArchivo(archivo);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, tipoDeArchivo(uri));
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            aviso("No hay una aplicación para abrir este archivo");
+        }
+    }
+
+    /** Submenú para compartir por correo, WhatsApp, Zapya o Bluetooth. */
+    private void mostrarCompartirArchivo(File archivo) {
+        List<File> lista = new ArrayList<File>();
+        lista.add(archivo);
+        mostrarCompartirArchivo(lista);
+    }
+
+    /** Variante del submenú para varios archivos marcados en la lista de EXPORTAR. */
+    private void mostrarCompartirArchivo(final List<File> archivos) {
+        if (archivos == null || archivos.isEmpty()) {
+            aviso("Marque al menos un archivo");
+            return;
+        }
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        String titulo = archivos.size() == 1
+                ? archivos.get(0).getName() : archivos.size() + " archivos marcados";
+        String detalle = "Elija el medio por el que desea enviar el archivo"
+                + (archivos.size() > 1 ? "s." : ".");
+        LinearLayout caja = cajaOpciones("COMPARTIR ARCHIVO", titulo, detalle,
+                BS_SUCCESS, "fa_share");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Correo (Gmail)", drawableId("fa_gmail"), 0xFFEA4335,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        compartirPorCorreo(archivos);
+                    }
+                }));
+        botones.addView(botonOpcion("WhatsApp", drawableId("fa_whatsapp"), 0xFF128C7E,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        compartirPorWhatsApp(archivos);
+                    }
+                }));
+        botones.addView(botonOpcion("Zapya", drawableId("fa_zapya"), 0xFFE53935, 30,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        compartirPorZapya(archivos);
+                    }
+                }));
+        botones.addView(botonOpcion("Bluetooth", drawableId("fa_cloud"), 0xFF2F7DE1,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        compartirPorBluetooth(archivos);
+                    }
+                }));
+        botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BARRA,
+                new Runnable() {
+                    @Override public void run() { dialog.dismiss(); }
+                }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Prepara ACTION_SEND para uno o ACTION_SEND_MULTIPLE para varios archivos. */
+    private Intent intentCompartir(List<File> archivos) {
+        ArrayList<Uri> uris = new ArrayList<Uri>();
+        for (File archivo : archivos) uris.add(uriDeArchivo(archivo));
+        Uri primera = uris.get(0);
+        Intent intent = new Intent(archivos.size() == 1
+                ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+        if (archivos.size() == 1) {
+            intent.setType(tipoDeArchivo(primera));
+            intent.putExtra(Intent.EXTRA_STREAM, primera);
+            intent.setClipData(ClipData.newUri(
+                    getContentResolver(), archivos.get(0).getName(), primera));
+        } else {
+            intent.setType("*/*");
+            intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            ClipData clip = ClipData.newUri(
+                    getContentResolver(), archivos.get(0).getName(), primera);
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+            intent.setClipData(clip);
+        }
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return intent;
+    }
+
+    private boolean lanzarCompartir(Intent intent) {
+        try {
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void compartirPorCorreo(List<File> archivos) {
+        String asunto = archivos.size() == 1
+                ? "Archivo " + archivos.get(0).getName() : archivos.size() + " archivos";
+        String texto = "Adjunto " + asunto + ".";
+        Intent correo = intentCompartir(archivos);
+        correo.setPackage("com.google.android.gm");
+        correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
+        correo.putExtra(Intent.EXTRA_TEXT, texto);
+        if (lanzarCompartir(correo)) return;
+
+        Intent alterno = intentCompartir(archivos);
+        alterno.putExtra(Intent.EXTRA_SUBJECT, asunto);
+        alterno.putExtra(Intent.EXTRA_TEXT, texto);
+        if (!lanzarCompartir(Intent.createChooser(alterno, "Enviar por correo"))) {
+            aviso("Gmail no está instalado en este teléfono");
+        }
+    }
+
+    private void compartirPorWhatsApp(List<File> archivos) {
+        Intent whatsapp = intentCompartir(archivos);
+        whatsapp.setPackage("com.whatsapp");
+        if (lanzarCompartir(whatsapp)) return;
+
+        Intent business = intentCompartir(archivos);
+        business.setPackage("com.whatsapp.w4b");
+        if (!lanzarCompartir(business)) {
+            aviso("WhatsApp no está instalado en este teléfono");
+        }
+    }
+
+    private void compartirPorZapya(List<File> archivos) {
+        Intent zapya = intentCompartir(archivos);
+        zapya.setPackage("com.dewmobile.kuaiya.play");
+        if (lanzarCompartir(zapya)) return;
+
+        Intent alterno = intentCompartir(archivos);
+        alterno.setPackage("com.dewmobile.kuaiya");
+        if (!lanzarCompartir(alterno)) {
+            aviso("Zapya no está instalado en este teléfono");
+        }
+    }
+
+    private void compartirPorBluetooth(List<File> archivos) {
+        Intent bluetooth = intentCompartir(archivos);
+        bluetooth.setPackage("com.android.bluetooth");
+        if (lanzarCompartir(bluetooth)) return;
+
+        Intent alterno = intentCompartir(archivos);
+        if (!lanzarCompartir(Intent.createChooser(alterno, "Compartir por Bluetooth"))) {
+            aviso("Bluetooth no está disponible en este teléfono");
+        }
+    }
+
+    /**
+     * En lugar de abrir el menú “Compartir”, pide al usuario que elija la carpeta
+     * del teléfono donde debe quedar guardada la exportación.
+     */
+    private void solicitarGuardado(final String nombre, final byte[] datos, String detalle) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = cajaOpciones("DESTINO DE EXPORTACIÓN", "Guardar en el teléfono",
+                detalle + ". Guarde en " + CARPETA_EXPORTACION
+                        + " o elija otra carpeta para " + nombre
+                        + ". Si ya existe, se numerará automáticamente.",
+                BS_SUCCESS, "fa_archive");
+        LinearLayout botones = botonesOpciones();
+        final String rutaImplicita = Build.VERSION.SDK_INT >= 29
+                ? "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS + "/"
+                        + CARPETA_EXPORTACION
+                : "/storage/emulated/0/" + CARPETA_EXPORTACION;
+        LinearLayout implicita = new LinearLayout(this);
+        implicita.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpImplicita = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpImplicita.topMargin = dp(10);
+        implicita.setLayoutParams(lpImplicita);
+        Button botonImplicita = botonOpcion("Ubicación implícita", drawableId("fa_archive"),
+                BS_SUCCESS, new Runnable() {
+                    @Override public void run() {
+                        pendienteNombre = nombre;
+                        pendienteDatos = datos;
+                        dialog.dismiss();
+                        guardarEnBancoAcred();
+                    }
+                });
+        botonImplicita.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        implicita.addView(botonImplicita);
+        TextView destinoImplicita = new TextView(this);
+        destinoImplicita.setText(rutaImplicita);
+        destinoImplicita.setTextSize(11);
+        destinoImplicita.setTextColor(TEXTO_SUAVE);
+        destinoImplicita.setGravity(Gravity.CENTER);
+        implicita.addView(destinoImplicita, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        botones.addView(implicita);
+        botones.addView(botonOpcion("Elegir carpeta", drawableId("fa_download"), BS_SUCCESS,
+                new Runnable() {
+                    @Override public void run() {
+                        pendienteNombre = nombre;
+                        pendienteDatos = datos;
+                        dialog.dismiss();
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        try {
+                            startActivityForResult(intent, REQ_GUARDAR);
+                        } catch (Exception e) {
+                            aviso("No hay un administrador de archivos disponible");
+                        }
+                    }
+                }));
+        botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /** Copia el archivo generado al árbol de documentos elegido por el usuario. */
+    private void guardarEnCarpeta(Uri arbol) {
+        if (pendienteDatos == null || pendienteNombre == null) return;
+        ContentResolver resolver = getContentResolver();
+        try {
+            resolver.takePersistableUriPermission(arbol, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignorado) {
+            // Algunos proveedores no conceden permiso persistente; la copia igual se realiza.
+        }
+
+        String nombre = nombreLibre(arbol, pendienteNombre);
+        java.io.OutputStream salida = null;
+        try {
+            // ACTION_OPEN_DOCUMENT_TREE devuelve un URI de árbol, pero createDocument
+            // exige el URI de documento correspondiente a esa carpeta.
+            Uri carpeta = DocumentsContract.buildDocumentUriUsingTree(arbol,
+                    DocumentsContract.getTreeDocumentId(arbol));
+            Uri documento = DocumentsContract.createDocument(resolver, carpeta,
+                    "application/octet-stream", nombre);
+            if (documento == null) {
+                aviso("No se pudo guardar en la carpeta elegida");
+                return;
+            }
+            salida = resolver.openOutputStream(documento, "w");
+            if (salida == null) throw new IOException("Salida no disponible");
+            salida.write(pendienteDatos);
+            salida.flush();
+            String rutaGuardada = rutaDeArbol(arbol);
+            registrarExportado(pendienteNombre, documento, rutaGuardada,
+                    pendienteDatos.length);
+            registrarExportado(nombre, documento, rutaGuardada, pendienteDatos.length);
+            modalGuardado(nombre, rutaGuardada);
+        } catch (Exception e) {
+            aviso("Error al guardar: " + e.getMessage());
+        } finally {
+            if (salida != null) {
+                try { salida.close(); } catch (IOException ignorado) { }
+            }
+            pendienteDatos = null;
+            pendienteNombre = null;
+            mostrarExportar();
+        }
+    }
+
+    /**
+     * Guarda sin abrir el selector: crea/usa la carpeta BancoAcred en el almacenamiento.
+     * Android 10+ impide escribir en la raíz mediante MediaStore; se intenta primero
+     * la raíz y, si el proveedor lo rechaza, se usa Documentos/BancoAcred (que se
+     * crea automáticamente y queda visible en el administrador de archivos).
+     */
+    private void guardarEnBancoAcred() {
+        if (pendienteDatos == null || pendienteNombre == null) return;
+        final String nombre = pendienteNombre;
+        String ruta = "/storage/emulated/0/" + CARPETA_EXPORTACION;
+        java.io.OutputStream salida = null;
+        Uri documento = null;
+        boolean pendienteMediaStore = false;
+        String nombreReal = nombre;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                // 1) Raíz del almacenamiento (sin pedir carpeta al usuario).
+                try {
+                    Uri arbol = DocumentsContract.buildTreeDocumentUri(
+                            "com.android.externalstorage.documents", "primary:");
+                    Uri raiz = DocumentsContract.buildDocumentUriUsingTree(arbol, "primary:");
+                    Uri carpeta = DocumentsContract.createDocument(getContentResolver(), raiz,
+                            DocumentsContract.Document.MIME_TYPE_DIR, CARPETA_EXPORTACION);
+                    if (carpeta != null) {
+                        Set<String> existentes = new HashSet<String>();
+                        Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(
+                                arbol, DocumentsContract.getDocumentId(carpeta));
+                        Cursor c = null;
+                        try {
+                            c = getContentResolver().query(hijos,
+                                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                                    null, null, null);
+                            if (c != null) {
+                                while (c.moveToNext()) existentes.add(c.getString(0));
+                            }
+                        } catch (Exception ignorado) {
+                            // Sin listado se usa el nombre original.
+                        } finally {
+                            if (c != null) c.close();
+                        }
+                        String destino = nombreEnumerado(nombre, existentes);
+                        documento = DocumentsContract.createDocument(getContentResolver(), carpeta,
+                                "application/octet-stream", destino);
+                        nombreReal = destino;
+                    }
+                } catch (Exception ignorado) {
+                    documento = null;
+                }
+                // 2) Respaldo permitido por el sistema en Android 10+.
+                if (documento == null) {
+                    ruta = "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS
+                            + "/" + CARPETA_EXPORTACION;
+                    Set<String> existentes = nombresEnMediaStore(
+                            Environment.DIRECTORY_DOCUMENTS + "/" + CARPETA_EXPORTACION);
+                    String destino = nombreEnumerado(nombre, existentes);
+                    nombreReal = destino;
+                    ContentValues valores = new ContentValues();
+                    valores.put(MediaStore.Files.FileColumns.DISPLAY_NAME, destino);
+                    valores.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream");
+                    valores.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
+                            Environment.DIRECTORY_DOCUMENTS + "/" + CARPETA_EXPORTACION);
+                    valores.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
+                    documento = getContentResolver().insert(
+                            MediaStore.Files.getContentUri("external"), valores);
+                    if (documento == null) throw new IOException("No se pudo crear el archivo");
+                    pendienteMediaStore = true;
+                }
+                Cursor cur = getContentResolver().query(documento,
+                        new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null);
+                if (cur != null) {
+                    if (cur.moveToFirst()) {
+                        String real = cur.getString(0);
+                        if (real != null && !real.isEmpty()) nombreReal = real;
+                    }
+                    cur.close();
+                }
+                salida = getContentResolver().openOutputStream(documento, "w");
+            } else {
+                File carpeta = new File(Environment.getExternalStorageDirectory(), CARPETA_EXPORTACION);
+                if (!carpeta.exists() && !carpeta.mkdirs())
+                    throw new IOException("No se pudo crear la carpeta");
+                Set<String> existentes = new HashSet<String>();
+                File[] archivos = carpeta.listFiles();
+                if (archivos != null) {
+                    for (File f : archivos) existentes.add(f.getName());
+                }
+                String destino = nombreEnumerado(nombre, existentes);
+                nombreReal = destino;
+                salida = new FileOutputStream(new File(carpeta, destino));
+            }
+            if (salida == null) throw new IOException("Salida no disponible");
+            salida.write(pendienteDatos);
+            salida.flush();
+            if (pendienteMediaStore) {
+                ContentValues listo = new ContentValues();
+                listo.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
+                getContentResolver().update(documento, listo, null, null);
+            }
+            Uri uriGuardado = documento == null ? Uri.EMPTY : documento;
+            registrarExportado(nombre, uriGuardado, ruta, pendienteDatos.length);
+            registrarExportado(nombreReal, uriGuardado, ruta, pendienteDatos.length);
+            modalGuardado(nombreReal, ruta);
+        } catch (Exception e) {
+            aviso("No se pudo guardar en " + CARPETA_EXPORTACION + ": " + e.getMessage());
+        } finally {
+            if (salida != null) {
+                try { salida.close(); } catch (IOException ignorado) { }
+            }
+            pendienteDatos = null;
+            pendienteNombre = null;
+            mostrarExportar();
+        }
+    }
+
+    /**
+     * Si el nombre ya existe, devuelve base_1.ext, base_2.ext... usando siempre
+     * el último número encontrado + 1. Vale para las dos formas de guardar.
+     */
+    private String nombreEnumerado(String nombre, Set<String> existentes) {
+        if (!existentes.contains(nombre)) return nombre;
+        int punto = nombre.lastIndexOf('.');
+        String base = punto > 0 ? nombre.substring(0, punto) : nombre;
+        String extension = punto > 0 ? nombre.substring(punto) : "";
+        int ultimo = 0;
+        for (String existente : existentes) {
+            if (!existente.startsWith(base + "_") || !existente.endsWith(extension)) continue;
+            String medio = existente.substring(base.length() + 1,
+                    existente.length() - extension.length());
+            if (medio.length() == 0) continue;
+            boolean digitos = true;
+            for (int i = 0; i < medio.length(); i++) {
+                if (!Character.isDigit(medio.charAt(i))) { digitos = false; break; }
+            }
+            if (digitos) {
+                try {
+                    int numero = Integer.parseInt(medio);
+                    if (numero > ultimo) ultimo = numero;
+                } catch (NumberFormatException ignorado) { }
+            }
+        }
+        return base + "_" + (ultimo + 1) + extension;
+    }
+
+    /** Nombres ya guardados por MediaStore en una carpeta relativa del almacenamiento. */
+    private Set<String> nombresEnMediaStore(String carpetaRelativa) {
+        Set<String> nombres = new HashSet<String>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(
+                    MediaStore.Files.getContentUri("external"),
+                    new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
+                    MediaStore.Files.FileColumns.RELATIVE_PATH + "=?",
+                    new String[]{carpetaRelativa + "/"}, null);
+            if (c != null) {
+                while (c.moveToNext()) nombres.add(c.getString(0));
+            }
+        } catch (Exception ignorado) {
+            // Si no se puede consultar, se mantiene el nombre original.
+        } finally {
+            if (c != null) c.close();
+        }
+        return nombres;
+    }
+
+    /** Evita sobrescribir: numeriza con _1, _2... en la carpeta elegida. */
+    private String nombreLibre(Uri arbol, String nombre) {
+        String[] columnas = {DocumentsContract.Document.COLUMN_DISPLAY_NAME};
+        Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(arbol,
+                DocumentsContract.getTreeDocumentId(arbol));
+        Set<String> existentes = new HashSet<String>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(hijos, columnas, null, null, null);
+            if (c != null) {
+                while (c.moveToNext()) existentes.add(c.getString(0));
+            }
+        } catch (Exception ignorado) {
+            // Si el proveedor no permite listar, se usa el nombre original.
+        } finally {
+            if (c != null) c.close();
+        }
+        return nombreEnumerado(nombre, existentes);
+    }
+
+    private void registrarExportado(String nombreInterno, Uri documento, String ruta,
+                                    long tamaño) {
+        getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(nombreInterno, documento.toString())
+                .putString(nombreInterno + "_ruta", ruta)
+                .putLong(nombreInterno + "_size", tamaño)
+                .apply();
+    }
+
+    /** Borra el documento guardado y su registro. Devuelve si se eliminó algo. */
+    private boolean eliminarRegistroExportado(String nombreInterno) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
+        String valor = prefs.getString(nombreInterno, null);
+        boolean borrado = false;
+        if (valor != null) {
+            try {
+                DocumentsContract.deleteDocument(getContentResolver(), Uri.parse(valor));
+                borrado = true;
+            } catch (Exception ignorado) {
+                // Si el archivo ya no existe o el permiso caducó, solo se quita el registro.
+            }
+        }
+        prefs.edit().remove(nombreInterno).remove(nombreInterno + "_ruta")
+                .remove(nombreInterno + "_size").apply();
+        return borrado;
+    }
+
+    /** Todos los archivos guardados en el teléfono, según el registro de exportaciones. */
+    private List<File> archivosGuardados() {
+        List<File> resultado = new ArrayList<File>();
+        SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
+        // Se recorre una copia porque los registros de archivos ya borrados se limpian.
+        Map<String, ?> registros = new HashMap<String, Object>(prefs.getAll());
+        SharedPreferences.Editor limpieza = null;
+        for (Map.Entry<String, ?> entrada : registros.entrySet()) {
+            String nombre = entrada.getKey();
+            if (nombre.endsWith("_ruta") || nombre.endsWith("_size")) continue;
+            if (!(entrada.getValue() instanceof String)) continue;
+            String carpeta = prefs.getString(nombre + "_ruta", null);
+            if (carpeta == null || carpeta.isEmpty()) continue;
+            File archivo = new File(carpeta, nombre);
+            // Si el archivo fue borrado desde el administrador de archivos, se
+            // descarta y se elimina su registro para que no reaparezca al abrir.
+            if (!archivo.exists() && !documentoExiste((String) entrada.getValue())) {
+                if (limpieza == null) limpieza = prefs.edit();
+                limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                continue;
+            }
+            if (!resultado.contains(archivo)) resultado.add(archivo);
+        }
+        if (limpieza != null) limpieza.apply();
+        return resultado;
+    }
+
+    /** Comprueba si el documento registrado todavía existe en el proveedor. */
+    private boolean documentoExiste(String uriTexto) {
+        if (uriTexto == null || uriTexto.isEmpty()) return false;
+        ParcelFileDescriptor descriptor = null;
+        try {
+            Uri uri = Uri.parse(uriTexto);
+            if (uri.getScheme() == null) return false;
+            descriptor = getContentResolver().openFileDescriptor(uri, "r");
+            return descriptor != null;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (descriptor != null) {
+                try { descriptor.close(); } catch (IOException ignorado) { }
+            }
+        }
+    }
+
+    /** Tamaño del archivo, usando el registrado si el sistema no permite leerlo. */
+    private String tamanoArchivo(File archivo) {
+        long tamaño = archivo.length();
+        if (tamaño == 0) {
+            tamaño = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
+                    .getLong(archivo.getName() + "_size", 0);
+        }
+        return tamanoLegible(tamaño);
+    }
+
+    /** Ruta legible de la carpeta elegida con ACTION_OPEN_DOCUMENT_TREE. */
+    private String rutaDeArbol(Uri arbol) {
+        String id = DocumentsContract.getTreeDocumentId(arbol);
+        if (id == null || id.isEmpty()) return "Carpeta elegida";
+        if (id.startsWith("raw:")) return id.substring(4);
+        int separador = id.indexOf(':');
+        String tipo = separador > 0 ? id.substring(0, separador) : "primary";
+        String resto = separador > 0 ? id.substring(separador + 1) : id;
+        if ("primary".equals(tipo)) return "/storage/emulated/0/" + resto;
+        return tipo + "/" + resto;
+    }
+
+    /** Tamaños legibles: bytes, Kb, Mb o Gb con dos decimales (1024 bytes = 1 Kb). */
+    private String tamanoLegible(long bytes) {
+        if (bytes < 1024L) return bytes + " bytes";
+        if (bytes < 1024L * 1024L)
+            return String.format(Locale.US, "%.2f Kb", bytes / 1024.0);
+        if (bytes < 1024L * 1024L * 1024L)
+            return String.format(Locale.US, "%.2f Mb", bytes / (1024.0 * 1024.0));
+        return String.format(Locale.US, "%.2f Gb", bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
+    /** Texto de la segunda línea de cada archivo generado: dónde quedó guardado. */
+    private String rutaLegibleArchivo(File archivo) {
+        String guardada = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
+                .getString(archivo.getName() + "_ruta", null);
+        if (guardada != null && !guardada.isEmpty()) return "Guardado en: " + guardada;
+        return "Archivo interno: " + archivo.getParent();
+    }
+}
