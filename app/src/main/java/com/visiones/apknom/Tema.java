@@ -40,7 +40,7 @@ public final class Tema {
             0xFFC42B1C, 0xFFF3F3F3, 0xFFB8C4D0, 0xFF333333);
 
     private static final Paleta AZUL = new Paleta(
-            0xFF071426, 0xFF0D2038, 0xFF1E4D7B, 0xFF1F5E96, 0xFF144A75,
+            0xFF071426, 0xFF0D2038, 0xFF1E4D7B, 0xFF2F9BFF, 0xFF175A96,
             0xFFE5534B, 0xFFF2F8FF, 0xFFB6CCE4, 0xFF12395E);
 
     public static boolean esAzul(Context contexto) {

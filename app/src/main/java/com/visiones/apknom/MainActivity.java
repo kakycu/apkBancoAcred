@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
     private int BARRA = 0xFF333333;
 
     // Avisos y botones especiales siguen el acento del tema:
-    // verdes en OSCURO, azul oscuro en AZUL. El rojo es para errores y eliminaciones.
+    // verdes en OSCURO, azul original en AZUL. El rojo es para errores y eliminaciones.
     private int BS_PRIMARY;
     private int BS_SUCCESS;
     private static final int BS_DANGER = 0xFFDC3545;
@@ -1667,11 +1667,14 @@ public class MainActivity extends Activity {
             TextView titulo = etiqueta(i < etiquetas.length ? etiquetas[i] : "", 10, true);
             titulo.setTextColor(TEXTO_SUAVE);
             titulo.setGravity(Gravity.CENTER);
+            titulo.setSingleLine(true);
             celda.addView(titulo, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            boolean esBoton = vistas[i] instanceof Button;
             LinearLayout.LayoutParams pb = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    vistas[i] instanceof Button ? dp(48) : ViewGroup.LayoutParams.WRAP_CONTENT);
+                    esBoton ? dp(72) : ViewGroup.LayoutParams.MATCH_PARENT,
+                    esBoton ? dp(64) : ViewGroup.LayoutParams.WRAP_CONTENT);
+            pb.gravity = Gravity.CENTER_HORIZONTAL;
             celda.addView(vistas[i], pb);
             LinearLayout.LayoutParams pc = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -3413,12 +3416,6 @@ public class MainActivity extends Activity {
                 refrescarArchivos.run();
             }
         });
-        final Button barraNinguno = boton("Ninguno", new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                seleccionArchivos.clear();
-                refrescarArchivos.run();
-            }
-        });
         final Button barraCompartir = boton("Compartir", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 List<File> marcados = archivosMarcados();
@@ -3440,14 +3437,16 @@ public class MainActivity extends Activity {
 
         // Cada botón queda representado por su icono y por una etiqueta legible
         // encima, porque en vertical el texto dentro del botón se pierde.
-        String[] nombresBarra = {"MARCAR TODO", "QUITAR MARCAS", "COMPARTIR", "BORRAR", "SALIR"};
-        String[] descBarra = {"Marcar todos los archivos", "Quitar todas las marcas",
-                "Compartir archivos marcados", "Borrar archivos marcados",
-                "Salir de la selección"};
-        int[] iconosBarra = {drawableId("fa_check"), drawableId("fa_xmark"),
-                drawableId("fa_share"), drawableId("fa_trash"), drawableId("fa_xmark")};
-        Button[] botonesBarra = {barraTodo, barraNinguno, barraCompartir,
-                barraBorrar, barraSalir};
+        String[] nombresBarra = {"MARCAR TODO", "COMPARTIR", "BORRAR", "SALIR"};
+        String[] descBarra = {"Marcar todos los archivos", "Compartir archivos marcados",
+                "Borrar archivos marcados", "Salir de la selección"};
+        int[] iconosBarra = {drawableId("fa_check"), drawableId("fa_share"),
+                drawableId("fa_trash"), drawableId("fa_xmark")};
+        Button[] botonesBarra = {barraTodo, barraCompartir, barraBorrar, barraSalir};
+        for (Button b : botonesBarra) {
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+        }
         for (int i = 0; i < botonesBarra.length; i++) {
             botonesBarra[i].setText("");
             botonesBarra[i].setContentDescription(descBarra[i]);
@@ -3474,7 +3473,7 @@ public class MainActivity extends Activity {
         barraEstado.addView(conMargen(botonesBarraExportar, 4));
 
         if (!archivos.isEmpty()) {
-            v.addView(conMargen(accionesArchivos, 8));
+            // Las acciones de selección solo se muestran en la barra inferior fija.
             LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lpLista.topMargin = dp(8);

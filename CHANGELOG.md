@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 14
+
+- El acento del tema **AZUL** vuelve al azul original (`#2F9BFF` / `#175A96`).
+- En el tab **EXPORTAR**, al mantener pulsado un archivo solo aparecen las acciones rápidas de la barra inferior; ya no se muestran los botones sobre la lista.
+- Las acciones rápidas son cuatro: **MARCAR TODO**, **COMPARTIR**, **BORRAR** y **SALIR**, a la misma altura y con botones cuadrados.
+
 ## 1.0.3 — compilación 13
 
 - Corregido el sentido de los colores: en **OSCURO**, el acento, los botones y las pestañas activas son verdes; en **AZUL**, son azul oscuro.
