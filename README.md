@@ -9,6 +9,16 @@ APK Android nativa (Java, sin librerías externas) para registrar trabajadores y
 
 Cada `push` dispara `.github/workflows/build.yml`: compila, firma, verifica y deja el APK descargable. Los `push` a `main` además publican un Release con tag `v1.0.3-b<n>`. La versión se lee de `version.txt` y `version_code.txt`, así que la APK de CI es idéntica a la local (`1.0.3`, `versionCode=3`); el número de build solo identifica la ejecución.
 
+## Tildes en Windows
+
+Windows PowerShell 5.1 usa la code page del sistema y puede romper las tildes al mostrar texto o al canalizarlo. En PowerShell 7 (`pwsh`) no pasa. Si usas `powershell.exe`, carga primero:
+
+```powershell
+. .\tools\utf8.ps1
+```
+
+Los archivos `release_notes.md`, `CHANGELOG.md` y los mensajes de commit son UTF-8; para leerlos en 5.1 usa `[System.IO.File]::ReadAllText($ruta, [System.Text.Encoding]::UTF8)` en lugar de `Get-Content` sin codificación.
+
 ## Compilar en local (Windows)
 
 Requiere JDK 11, Python con Pillow y Android SDK con `platforms;android-35` y `build-tools;35.0.0`.
