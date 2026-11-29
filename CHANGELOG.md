@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 8
+
+- El menú lateral cambia la sección **DATOS** por **Procesamiento**.
+- Las opciones de esa sección se llaman ahora **Exportar Datos ACREDITACIÓN** e **Importar DATOS BASE DATOS**.
+- El modal de importación incluye el botón verde **Importar Base de Datos (SQLLite)**, que carga trabajadores y acreditaciones desde una copia `.db3`.
+
 ## 1.0.3 — compilación 6
 
 - El CSV exportado usa coma como separador (`NID,CUENTA,IMPORTE`).

@@ -68,6 +68,8 @@ import android.widget.Toast;
 import com.visiones.apknom.DbHelper.Acreditacion;
 import com.visiones.apknom.DbHelper.Trabajador;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -131,6 +133,7 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORT_TRABAJADORES = 2001;
     private static final int REQ_IMPORT_ACREDITACIONES = 2002;
     private static final int REQ_GUARDAR = 2003;
+    private static final int REQ_IMPORT_BASE_DATOS = 2004;
     private static final String PREFS_EXPORTADOS = "visiones_exportados";
     private static final String CARPETA_EXPORTACION = "BancoAcred";
 
@@ -393,11 +396,11 @@ public class MainActivity extends Activity {
         agregarItemMenu(contenidoMenu, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
             @Override public void run() { mostrarAcreditaciones(); }
         });
-        contenidoMenu.addView(seccionMenu("DATOS"));
-        agregarItemMenu(contenidoMenu, cerrar, "Exportar", "fa_export", 0, new Runnable() {
+        contenidoMenu.addView(seccionMenu("PROCESAMIENTO"));
+        agregarItemMenu(contenidoMenu, cerrar, "Exportar Datos ACREDITACIÓN", "fa_export", 0, new Runnable() {
             @Override public void run() { mostrarExportar(); }
         });
-        agregarItemMenu(contenidoMenu, cerrar, "Importar", "fa_download", 0, new Runnable() {
+        agregarItemMenu(contenidoMenu, cerrar, "Importar DATOS BASE DATOS", "fa_download", 0, new Runnable() {
             @Override public void run() { modalImportar(); }
         });
         agregarItemMenu(contenidoMenu, cerrar, "Eliminar", "fa_database", BS_DANGER, new Runnable() {
@@ -683,6 +686,13 @@ public class MainActivity extends Activity {
                         elegirArchivo(REQ_IMPORT_ACREDITACIONES);
                     }
                 }));
+        botones.addView(botonOpcion("Importar Base de Datos (SQLLite)",
+                drawableId("fa_database"), BS_SUCCESS, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        elegirArchivo(REQ_IMPORT_BASE_DATOS);
+                    }
+                }));
         botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
             @Override public void run() { dialog.dismiss(); }
         }));
@@ -882,6 +892,14 @@ public class MainActivity extends Activity {
                 Importers.Resultado r = Importers.importarAcreditaciones(this, entrada, db);
                 mostrarAcreditaciones();
                 resumenImportacion("Acreditaciones importadas", r);
+            } else if (requestCode == REQ_IMPORT_BASE_DATOS) {
+                byte[] copia = leerBytes(entrada);
+                Importers.Resultado trabajadores = Importers.importarTrabajadores(this,
+                        new ByteArrayInputStream(copia), db);
+                Importers.Resultado acreditaciones = Importers.importarAcreditaciones(this,
+                        new ByteArrayInputStream(copia), db);
+                mostrarAcreditaciones();
+                resumenImportacionBaseDatos(trabajadores, acreditaciones);
             }
         } catch (Exception e) {
             avisoModal("IMPORTACIÓN", "No se pudo importar",
@@ -910,6 +928,48 @@ public class MainActivity extends Activity {
         avisoModal("IMPORTACIÓN", titulo, mensaje.toString().trim(),
                 r.importados > 0 ? BS_SUCCESS : BS_DANGER,
                 r.importados > 0 ? "fa_check" : "fa_xmark");
+    }
+
+    private static byte[] leerBytes(InputStream entrada) throws IOException {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int leidos;
+        while ((leidos = entrada.read(buffer)) != -1) {
+            salida.write(buffer, 0, leidos);
+        }
+        return salida.toByteArray();
+    }
+
+    private void resumenImportacionBaseDatos(Importers.Resultado trabajadores,
+                                             Importers.Resultado acreditaciones) {
+        StringBuilder mensaje = new StringBuilder();
+        String formato = trabajadores.formato;
+        if (formato == null || formato.length() == 0) formato = acreditaciones.formato;
+        if (formato != null && formato.length() > 0) {
+            mensaje.append("Formato detectado: ").append(formato).append('\n');
+        }
+        mensaje.append("Trabajadores importados: ").append(trabajadores.importados)
+                .append(" · Omitidos: ").append(trabajadores.omitidos()).append('\n');
+        mensaje.append("Acreditaciones importadas: ").append(acreditaciones.importados)
+                .append(" · Omitidos: ").append(acreditaciones.omitidos());
+
+        List<String> errores = new ArrayList<String>();
+        for (String e : trabajadores.errores) errores.add("Trabajadores: " + e);
+        for (String e : acreditaciones.errores) errores.add("Acreditaciones: " + e);
+        if (!errores.isEmpty()) {
+            mensaje.append("\n\n");
+            int limite = Math.min(6, errores.size());
+            for (int i = 0; i < limite; i++) {
+                mensaje.append("• ").append(errores.get(i)).append('\n');
+            }
+            if (errores.size() > limite) {
+                mensaje.append("• … y ").append(errores.size() - limite).append(" más.");
+            }
+        }
+
+        boolean ok = trabajadores.importados > 0 || acreditaciones.importados > 0;
+        avisoModal("IMPORTACIÓN", "Base de datos importada", mensaje.toString().trim(),
+                ok ? BS_SUCCESS : BS_DANGER, ok ? "fa_check" : "fa_xmark");
     }
 
     private void confirmarEliminarTodoTrabajadores() {

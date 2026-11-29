@@ -100,7 +100,7 @@ public class PortadaActivity extends Activity {
         version.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpVersion.topMargin = 10 * dp;
+        lpVersion.topMargin = 0;
         raiz.addView(version, lpVersion);
 
         setContentView(raiz, new FrameLayout.LayoutParams(
