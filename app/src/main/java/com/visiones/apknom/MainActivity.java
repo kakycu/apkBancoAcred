@@ -368,16 +368,9 @@ public class MainActivity extends Activity {
         LinearLayout cabecera = new LinearLayout(this);
         cabecera.setOrientation(LinearLayout.HORIZONTAL);
         cabecera.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable fondoIcono = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{mezclar(ACENTO, Color.WHITE, 0.30f), ACENTO});
-        fondoIcono.setCornerRadius(dp(14));
         ImageView icono = new ImageView(this);
-        icono.setImageResource(drawableId("visioneslogo"));
-        icono.setAdjustViewBounds(true);
+        icono.setImageResource(drawableId("app_icon"));
         icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icono.setBackground(fondoIcono);
-        icono.setPadding(dp(4), dp(4), dp(4), dp(4));
         cabecera.addView(icono, new LinearLayout.LayoutParams(dp(46), dp(46)));
 
         LinearLayout textos = new LinearLayout(this);

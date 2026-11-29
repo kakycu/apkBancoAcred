@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 17
+
+- El icono del modal de actualizaciones es el mismo de la APK (pp_icon.png), sin contenedor de fondo pintado.
+
 ## 1.0.3 · compilación 16
 
 - Control de actualizaciones al entrar en la app (después del splash): consulta a la última Release de GitHub.
