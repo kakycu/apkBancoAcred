@@ -6,6 +6,7 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -23,6 +24,7 @@ import android.text.style.StyleSpan;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -59,25 +61,64 @@ public class SplashActivity extends Activity {
     /** Evita que el bucle de carga siga tras cerrar la pantalla. */
     private boolean activa = true;
     private boolean transicionActiva = false;
+    private boolean finalizado = false;
     private String textoActual = "Preparando base de datos...";
+
+    /** Estado de la carga: se conserva al girar el teléfono. */
+    private float avance = 0f;
+    private final Random azar = new Random();
+    private final Handler manejador = new Handler();
+    private FrameLayout raiz;
+    private ValueAnimator brillo;
+    private ValueAnimator pulso;
+    private ValueAnimator resplandor;
 
     @Override
     protected void onDestroy() {
         activa = false;
+        cancelarAnimaciones();
+        manejador.removeCallbacksAndMessages(null);
         super.onDestroy();
+    }
+
+    /**
+     * El giro no recrea la actividad (ver configChanges en el manifiesto): solo
+     * se recoloca la interfaz a la nueva orientación y continúa la misma carga.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration nueva) {
+        super.onConfigurationChanged(nueva);
+        if (!activa || isFinishing()) return;
+        manejador.removeCallbacksAndMessages(null);
+        cancelarAnimaciones();
+        transicionActiva = false;
+        construirInterfaz();
+    }
+
+    private void cancelarAnimaciones() {
+        if (brillo != null) brillo.cancel();
+        if (pulso != null) pulso.cancel();
+        if (resplandor != null) resplandor.cancel();
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        InsetsSistema.preparar(getWindow());
+        getWindow().setStatusBarColor(FONDO);
+        getWindow().setNavigationBarColor(FONDO);
+        construirInterfaz();
+    }
 
+    /** Construye la interfaz según la orientación actual, sin reiniciar el progreso. */
+    private void construirInterfaz() {
         // Fondo radial: #112240 en el centro alto → #0A0F1E en los bordes.
         GradientDrawable fondo = new GradientDrawable();
         fondo.setGradientType(GradientDrawable.RADIAL_GRADIENT);
         fondo.setGradientCenter(0.5f, 0.2f);
         fondo.setColors(new int[]{FONDO_CLARO, FONDO});
         fondo.setGradientRadius(getResources().getDisplayMetrics().heightPixels);
-        FrameLayout raiz = new FrameLayout(this);
+        raiz = new FrameLayout(this);
         raiz.setBackground(fondo);
 
         // El splash también debe caber en horizontal: si el contenido es más alto
@@ -325,6 +366,7 @@ public class SplashActivity extends Activity {
 
         setContentView(scrollRaiz, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        InsetsSistema.respetar(scrollRaiz);
 
         // La barra necesita sus medidas reales para crear los degradados.
         contenedorBarra.post(new Runnable() {
@@ -334,7 +376,7 @@ public class SplashActivity extends Activity {
         });
 
         // Brillo que recorre el relleno continuamente.
-        final ValueAnimator brillo = ValueAnimator.ofFloat(0f, 1f);
+        brillo = ValueAnimator.ofFloat(0f, 1f);
         brillo.setDuration(2000);
         brillo.setRepeatCount(ValueAnimator.INFINITE);
         brillo.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
@@ -344,28 +386,36 @@ public class SplashActivity extends Activity {
         });
         brillo.start();
 
-        final float[] avance = {0};
-        final Random azar = new Random();
-        raiz.postDelayed(new Runnable() {
+        // Al volver a crear la interfaz tras un giro se muestra el avance real.
+        progreso.setProgress((int) avance);
+        if (finalizado) {
+            aplicarEstadoFinal(estado, entrar, cerrar, halo);
+            return;
+        }
+
+        manejador.postDelayed(new Runnable() {
             @Override public void run() {
                 if (!activa || isFinishing()) return;
-                avance[0] = Math.min(100, avance[0] + (0.8f + azar.nextFloat() * 2.8f));
-                progreso.setProgress((int) avance[0]);
+                avance = Math.min(100, avance + (0.8f + azar.nextFloat() * 2.8f));
+                progreso.setProgress((int) avance);
 
-                if (avance[0] < 40) {
+                if (avance < 40) {
                     cambiarTexto(estado, "Preparando base de datos...");
-                } else if (avance[0] < 80) {
+                } else if (avance < 80) {
                     cambiarTexto(estado, "Cargando datos locales...");
-                } else if (avance[0] < 100) {
+                } else if (avance < 100) {
                     cambiarTexto(estado, "Finalizando...");
                 }
 
-                if (avance[0] < 100) {
-                    raiz.postDelayed(this, 120);
+                if (avance < 100) {
+                    manejador.postDelayed(this, 120);
                 } else {
-                    raiz.postDelayed(new Runnable() {
+                    manejador.postDelayed(new Runnable() {
                         @Override public void run() {
-                            if (activa) mostrarMensajeFinal(estado, entrar, cerrar, halo);
+                            if (activa) {
+                                finalizado = true;
+                                mostrarMensajeFinal(estado, entrar, cerrar, halo);
+                            }
                         }
                     }, 300);
                 }
@@ -405,7 +455,8 @@ public class SplashActivity extends Activity {
                 .setListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator a) {
                         if (!activa) return;
-                        estado.setText("BASE DE DATOS PREPARADA");
+                        textoActual = "BASE DE DATOS PREPARADA";
+                        estado.setText(textoActual);
                         estado.setTextColor(VERDE_BRILLO);
                         estado.setTypeface(null, android.graphics.Typeface.BOLD);
                         estado.setLetterSpacing(0.1f);
@@ -413,11 +464,11 @@ public class SplashActivity extends Activity {
                         estado.setTranslationY(0);
 
                         // Resplandor más pronunciado del texto final.
-                        ValueAnimator glow = ValueAnimator.ofFloat(0f, 1f);
-                        glow.setDuration(1300);
-                        glow.setRepeatCount(ValueAnimator.INFINITE);
-                        glow.setRepeatMode(ValueAnimator.REVERSE);
-                        glow.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        resplandor = ValueAnimator.ofFloat(0f, 1f);
+                        resplandor.setDuration(1300);
+                        resplandor.setRepeatCount(ValueAnimator.INFINITE);
+                        resplandor.setRepeatMode(ValueAnimator.REVERSE);
+                        resplandor.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                             @Override public void onAnimationUpdate(ValueAnimator v) {
                                 if (!activa) return;
                                 float t = (Float) v.getAnimatedValue();
@@ -428,7 +479,7 @@ public class SplashActivity extends Activity {
                                 estado.setScaleY(1f + 0.015f * t);
                             }
                         });
-                        glow.start();
+                        resplandor.start();
 
                         aparecer(entrar);
                         aparecer(cerrar);
@@ -445,6 +496,33 @@ public class SplashActivity extends Activity {
                 }).start();
     }
 
+    /** Estado final sin animaciones: se usa al reconstruir la pantalla tras girar. */
+    private void aplicarEstadoFinal(TextView estado, Button entrar, Button cerrar, View halo) {
+        textoActual = "BASE DE DATOS PREPARADA";
+        transicionActiva = false;
+        estado.setText(textoActual);
+        estado.setTextColor(VERDE_BRILLO);
+        estado.setTypeface(null, Typeface.BOLD);
+        estado.setLetterSpacing(0.1f);
+        estado.setAlpha(1f);
+        estado.setTranslationY(0);
+        estado.setScaleX(1f);
+        estado.setScaleY(1f);
+        estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
+
+        entrar.setVisibility(View.VISIBLE);
+        entrar.setAlpha(1f);
+        entrar.setTranslationY(0);
+        entrar.setScaleX(1f);
+        entrar.setScaleY(1f);
+        cerrar.setVisibility(View.VISIBLE);
+        cerrar.setAlpha(1f);
+        cerrar.setTranslationY(0);
+        halo.setVisibility(View.VISIBLE);
+        halo.setAlpha(0.25f);
+        pulsarEntrar(entrar, halo);
+    }
+
     private void aparecer(View vista) {
         vista.setVisibility(View.VISIBLE);
         vista.setAlpha(0f);
@@ -457,7 +535,7 @@ public class SplashActivity extends Activity {
 
     /** Pulso continuo del botón Entrar: halo, escala y resplandor del texto. */
     private void pulsarEntrar(final Button entrar, final View halo) {
-        ValueAnimator pulso = ValueAnimator.ofFloat(0f, 1f);
+        pulso = ValueAnimator.ofFloat(0f, 1f);
         pulso.setDuration(1500);
         pulso.setRepeatCount(ValueAnimator.INFINITE);
         pulso.setRepeatMode(ValueAnimator.REVERSE);

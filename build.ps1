@@ -4,6 +4,9 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+# Windows PowerShell 5.1 usa cp1252 y rompe las tildes al mostrar mensajes.
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [Console]::OutputEncoding
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 

@@ -35,6 +35,7 @@ public class PortadaActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        InsetsSistema.preparar(getWindow());
 
         Tema.Paleta paleta = Tema.paleta(this);
         getWindow().setStatusBarColor(paleta.fondo);
@@ -104,6 +105,7 @@ public class PortadaActivity extends Activity {
 
         setContentView(raiz, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        InsetsSistema.respetar(raiz);
 
         AlphaAnimation entrada = new AlphaAnimation(0f, 1f);
         entrada.setDuration(500);

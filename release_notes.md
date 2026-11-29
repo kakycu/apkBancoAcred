@@ -4,9 +4,10 @@ Visiones BancoAcred permite registrar trabajadores y emitir acreditaciones banca
 
 - **Trabajadores:** nombre, apellidos, cédula y cuenta, con validación de datos y sin duplicados.
 - **Acreditaciones:** importe, trabajador asociado y total general al final de la lista.
-- **Exportación:** DBF v1 y v2, XML, CSV, PDF, ZIP y base de datos SQLite (`nomina.db3`).
-- **Importación:** archivos de trabajadores y acreditaciones en CSV y DBF.
-- **Interfaz:** temas claro y oscuro, orden de columnas, selección múltiple y guardado en la carpeta `BancoAcred` de Documentos.
+- **Exportación:** DBF v1 y v2, XML, CSV (separador de coma), PDF, ZIP y base de datos SQLite (`nomina.db3`).
+- **Importación:** CSV, XML, DBF v1, DBF v2 y copias SQLite (`.db3`). El formato se detecta solo y se valida el carné de 11 dígitos. Los ZIP no se importan.
+- **Interfaz:** temas claro y oscuro, orden de columnas, selección múltiple, lista de archivos sin duplicados y guardado en la carpeta `BancoAcred` de Documentos.
+- **Pantallas:** la barra superior del sistema se respeta en Android 15/16 y el splash mantiene su progreso al girar el teléfono.
 - **Compartir:** correo (Gmail), WhatsApp, Zapya y Bluetooth desde la propia aplicación.
 
 Para instalar, descarga `Visiones-BancoAcred.apk` y ábrelo en tu teléfono con Android 6.0 o superior.

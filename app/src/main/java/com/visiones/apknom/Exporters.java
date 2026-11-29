@@ -218,13 +218,14 @@ public final class Exporters {
                 .replace("\"", "&quot;").replace("'", "&apos;");
     }
 
+    /** CSV con coma como carácter separador, tal como exige el formato de exportación. */
     public static byte[] generarCsv(List<Acreditacion> rows) {
         StringBuilder sb = new StringBuilder();
-        sb.append("NID;CUENTA;IMPORTE;\n");
+        sb.append("NID,CUENTA,IMPORTE\n");
         for (Acreditacion a : rows) {
-            sb.append(nulo(a.ci)).append(';')
-                    .append(nulo(a.cuenta)).append(';')
-                    .append(importe2(a.importe)).append(";\n");
+            sb.append(nulo(a.ci)).append(',')
+                    .append(nulo(a.cuenta)).append(',')
+                    .append(importe2(a.importe)).append('\n');
         }
         return sb.toString().getBytes(Charset.forName("UTF-8"));
     }

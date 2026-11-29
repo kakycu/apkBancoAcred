@@ -156,11 +156,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(savedInstanceState);
-        // Con targetSdk 35 Android fuerza edge-to-edge; el manifiesto opta por salir
-        // y adjustPan desplaza el formulario completo por encima del teclado.
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(true);
-        }
+        // Android 15/16 puede forzar edge-to-edge: se pide que se respeten las
+        // barras y, además, se aplican los insets reales al layout raíz.
+        InsetsSistema.preparar(getWindow());
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
 
         Tema.Paleta paleta = Tema.paleta(this);
@@ -180,7 +178,9 @@ public class MainActivity extends Activity {
         raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
         raiz.setBackgroundColor(FONDO);
-        raiz.setPadding(0, 0, 0, alturaBarraNavegacion());
+        // El padding de las barras lo aplica InsetsSistema.respetar(raiz) con
+        // las medidas reales; sumarlo aquí duplicaría la barra de navegación.
+        raiz.setPadding(0, 0, 0, 0);
 
         LinearLayout cabecera = new LinearLayout(this);
         cabecera.setOrientation(LinearLayout.HORIZONTAL);
@@ -259,6 +259,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(raiz);
+        InsetsSistema.respetar(raiz);
         mostrarTrabajadores();
     }
 
@@ -278,12 +279,6 @@ public class MainActivity extends Activity {
             }
             ventana.getDecorView().setSystemUiVisibility(flags);
         }
-    }
-
-    /** Alto de la barra de navegación para que no tape el contenido. */
-    private int alturaBarraNavegacion() {
-        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-        return id > 0 ? getResources().getDimensionPixelSize(id) : dp(48);
     }
 
     private void cambiarTema(final boolean azul) {
@@ -662,28 +657,30 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** Modal no cerrable con las dos opciones de importación de CSV. */
+    /** Modal no cerrable con las dos opciones de importación de datos. */
     private void modalImportar() {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
         LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Importar Datos",
-                "Seleccione qué desea importar. El archivo se elegirá desde el administrador "
-                        + "de archivos del teléfono.", ACENTO, "fa_download");
+                "Seleccione qué desea importar. Se aceptan CSV, XML, DBF v1, DBF v2 y "
+                        + "copias SQLite (.db3). No se importan ZIP. "
+                        + "El carné de identidad debe tener 11 dígitos.",
+                ACENTO, "fa_download");
         LinearLayout botones = botonesOpciones();
-        botones.addView(botonOpcion("Importar trabajadores (CSV)", drawableId("fa_users"),
+        botones.addView(botonOpcion("Importar trabajadores", drawableId("fa_users"),
                 ACENTO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
-                        elegirCsv(REQ_IMPORT_TRABAJADORES);
+                        elegirArchivo(REQ_IMPORT_TRABAJADORES);
                     }
                 }));
-        botones.addView(botonOpcion("Importar acreditaciones (CSV)", drawableId("fa_money"),
+        botones.addView(botonOpcion("Importar acreditaciones", drawableId("fa_money"),
                 ACENTO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
-                        elegirCsv(REQ_IMPORT_ACREDITACIONES);
+                        elegirArchivo(REQ_IMPORT_ACREDITACIONES);
                     }
                 }));
         botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
@@ -838,14 +835,11 @@ public class MainActivity extends Activity {
         mostrarModal(dialog, caja, 420);
     }
 
-    private void elegirCsv(int requestCode) {
+    /** Abre el selector sin filtrar por extensión: el formato se detecta por el contenido. */
+    private void elegirArchivo(int requestCode) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "text/csv", "text/comma-separated-values", "text/plain",
-                "application/vnd.ms-excel", "application/octet-stream"
-        });
         try {
             startActivityForResult(intent, requestCode);
         } catch (Exception e) {
@@ -881,22 +875,26 @@ public class MainActivity extends Activity {
                 return;
             }
             if (requestCode == REQ_IMPORT_TRABAJADORES) {
-                Importers.Resultado r = Importers.importarTrabajadores(entrada, db);
+                Importers.Resultado r = Importers.importarTrabajadores(this, entrada, db);
                 mostrarTrabajadores();
                 resumenImportacion("Trabajadores importados", r);
             } else if (requestCode == REQ_IMPORT_ACREDITACIONES) {
-                Importers.Resultado r = Importers.importarAcreditaciones(entrada, db);
+                Importers.Resultado r = Importers.importarAcreditaciones(this, entrada, db);
                 mostrarAcreditaciones();
                 resumenImportacion("Acreditaciones importadas", r);
             }
         } catch (Exception e) {
             avisoModal("IMPORTACIÓN", "No se pudo importar",
-                    "Revise el archivo CSV e inténtelo de nuevo.\n\n" + e.getMessage());
+                    "Revise el archivo (CSV, XML, DBF o DB3; no ZIP) e inténtelo de nuevo.\n\n"
+                            + e.getMessage());
         }
     }
 
     private void resumenImportacion(String titulo, Importers.Resultado r) {
         StringBuilder mensaje = new StringBuilder();
+        if (r.formato != null && r.formato.length() > 0) {
+            mensaje.append("Formato detectado: ").append(r.formato).append('\n');
+        }
         mensaje.append("Importados: ").append(r.importados)
                 .append("\nOmitidos: ").append(r.omitidos());
         if (!r.errores.isEmpty()) {
@@ -3058,12 +3056,14 @@ public class MainActivity extends Activity {
         listaArchivos.setSelector(new ColorDrawable(Color.TRANSPARENT));
         final List<File> archivos = new ArrayList<File>();
         Map<String, File> vistos = new LinkedHashMap<String, File>();
-        for (File f : Exporters.listarArchivos(this)) {
-            vistos.put(f.getAbsolutePath(), f);
-        }
-        // Incluye todos los archivos guardados en BancoAcred o en la carpeta elegida.
+        // Primero los archivos realmente guardados: son los que el usuario ve en su carpeta.
+        // La copia temporal interna del mismo nombre no se muestra dos veces.
         for (File f : archivosGuardados()) {
-            if (!vistos.containsKey(f.getAbsolutePath())) vistos.put(f.getAbsolutePath(), f);
+            vistos.put(claveArchivo(f), f);
+        }
+        for (File f : Exporters.listarArchivos(this)) {
+            String clave = claveArchivo(f);
+            if (!vistos.containsKey(clave)) vistos.put(clave, f);
         }
         archivos.addAll(vistos.values());
         if (archivos.isEmpty()) {
@@ -4119,11 +4119,27 @@ public class MainActivity extends Activity {
         return String.format(Locale.US, "%.2f Gb", bytes / (1024.0 * 1024.0 * 1024.0));
     }
 
+    /**
+     * Clave de deduplicación de la lista de archivos. Un mismo archivo puede aparecer
+     * como copia interna y como guardado en Documentos: comparte nombre y es el mismo
+     * archivo lógico, así que solo se muestra una fila.
+     */
+    private String claveArchivo(File archivo) {
+        return archivo.getName();
+    }
+
     /** Texto de la segunda línea de cada archivo generado: dónde quedó guardado. */
     private String rutaLegibleArchivo(File archivo) {
         String guardada = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
                 .getString(archivo.getName() + "_ruta", null);
-        if (guardada != null && !guardada.isEmpty()) return "Guardado en: " + guardada;
+        if (guardada != null && !guardada.isEmpty()) {
+            // Solo se muestra la ruta guardada si es exactamente este archivo; si no,
+            // la copia temporal interna heredaba la ruta de otro y parecía duplicado.
+            File registrado = new File(guardada, archivo.getName());
+            if (registrado.getAbsolutePath().equals(archivo.getAbsolutePath())) {
+                return "Guardado en: " + guardada;
+            }
+        }
         return "Archivo interno: " + archivo.getParent();
     }
 }

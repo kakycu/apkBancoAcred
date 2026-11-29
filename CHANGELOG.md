@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 1.0.3 — compilación 6
+
+- El CSV exportado usa coma como separador (`NID,CUENTA,IMPORTE`).
+- La importación detecta CSV, XML, DBF v1, DBF v2 y SQLite (`.db3`) por su contenido, reconoce el carné de 11 dígitos y rechaza los ZIP con un mensaje claro.
+- La lista de archivos generados ya no repite el mismo archivo dos veces.
+- Las pantallas respetan la barra de estado del sistema en Android 15/16 (incluido el modo edge-to-edge).
+- El splash no reinicia la barra de progreso al girar el teléfono: conserva el avance y reubica la interfaz.
+- Los mensajes de compilación en Windows siguen mostrando las tildes correctamente.
+
 ## 1.0.3 — compilación 5
 
 - La APK publicada en GitHub vuelve a tener `versionCode=3`, igual que la probada en local.

@@ -24,6 +24,7 @@
             android:exported="true"
             android:noHistory="true"
             android:theme="@style/TemaArranque"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -36,6 +37,7 @@
             android:exported="false"
             android:noHistory="true"
             android:theme="@style/TemaArranque"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
             android:label="@string/app_name" />
 
         <activity
