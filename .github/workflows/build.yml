@@ -99,6 +99,7 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
           CODE: ${{ steps.version.outputs.code }}
           BUILD: ${{ steps.version.outputs.build }}
         run: |
@@ -109,14 +110,14 @@ jobs:
             'Actualización de la aplicación.'
           }
           $cuerpo = @"
-          # BancoAcred $env:VERSION — compilación $env:BUILD
+          # BancoAcred $env:VERSION_NAME — compilación $env:BUILD
 
           $notas
 
           <details>
           <summary>Datos técnicos (para quien mantiene la app)</summary>
 
-          - versionName: ``$env:VERSION``
+          - versionName: ``$env:VERSION_NAME``
           - versionCode: ``$env:CODE``
           - Paquete: ``com.visiones.apknom``
           - Firma: esquemas v2 y v3, un firmante
@@ -133,10 +134,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
+          VERSION_NAME: ${{ steps.version.outputs.versionName }}
           BUILD: ${{ steps.version.outputs.build }}
         run: |
           $tag = "v$env:VERSION-b$env:BUILD"
-          $titulo = "BancoAcred v$env:VERSION — compilación $env:BUILD"
+          $titulo = "BancoAcred v$env:VERSION_NAME — compilación $env:BUILD"
           Write-Host "Publicando $tag con la descripción de release_notes.md"
           if (gh release view $tag 2>$null) {
             gh release upload $tag 'Visiones-BancoAcred.apk' --clobber
