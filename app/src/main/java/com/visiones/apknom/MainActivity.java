@@ -289,7 +289,7 @@ public class MainActivity extends Activity {
         cabecera.addView(menu, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         ImageView logo = new ImageView(this);
-        logo.setImageResource(drawableId("visioneslogo"));
+        logo.setImageResource(drawableId("app_icon"));
         logo.setAdjustViewBounds(true);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams lpLogo = new LinearLayout.LayoutParams(dp(34), dp(34));
@@ -3786,7 +3786,7 @@ public class MainActivity extends Activity {
             }
         };
         scroller.post(ajustar);
-        scroller.postDelayed(ajustar, 220);
+        scroller.postDelayed(ajustar, 350);
     }
 
     /**
@@ -5701,10 +5701,8 @@ public class MainActivity extends Activity {
             @Override public void onClick(View view) { dialog.dismiss(); }
         });
         igualarBotones(guardar, cancelar);
-        caja.addView(conMargen(fila(guardar, cancelar), 20), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Solo esta lista se desplaza; cabecera, botones y filtro quedan fijos.
+        // Solo esta lista se desplaza; cabecera, filtro y botones quedan fijos.
         scrollerLista.setBackgroundColor(Color.TRANSPARENT);
         lista.setPadding(0, 0, 0, dp(8));
         scrollerLista.addView(lista, new ScrollView.LayoutParams(
@@ -5791,17 +5789,34 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpBuscar.topMargin = dp(10);
         caja.addView(buscar, lpBuscar);
+        int altoLista = Math.min(dp(420),
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.42));
         LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+                ViewGroup.LayoutParams.MATCH_PARENT, altoLista);
         lpLista.topMargin = dp(10);
         caja.addView(scrollerLista, lpLista);
+        caja.addView(conMargen(fila(guardar, cancelar), 20), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        dialog.setContentView(caja);
+        // Todo el modal puede desplazarse: con el teclado, Android desplaza la
+        // ventana (adjustPan) y el padding inferior deja sitio para el último importe.
+        ScrollView scrollGeneral = new ScrollView(this);
+        scrollGeneral.setBackgroundColor(Color.TRANSPARENT);
+        LinearLayout envoltorio = new LinearLayout(this);
+        envoltorio.setOrientation(LinearLayout.VERTICAL);
+        envoltorio.setPadding(0, 0, 0, dp(300));
+        envoltorio.addView(caja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scrollGeneral.addView(envoltorio, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        dialog.setContentView(scrollGeneral);
         final Window ventana = dialog.getWindow();
         if (ventana != null) {
             ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             ventana.setGravity(Gravity.CENTER);
             ventana.setDimAmount(0.65f);
+            ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
             int ancho = Math.min(dp(460),
                     getResources().getDisplayMetrics().widthPixels - dp(24));
             int alto = (int) (getResources().getDisplayMetrics().heightPixels * 0.88);

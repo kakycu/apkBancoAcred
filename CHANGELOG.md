@@ -5,6 +5,8 @@
 - Nueva versión **1.0.5-b2**, que reúne todos los cambios locales acumulados desde **v1.0.4-b1**: el splash, el menú lateral, las exportaciones, los datos de ejemplo y la importación de Excel.
 - `README.md` documenta en detalle todas las opciones de importación: formatos, columnas, validaciones, duplicados, resumen final y limitaciones conocidas.
 - El **logo real de Visiones** ocupa todo el círculo del menú lateral y el contenedor queda transparente.
+- La barra de título de la pantalla principal usa el icono original de la APK (`app_icon.png`, en `drawable-nodpi`) en lugar de `visioneslogo.png`.
+- **Acreditar todos los trabajadores**: todo el modal puede desplazarse y usa `adjustPan` con espacio inferior para el teclado, de modo que los importes nunca quedan tapados; la lista tiene una altura fija, los botones **Guardar/Cancelar** van debajo y el campo con el foco se deja visible también en pantallas grandes como el Samsung S23.
 - La cabecera del menú muestra tres líneas: **BancoAcred**, la versión y `Unicornio Software® (USC © 2026)` en una sola línea y con letra más grande (11 sp).
 - Al cambiar entre **OSCURO** y **AZUL** desde el menú lateral, el menú se vuelve a abrir automáticamente en el tema elegido en lugar de cerrarse.
 - Modal **¡Todo actualizado!** al buscar actualizaciones: check dibujado sobre el círculo verde, icono real de la APK en la barra y confeti nativo por delante de la tarjeta.
