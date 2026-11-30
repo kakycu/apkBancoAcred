@@ -1,10 +1,16 @@
 package com.visiones.apknom;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Context;
@@ -12,8 +18,11 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.PorterDuff;
@@ -49,8 +58,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.widget.AdapterView;
@@ -81,12 +92,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 public class MainActivity extends Activity {
@@ -136,6 +150,14 @@ public class MainActivity extends Activity {
     private int BS_PRIMARY;
     private int BS_SUCCESS;
     private static final int BS_DANGER = 0xFFDC3545;
+    private static final int NARANJA_QUEMADO = 0xFFC05621;
+    // Textos de avisos/eliminación en amarillo y botón de acreditación en amarillo quemado.
+    private static final int AMARILLO_AVISO = 0xFFFFD43B;
+    // Amarillo brillante y visible para cantidades/etiquetas de la pantalla EXPORTAR.
+    private static final int AMARILLO_VISIBLE = 0xFFFFD43B;
+    private static final int AMARILLO_QUEMADO = 0xFFA67C00;
+    // Rojo sangre oscuro fijo para CREAR DATOS DE EJEMPLO en ambos temas.
+    private static final int ROJO_SANGRE_OSCURO = 0xFF780606;
     private int BS_INFO;
     private int COLOR_BLUETOOTH;
 
@@ -165,6 +187,8 @@ public class MainActivity extends Activity {
     private boolean seleccionandoAcreditaciones = false;
     private final Set<Long> seleccionAcreditaciones = new HashSet<>();
     private int paginaAcreditaciones = 0;
+    // Input de búsqueda de la pestaña activa; se enfoca al tocar TRABAJADORES o ACREDITACIONES.
+    private EditText campoBusqueda;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -256,10 +280,16 @@ public class MainActivity extends Activity {
         barra.setPadding(dp(10), dp(10), dp(10), dp(6));
 
         navTrabajadores = boton("Trabajadores", new View.OnClickListener() {
-            @Override public void onClick(View v) { mostrarTrabajadores(); }
+            @Override public void onClick(View v) {
+                mostrarTrabajadores();
+                enfocarBusqueda();
+            }
         });
         navAcreditaciones = boton("Acreditaciones", new View.OnClickListener() {
-            @Override public void onClick(View v) { mostrarAcreditaciones(); }
+            @Override public void onClick(View v) {
+                mostrarAcreditaciones();
+                enfocarBusqueda();
+            }
         });
         navExportar = boton("Exportar", new View.OnClickListener() {
             @Override public void onClick(View v) { mostrarExportar(); }
@@ -281,9 +311,52 @@ public class MainActivity extends Activity {
         setContentView(raiz);
         InsetsSistema.respetar(raiz);
         mostrarTrabajadores();
+        // Al entrar desde el splash ya estamos en TRABAJADORES: dejar el cursor en buscar.
+        enfocarBusqueda();
 
         // Al entrar en la app (después del splash) se busca una versión nueva.
         if (savedInstanceState == null) comprobarActualizacion();
+    }
+
+    /** Deja el cursor en el input de búsqueda al tocar las dos primeras pestañas. */
+    private void enfocarBusqueda() {
+        enfocarCampo(campoBusqueda);
+    }
+
+    /** Enfoca el primer campo editable y despliega el teclado (formularios y listas). */
+    private void enfocarCampo(final View campo) {
+        if (campo == null) return;
+        campo.post(new Runnable() {
+            @Override public void run() {
+                if (!campo.isEnabled() || !campo.isFocusable()) return;
+                campo.requestFocus();
+                if (campo instanceof EditText) {
+                    EditText texto = (EditText) campo;
+                    texto.setSelection(texto.length());
+                }
+                InputMethodManager teclado = (InputMethodManager)
+                        getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (teclado != null) {
+                    teclado.showSoftInput(campo, InputMethodManager.SHOW_IMPLICIT);
+                }
+            }
+        });
+    }
+
+    private static int compararTexto(String a, String b) {
+        String va = a == null ? "" : a;
+        String vb = b == null ? "" : b;
+        return va.compareToIgnoreCase(vb);
+    }
+
+    private static BigDecimal importeDe(EditText campo) {
+        String texto = campo.getText().toString().trim();
+        if (texto.isEmpty()) return BigDecimal.ZERO;
+        try {
+            return new BigDecimal(texto);
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -303,8 +376,13 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Descarga Cancelada", Toast.LENGTH_SHORT).show();
     }
 
-    /** Consulta la última Release y muestra el aviso correspondiente. */
+    /** Consulta la última Release al entrar en la app (sin aviso si ya está al día). */
     private void comprobarActualizacion() {
+        comprobarActualizacion(false);
+    }
+
+    /** Consulta la última Release; desde el botón «Buscar Actualizaciones» avisa si está al día. */
+    private void comprobarActualizacion(final boolean avisarSiAlDia) {
         if (consultaEnCurso) return;
         consultaEnCurso = true;
         Actualizaciones.buscar(this, new Actualizaciones.Listener() {
@@ -317,6 +395,9 @@ public class MainActivity extends Activity {
                     case ACTUALIZACION:
                         mostrarDialogoActualizacion(resultado.info);
                         break;
+                    case SIN_ACTUALIZACION:
+                        if (avisarSiAlDia) mostrarDialogoActualizado();
+                        break;
                     case SIN_CONEXION:
                         mostrarDialogoSinConexion();
                         break;
@@ -325,6 +406,551 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    /** Modal «todo actualizado»: tarjeta clara, check animado y confeti detrás (réplica del diseño HTML). */
+    private void mostrarDialogoActualizado() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+
+        // Fondo a pantalla completa: el confeti cubre la pantalla por detrás de la tarjeta.
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        final ConfetiVista confeti = new ConfetiVista(this);
+        confeti.setClickable(false);
+        confeti.setElevation(dp(40)); // por encima de la elevación 24 dp de la tarjeta
+
+        final List<Animator> animaciones = new ArrayList<Animator>();
+
+        LinearLayout tarjeta = new LinearLayout(this);
+        tarjeta.setOrientation(LinearLayout.VERTICAL);
+        tarjeta.setClickable(true); // un toque en la tarjeta no cierra el modal
+        GradientDrawable fondo = new GradientDrawable();
+        fondo.setColor(Color.WHITE);
+        fondo.setCornerRadius(dp(14));
+        tarjeta.setBackground(fondo);
+        tarjeta.setElevation(dp(24));
+        tarjeta.setAlpha(0f);
+        tarjeta.setScaleX(0.85f);
+        tarjeta.setScaleY(0.85f);
+        tarjeta.setTranslationY(dp(20));
+
+        // Barra de título oscura con degradado.
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoBarra = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF2C2C3E, 0xFF1E1E2F});
+        barra.setBackground(fondoBarra);
+        barra.setPadding(dp(14), dp(10), dp(10), dp(10));
+        tarjeta.addView(barra, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView iconoBarra = new ImageView(this);
+        iconoBarra.setImageResource(drawableId("app_icon"));
+        iconoBarra.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        barra.addView(iconoBarra, new LinearLayout.LayoutParams(dp(20), dp(20)));
+
+        TextView tituloBarra = new TextView(this);
+        tituloBarra.setText("BancoAcred");
+        tituloBarra.setTextSize(14);
+        tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloBarra.setTextColor(Color.WHITE);
+        tituloBarra.setLetterSpacing(0.3f);
+        tituloBarra.setSingleLine(true);
+        LinearLayout.LayoutParams lpTituloBarra = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTituloBarra.leftMargin = dp(8);
+        barra.addView(tituloBarra, lpTituloBarra);
+
+        final ImageButton cerrarX = new ImageButton(this);
+        cerrarX.setImageResource(drawableId("fa_xmark"));
+        cerrarX.setColorFilter(0xFFCCCCCC, PorterDuff.Mode.SRC_IN);
+        cerrarX.setBackgroundColor(Color.TRANSPARENT);
+        cerrarX.setPadding(dp(6), dp(6), dp(6), dp(6));
+        cerrarX.setContentDescription("Cerrar");
+        cerrarX.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    cerrarX.setColorFilter(0xFFE81123, PorterDuff.Mode.SRC_IN);
+                } else if (e.getAction() == MotionEvent.ACTION_UP
+                        || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    cerrarX.setColorFilter(0xFFCCCCCC, PorterDuff.Mode.SRC_IN);
+                }
+                return false;
+            }
+        });
+        cerrarX.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ObjectAnimator giro = ObjectAnimator.ofFloat(cerrarX, "rotation", 0f, 90f);
+                giro.setDuration(200);
+                giro.start();
+                dialog.dismiss();
+            }
+        });
+        barra.addView(cerrarX, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+        // Cuerpo: icono animado, textos y distintivo de versión.
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        cuerpo.setGravity(Gravity.CENTER_HORIZONTAL);
+        cuerpo.setPadding(dp(24), dp(28), dp(24), dp(20));
+        tarjeta.addView(cuerpo, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final FrameLayout icono = new FrameLayout(this);
+        icono.setElevation(dp(8)); // sombra del contenedor
+
+        final View halo = new View(this);
+        GradientDrawable aro = new GradientDrawable();
+        aro.setShape(GradientDrawable.OVAL);
+        aro.setStroke(dp(2), 0x804CAF50);
+        halo.setBackground(aro);
+        halo.setAlpha(0f);
+        icono.addView(halo, new FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER));
+
+        // El check se dibuja en el mismo Canvas que el círculo: nunca queda tapado.
+        GradientDrawable circulo = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF4CAF50, 0xFF2E7D32});
+        circulo.setShape(GradientDrawable.OVAL);
+        final TrazoCheck check = new TrazoCheck(this);
+        check.setBackground(circulo);
+        icono.addView(check, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+
+        LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(96), dp(96));
+        lpIcono.gravity = Gravity.CENTER_HORIZONTAL;
+        cuerpo.addView(icono, lpIcono);
+
+        TextView titulo = new TextView(this);
+        titulo.setText("¡Todo actualizado!");
+        titulo.setTextSize(20);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(0xFF1E1E2F);
+        titulo.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTitulo.topMargin = dp(18);
+        cuerpo.addView(titulo, lpTitulo);
+
+        TextView descripcion = new TextView(this);
+        String frase = "Tu versión de Visiones BancoAcred está actualizada.";
+        SpannableString resaltado = new SpannableString(frase);
+        int desde = frase.indexOf("Visiones BancoAcred");
+        resaltado.setSpan(new ForegroundColorSpan(0xFF4CAF50), desde,
+                desde + "Visiones BancoAcred".length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        resaltado.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), desde,
+                desde + "Visiones BancoAcred".length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        descripcion.setText(resaltado);
+        descripcion.setTextSize(14);
+        descripcion.setTextColor(0xFF6B6B7B);
+        descripcion.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpDesc = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDesc.topMargin = dp(8);
+        cuerpo.addView(descripcion, lpDesc);
+
+        TextView ultima = new TextView(this);
+        ultima.setText("Tienes la última versión.");
+        ultima.setTextSize(14);
+        ultima.setTextColor(0xFF6B6B7B);
+        ultima.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpUltima = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpUltima.topMargin = dp(4);
+        cuerpo.addView(ultima, lpUltima);
+
+        LinearLayout pildora = new LinearLayout(this);
+        pildora.setOrientation(LinearLayout.HORIZONTAL);
+        pildora.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoPildora = new GradientDrawable();
+        fondoPildora.setColor(0xFFE8F5E9);
+        fondoPildora.setCornerRadius(dp(100));
+        pildora.setBackground(fondoPildora);
+        pildora.setPadding(dp(10), dp(4), dp(10), dp(4));
+        ImageView checkPildora = new ImageView(this);
+        checkPildora.setImageResource(drawableId("ic_check_trazo"));
+        checkPildora.setColorFilter(0xFF4CAF50, PorterDuff.Mode.SRC_IN);
+        pildora.addView(checkPildora, new LinearLayout.LayoutParams(dp(13), dp(13)));
+        TextView textoPildora = new TextView(this);
+        textoPildora.setText("Versión " + AppInfo.version(this) + " — Última");
+        textoPildora.setTextSize(12);
+        textoPildora.setTypeface(null, android.graphics.Typeface.BOLD);
+        textoPildora.setTextColor(0xFF4CAF50);
+        LinearLayout.LayoutParams lpTextoPildora = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTextoPildora.leftMargin = dp(5);
+        pildora.addView(textoPildora, lpTextoPildora);
+        LinearLayout.LayoutParams lpPildora = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpPildora.gravity = Gravity.CENTER_HORIZONTAL;
+        lpPildora.topMargin = dp(10);
+        cuerpo.addView(pildora, lpPildora);
+
+        // Pie: botón verde a todo el ancho con el mismo check del diseño.
+        LinearLayout pie = new LinearLayout(this);
+        pie.setOrientation(LinearLayout.VERTICAL);
+        pie.setPadding(dp(24), 0, dp(24), dp(24));
+        tarjeta.addView(pie, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button aceptar = new Button(this);
+        aceptar.setText("Aceptar");
+        aceptar.setAllCaps(false);
+        aceptar.setTextSize(15);
+        aceptar.setTypeface(null, android.graphics.Typeface.BOLD);
+        aceptar.setTextColor(Color.WHITE);
+        GradientDrawable fondoBoton = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF4CAF50, 0xFF388E3C});
+        fondoBoton.setCornerRadius(dp(10));
+        aceptar.setBackground(fondoBoton);
+        aceptar.setElevation(dp(4));
+        aceptar.setPadding(dp(16), dp(13), dp(16), dp(13));
+        aceptar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("ic_check_trazo"), Color.WHITE), null, null, null);
+        aceptar.setCompoundDrawablePadding(dp(8));
+        aceptar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                confeti.rafagaFinal();
+                new Handler().postDelayed(new Runnable() {
+                    @Override public void run() { dialog.dismiss(); }
+                }, 900);
+            }
+        });
+        efectoPresionado(aceptar);
+        pie.addView(aceptar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
+
+        // Animaciones de entrada, check dibujado y latido del círculo.
+        float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (escala > 0f) {
+            ValueAnimator entrada = ValueAnimator.ofFloat(0f, 1f);
+            entrada.setDuration(350);
+            entrada.setInterpolator(new OvershootInterpolator(1.1f));
+            entrada.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    float t = (Float) a.getAnimatedValue();
+                    tarjeta.setAlpha(t);
+                    tarjeta.setScaleX(0.85f + 0.15f * t);
+                    tarjeta.setScaleY(0.85f + 0.15f * t);
+                    tarjeta.setTranslationY(dp(20) * (1f - t));
+                }
+            });
+            animaciones.add(entrada);
+
+            ValueAnimator aparicion = ValueAnimator.ofFloat(0f, 1f);
+            aparicion.setDuration(550);
+            aparicion.setStartDelay(250);
+            aparicion.setInterpolator(new OvershootInterpolator(1.4f));
+            aparicion.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    float t = (Float) a.getAnimatedValue();
+                    icono.setScaleX(t);
+                    icono.setScaleY(t);
+                    icono.setAlpha(t);
+                    icono.setRotation(-25f + 25f * t);
+                }
+            });
+            animaciones.add(aparicion);
+
+            ValueAnimator expansion = ValueAnimator.ofFloat(0f, 1f);
+            expansion.setDuration(1200);
+            expansion.setStartDelay(450);
+            expansion.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    float t = (Float) a.getAnimatedValue();
+                    halo.setScaleX(0.6f + 1.2f * t);
+                    halo.setScaleY(0.6f + 1.2f * t);
+                    halo.setAlpha(0.9f * (1f - t));
+                }
+            });
+            animaciones.add(expansion);
+
+            ValueAnimator latido = ValueAnimator.ofFloat(0f, 1f);
+            latido.setDuration(2000);
+            latido.setStartDelay(1100);
+            latido.setRepeatCount(ValueAnimator.INFINITE);
+            latido.setRepeatMode(ValueAnimator.REVERSE);
+            latido.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    icono.setElevation(dp(8) + dp(10) * (Float) a.getAnimatedValue());
+                }
+            });
+            animaciones.add(latido);
+
+            ValueAnimator dibujo = ValueAnimator.ofFloat(0f, 1f);
+            dibujo.setDuration(450);
+            dibujo.setStartDelay(600);
+            dibujo.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    check.setProgreso((Float) a.getAnimatedValue());
+                }
+            });
+            animaciones.add(dibujo);
+
+            for (Animator a : animaciones) a.start();
+        } else {
+            tarjeta.setAlpha(1f);
+            tarjeta.setScaleX(1f);
+            tarjeta.setScaleY(1f);
+            tarjeta.setTranslationY(0);
+            icono.setAlpha(1f);
+            check.setProgreso(1f);
+        }
+
+        FrameLayout.LayoutParams lpTarjeta = new FrameLayout.LayoutParams(
+                Math.min(dp(420), getResources().getDisplayMetrics().widthPixels - dp(28)),
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTarjeta.gravity = Gravity.CENTER;
+        overlay.addView(tarjeta, lpTarjeta);
+
+        // El confeti se dibuja por delante de la tarjeta, sin capturar toques.
+        overlay.addView(confeti, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        dialog.setContentView(overlay);
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) {
+                confeti.detener();
+                for (Animator a : animaciones) a.cancel();
+            }
+        });
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setDimAmount(0.65f);
+        }
+        dialog.show();
+        if (ventana != null) ventana.setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        confeti.iniciar();
+    }
+
+    /** Check blanco trazado progresivamente, como el SVG del diseño original. */
+    private static final class TrazoCheck extends View {
+        private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path ruta = new Path();
+        private final Path segmento = new Path();
+        private final PathMeasure medida;
+        private float progreso = 1f; // visible aunque las animaciones estén desactivadas
+
+        TrazoCheck(Context contexto) {
+            super(contexto);
+            pintura.setColor(Color.WHITE);
+            pintura.setStyle(Paint.Style.STROKE);
+            pintura.setStrokeCap(Paint.Cap.ROUND);
+            pintura.setStrokeJoin(Paint.Join.ROUND);
+            medida = new PathMeasure();
+        }
+
+        void setProgreso(float valor) {
+            progreso = valor;
+            invalidate();
+        }
+
+        @Override protected void onSizeChanged(int ancho, int alto, int antesAncho, int antesAlto) {
+            super.onSizeChanged(ancho, alto, antesAncho, antesAlto);
+            float lado = Math.min(ancho, alto) * 0.52f; // check de 44 dp dentro del círculo de 84 dp
+            float ox = (ancho - lado) / 2f;
+            float oy = (alto - lado) / 2f;
+            pintura.setStrokeWidth(3f * lado / 24f);
+            ruta.reset();
+            ruta.moveTo(ox + lado * 20f / 24f, oy + lado * 6f / 24f);
+            ruta.lineTo(ox + lado * 9f / 24f, oy + lado * 17f / 24f);
+            ruta.lineTo(ox + lado * 4f / 24f, oy + lado * 12f / 24f);
+            medida.setPath(ruta, false);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            segmento.reset();
+            if (medida.getLength() > 0 && progreso > 0) {
+                medida.getSegment(0, medida.getLength() * Math.min(1f, progreso), segmento, true);
+                canvas.drawPath(segmento, pintura);
+            }
+        }
+    }
+
+    /** Partícula de confeti con física sencilla, decay y rotación. */
+    private static final class Particula {
+        float x, y, vx, vy, gravedad, deriva, decay;
+        float giro, velGiro, tamano;
+        int color, vida;
+        boolean circulo;
+
+        float opacidad() {
+            return vida > 60 ? 1f : Math.max(0f, vida / 60f);
+        }
+    }
+
+    /** Confeti nativo dibujado por delante de la tarjeta, sin librerías externas. */
+    private static final class ConfetiVista extends View {
+        private static final int[] COLORES = {
+                0xFF4CAF50, 0xFF66BB6A, 0xFF81C784, 0xFFFFD54F,
+                0xFFFF7043, 0xFF42A5F5, 0xFFAB47BC, 0xFFEC407A,
+                0xFFFFEB3B, 0xFF00E5FF};
+        private final List<Particula> particulas = new ArrayList<Particula>();
+        private final Random azar = new Random();
+        private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Handler manejador = new Handler();
+        private final float densidad;
+        private ValueAnimator bucle;
+        private int ancho = 1, alto = 1;
+        private boolean activo, desvaneciendo;
+        private float opacidad = 1f;
+
+        ConfetiVista(Context contexto) {
+            super(contexto);
+            densidad = getResources().getDisplayMetrics().density;
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int anteriorW, int anteriorH) {
+            super.onSizeChanged(w, h, anteriorW, anteriorH);
+            ancho = Math.max(1, w);
+            alto = Math.max(1, h);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            for (Particula p : particulas) {
+                pintura.setColor(p.color);
+                pintura.setAlpha((int) (255 * p.opacidad() * opacidad));
+                canvas.save();
+                canvas.translate(p.x, p.y);
+                canvas.rotate(p.giro);
+                if (p.circulo) {
+                    canvas.drawCircle(0, 0, p.tamano / 2f, pintura);
+                } else {
+                    canvas.drawRoundRect(-p.tamano / 2f, -p.tamano / 4f,
+                            p.tamano / 2f, p.tamano / 4f,
+                            p.tamano / 4f, p.tamano / 4f, pintura);
+                }
+                canvas.restore();
+            }
+        }
+
+        /** Equivale a myConfetti({...}) con spread, startVelocity, gravity, scalar, ticks y decay. */
+        private void lanzar(int cantidad, float angulo, float dispersion, float velocidad,
+                            float origenX, float origenY, float gravedad, float escalar,
+                            int ticks, float decay) {
+            for (int i = 0; i < cantidad; i++) {
+                float anguloReal = angulo + (azar.nextFloat() - 0.5f) * dispersion;
+                double radianes = Math.toRadians(anguloReal);
+                float vel = velocidad * (0.55f + azar.nextFloat() * 0.45f);
+                Particula p = new Particula();
+                p.x = origenX * ancho;
+                p.y = origenY * alto;
+                p.vx = (float) (Math.cos(radianes) * vel * densidad);
+                p.vy = (float) (-Math.sin(radianes) * vel * densidad);
+                p.gravedad = gravedad * densidad;
+                p.decay = decay;
+                p.giro = azar.nextFloat() * 360f;
+                p.velGiro = (azar.nextFloat() - 0.5f) * 24f;
+                p.tamano = (4f + azar.nextFloat() * 6f) * escalar * densidad;
+                p.color = COLORES[azar.nextInt(COLORES.length)];
+                p.circulo = azar.nextFloat() < 0.35f;
+                p.vida = ticks;
+                particulas.add(p);
+            }
+        }
+
+        private void paso() {
+            for (int i = particulas.size() - 1; i >= 0; i--) {
+                Particula p = particulas.get(i);
+                p.vy += p.gravedad;
+                p.vx *= p.decay;
+                p.vy *= p.decay;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.giro += p.velGiro;
+                p.vida--;
+                if (p.vida <= 0 || p.y > alto + 80 * densidad) particulas.remove(i);
+            }
+            // Limpieza suave: las partículas se opacan hasta desaparecer.
+            if (desvaneciendo) {
+                opacidad -= 0.035f;
+                if (opacidad <= 0f) {
+                    opacidad = 0f;
+                    desvaneciendo = false;
+                    particulas.clear();
+                    manejador.postDelayed(ciclo, 600);
+                }
+            }
+        }
+
+        /** Explosión → espera 3,2 s → desvanecido → pausa 0,6 s → repetir. */
+        private final Runnable ciclo = new Runnable() {
+            @Override public void run() {
+                if (!activo) return;
+                opacidad = 1f;
+                desvaneciendo = false;
+                // Central: 120 partículas, spread 100, velocity 45, y 0.55.
+                lanzar(120, 90, 100, 45, 0.5f, 0.55f, 0.85f, 1.3f, 350, 0.93f);
+                // Laterales suaves a los 120 ms.
+                manejador.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!activo) return;
+                        lanzar(70, 60, 75, 55, 0f, 0.8f, 0.85f, 1.3f, 350, 0.93f);
+                        lanzar(70, 120, 75, 55, 1f, 0.8f, 0.85f, 1.3f, 350, 0.93f);
+                    }
+                }, 120);
+                // Lluvia superior ligera a los 350 ms.
+                manejador.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!activo) return;
+                        lanzar(50, 90, 120, 40, azar.nextFloat(), 0.05f,
+                                0.8f, 1.2f, 400, 0.94f);
+                    }
+                }, 350);
+                // A los 3,2 s empieza el desvanecido; paso() limpia y reprograma.
+                manejador.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!activo) return;
+                        desvaneciendo = true;
+                    }
+                }, 3200);
+            }
+        };
+
+        void rafagaFinal() {
+            if (!activo) return;
+            lanzar(220, 90, 160, 60, 0.5f, 0.5f, 0.8f, 1.5f, 450, 0.94f);
+            manejador.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!activo) return;
+                    lanzar(100, 60, 100, 65, 0f, 0.7f, 0.8f, 1.4f, 450, 0.94f);
+                    lanzar(100, 120, 100, 65, 1f, 0.7f, 0.8f, 1.4f, 450, 0.94f);
+                }
+            }, 150);
+        }
+
+        void iniciar() {
+            activo = true;
+            bucle = ValueAnimator.ofFloat(0f, 1f);
+            bucle.setDuration(16);
+            bucle.setRepeatCount(ValueAnimator.INFINITE);
+            bucle.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    paso();
+                    invalidate();
+                }
+            });
+            bucle.start();
+            manejador.postDelayed(ciclo, 150);
+        }
+
+        void detener() {
+            activo = false;
+            desvaneciendo = false;
+            opacidad = 1f;
+            if (bucle != null) bucle.cancel();
+            manejador.removeCallbacksAndMessages(null);
+            particulas.clear();
+            invalidate();
+        }
     }
 
     /** Modal de actualización: diseño moderno y descarga real con progreso. */
@@ -731,54 +1357,303 @@ public class MainActivity extends Activity {
                 (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
     }
 
-    /** Modal de aviso sin conexión: icono animado y botón Reintentar. */
+    /** Texto con fragmentos en azul claro y negrita, como el modal HTML. */
+    private SpannableStringBuilder destacar(String texto, String... frases) {
+        SpannableStringBuilder s = new SpannableStringBuilder(texto);
+        for (String frase : frases) {
+            int inicio = texto.indexOf(frase);
+            if (inicio < 0) continue;
+            int fin = inicio + frase.length();
+            s.setSpan(new ForegroundColorSpan(0xFF90CAF9), inicio, fin,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), inicio, fin,
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return s;
+    }
+
+    /** Modal «Sin conexión a Internet»: misma estructura y animaciones que el diseño HTML. */
     private void mostrarDialogoSinConexion() {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
-        LinearLayout caja = tarjetaDialogo();
-        FrameLayout marco = circuloIcono("fa_wifi", 0xFFFF9F43, true);
-        caja.addView(marco, marcoParams());
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF20202E, 0xFF20202E});
+        fondo.setCornerRadius(dp(16));
+        fondo.setStroke(dp(1), 0x14FFFFFF);
+        caja.setBackground(fondo);
+        caja.setElevation(dp(28));
 
-        caja.addView(tituloDialogo("Sin conexión a internet"), tituloParams());
+        // Barra de título azul/gris con wifi tachado y X.
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        barra.setPadding(dp(16), dp(12), dp(12), dp(12));
+        GradientDrawable fondoBarra = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF263238, 0xFF1C262B});
+        fondoBarra.setCornerRadii(new float[]{dp(16), dp(16), dp(16), dp(16), 0, 0, 0, 0});
+        barra.setBackground(fondoBarra);
 
-        TextView sub = new TextView(this);
-        sub.setText("No se pudo comprobar si hay una versión nueva. Revisa tu conexión y vuelve a intentarlo.");
-        sub.setTextSize(13);
-        sub.setTextColor(TEXTO_SUAVE);
-        sub.setGravity(Gravity.CENTER);
-        sub.setLineSpacing(0, 1.3f);
-        caja.addView(sub, subParams());
+        ImageView iconoBarra = new ImageView(this);
+        iconoBarra.setImageDrawable(iconoColor(drawableId("fa_wifi_slash"), 0xFF90CAF9));
+        iconoBarra.setPadding(0, 0, dp(10), 0);
+        barra.addView(iconoBarra, new LinearLayout.LayoutParams(dp(20), dp(20)));
 
-        Button reintentar = botonDialogo("Reintentar", ACENTO, ACENTO_SUAVE, true);
+        TextView tituloBarra = new TextView(this);
+        tituloBarra.setText("Sin conexión a Internet");
+        tituloBarra.setTextSize(15);
+        tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloBarra.setTextColor(Color.WHITE);
+        barra.addView(tituloBarra, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final ImageButton cerrar = new ImageButton(this);
+        cerrar.setImageDrawable(iconoColor(drawableId("fa_xmark"), 0xFFB0BEC5));
+        cerrar.setBackgroundColor(Color.TRANSPARENT);
+        cerrar.setPadding(dp(7), dp(7), dp(7), dp(7));
+        cerrar.setContentDescription("Cerrar");
+        cerrar.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) cerrar.setBackgroundColor(0xFF37474F);
+                else if (e.getAction() == MotionEvent.ACTION_UP
+                        || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    cerrar.setBackgroundColor(Color.TRANSPARENT);
+                }
+                return false;
+            }
+        });
+        cerrar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                cerrar.animate().rotation(90).setDuration(200).start();
+                cerrarModalAnimado(dialog, caja);
+            }
+        });
+        barra.addView(cerrar, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        caja.addView(barra, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Cuerpo: círculo azul con pulso, título, mensaje y caja de ayuda.
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        cuerpo.setGravity(Gravity.CENTER_HORIZONTAL);
+        cuerpo.setBackgroundColor(0xFF20202E);
+        cuerpo.setPadding(dp(24), dp(28), dp(24), dp(18));
+
+        FrameLayout icono = new FrameLayout(this);
+        GradientDrawable circulo = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF64B5F6, 0xFF1E88E5});
+        circulo.setShape(GradientDrawable.OVAL);
+        View baseIcono = new View(this);
+        baseIcono.setBackground(circulo);
+        icono.addView(baseIcono, new FrameLayout.LayoutParams(dp(84), dp(84)));
+
+        ImageView dibujo = new ImageView(this);
+        dibujo.setImageDrawable(iconoBlanco(drawableId("fa_wifi_slash")));
+        icono.addView(dibujo, new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER));
+        LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(84), dp(84));
+        lpIcono.gravity = Gravity.CENTER_HORIZONTAL;
+        cuerpo.addView(icono, lpIcono);
+
+        TextView titulo = new TextView(this);
+        titulo.setText("No hay conexión a Internet");
+        titulo.setTextSize(21);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(0xFFE3F2FD);
+        titulo.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTitulo.topMargin = dp(18);
+        cuerpo.addView(titulo, lpTitulo);
+
+        TextView mensaje = new TextView(this);
+        mensaje.setText(destacar("No se puede comprobar si existen nuevas versiones o "
+                + "actualizaciones de la aplicación.", "nuevas versiones o actualizaciones"));
+        mensaje.setTextSize(15);
+        mensaje.setTextColor(0xFFD0D0DC);
+        mensaje.setGravity(Gravity.CENTER);
+        mensaje.setLineSpacing(dp(4), 1f);
+        LinearLayout.LayoutParams lpMensaje = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpMensaje.topMargin = dp(14);
+        cuerpo.addView(mensaje, lpMensaje);
+
+        LinearLayout pista = new LinearLayout(this);
+        pista.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable fondoPista = new GradientDrawable();
+        fondoPista.setColor(0x1A64B5F6);
+        fondoPista.setCornerRadius(dp(10));
+        pista.setBackground(fondoPista);
+        View borde = new View(this);
+        borde.setBackgroundColor(0xFF42A5F5);
+        pista.addView(borde, new LinearLayout.LayoutParams(dp(4),
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        ImageView iconoPista = new ImageView(this);
+        iconoPista.setImageDrawable(iconoColor(drawableId("fa_info"), 0xFF90CAF9));
+        iconoPista.setPadding(0, 0, dp(6), 0);
+        pista.addView(iconoPista, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        TextView textoPista = new TextView(this);
+        textoPista.setText(destacar("Revisa tu conexión GPRS o WiFi y vuelve a intentarlo. "
+                + "Puedes utilizar el método de Activar/Desactivar el Modo Avión.",
+                "GPRS o WiFi", "Activar/Desactivar el Modo Avión"));
+        textoPista.setTextSize(14);
+        textoPista.setTextColor(0xFFB0B0C0);
+        textoPista.setPadding(dp(6), dp(12), dp(14), dp(12));
+        textoPista.setLineSpacing(dp(3), 1f);
+        pista.addView(textoPista, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams lpPista = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpPista.topMargin = dp(14);
+        cuerpo.addView(pista, lpPista);
+        caja.addView(cuerpo, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Pie: Cancelar gris y Reintentar azul, uno al lado del otro.
+        LinearLayout pie = new LinearLayout(this);
+        pie.setOrientation(LinearLayout.HORIZONTAL);
+        pie.setPadding(dp(24), dp(12), dp(24), dp(26));
+
+        Button cancelar = new Button(this);
+        cancelar.setText("Cancelar");
+        cancelar.setAllCaps(false);
+        cancelar.setTextSize(15);
+        cancelar.setTypeface(null, android.graphics.Typeface.BOLD);
+        cancelar.setTextColor(0xFFC0C0D0);
+        cancelar.setPadding(dp(10), dp(13), dp(10), dp(13));
+        GradientDrawable fondoCancelar = new GradientDrawable();
+        fondoCancelar.setColor(0xFF2E2E3E);
+        fondoCancelar.setCornerRadius(dp(10));
+        cancelar.setBackground(fondoCancelar);
+        cancelar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_xmark"), 0xFFC0C0D0), null, null, null);
+        cancelar.setCompoundDrawablePadding(dp(8));
+        cancelar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrarModalAnimado(dialog, caja); }
+        });
+        pie.addView(cancelar, new LinearLayout.LayoutParams(0, dp(52), 1f));
+
+        Button reintentar = new Button(this);
+        reintentar.setText("Reintentar");
+        reintentar.setAllCaps(false);
+        reintentar.setTextSize(15);
+        reintentar.setTypeface(null, android.graphics.Typeface.BOLD);
+        reintentar.setTextColor(Color.WHITE);
+        reintentar.setPadding(dp(10), dp(13), dp(10), dp(13));
+        GradientDrawable fondoReintentar = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF1E88E5, 0xFF1565C0});
+        fondoReintentar.setCornerRadius(dp(10));
+        reintentar.setBackground(fondoReintentar);
         reintentar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_rotate")), null, null, null);
         reintentar.setCompoundDrawablePadding(dp(8));
         reintentar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                dialog.dismiss();
-                comprobarActualizacion();
+                cerrarModalAnimado(dialog, caja, new Runnable() {
+                    @Override public void run() { comprobarActualizacion(); }
+                });
             }
         });
-        LinearLayout.LayoutParams lpReintentar = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-        lpReintentar.topMargin = dp(18);
-        caja.addView(reintentar, lpReintentar);
+        LinearLayout.LayoutParams lpReintentar = new LinearLayout.LayoutParams(0, dp(52), 1f);
+        lpReintentar.leftMargin = dp(14);
+        pie.addView(reintentar, lpReintentar);
+        caja.addView(pie, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button cancelar = botonDialogo("Cancelar", 0, 0, false);
-        cancelar.setCompoundDrawablesWithIntrinsicBounds(
-                iconoBlanco(drawableId("fa_xmark")), null, null, null);
-        cancelar.setCompoundDrawablePadding(dp(8));
-        cancelar.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
+        dialog.setOnKeyListener(new DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(DialogInterface d, int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                    cerrarModalAnimado(dialog, caja);
+                    return true;
+                }
+                return false;
+            }
         });
-        LinearLayout.LayoutParams lpCancelar = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-        lpCancelar.topMargin = dp(4);
-        caja.addView(cancelar, lpCancelar);
+
+        float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (escala > 0f) {
+            caja.setAlpha(0f);
+            caja.setScaleX(0.6f);
+            caja.setScaleY(0.6f);
+            caja.setTranslationY(dp(60));
+            caja.setRotation(-2f);
+            barra.setAlpha(0f);
+            barra.setTranslationY(-dp(100));
+            icono.setAlpha(0f);
+            icono.setScaleX(0f);
+            icono.setScaleY(0f);
+            icono.setRotation(-180f);
+            titulo.setAlpha(0f);
+            titulo.setTranslationY(dp(18));
+            mensaje.setAlpha(0f);
+            mensaje.setTranslationY(dp(18));
+            pista.setAlpha(0f);
+            pista.setTranslationY(dp(18));
+            pie.setAlpha(0f);
+            pie.setTranslationY(dp(24));
+        }
 
         mostrarDialogo(dialog, caja);
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setDimAmount(0.75f);
+            ventana.setLayout(getResources().getDisplayMetrics().widthPixels - dp(48),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+
+        if (escala > 0f) {
+            caja.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).rotation(0f)
+                    .setDuration(550).setInterpolator(new OvershootInterpolator(1.4f)).start();
+            barra.animate().alpha(1f).translationY(0f).setStartDelay(150).setDuration(500)
+                    .setInterpolator(new OvershootInterpolator(1.4f)).start();
+            icono.animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(0f)
+                    .setStartDelay(300).setDuration(600)
+                    .setInterpolator(new OvershootInterpolator(1.4f)).start();
+            titulo.animate().alpha(1f).translationY(0f).setStartDelay(500).setDuration(450)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+            mensaje.animate().alpha(1f).translationY(0f).setStartDelay(620).setDuration(450)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+            pista.animate().alpha(1f).translationY(0f).setStartDelay(740).setDuration(450)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+            pie.animate().alpha(1f).translationY(0f).setStartDelay(850).setDuration(450)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+
+            ObjectAnimator pulso = ObjectAnimator.ofPropertyValuesHolder(icono,
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.06f, 1f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.06f, 1f));
+            pulso.setDuration(2200);
+            pulso.setStartDelay(1200);
+            pulso.setRepeatCount(ObjectAnimator.INFINITE);
+            pulso.setInterpolator(new DecelerateInterpolator());
+            pulso.start();
+            icono.setTag(pulso);
+        }
+    }
+
+    private void cerrarModalAnimado(final Dialog dialog, final View caja) {
+        cerrarModalAnimado(dialog, caja, null);
+    }
+
+    /** Cierre con la misma animación que el modelo: encoge, baja y desaparece. */
+    private void cerrarModalAnimado(final Dialog dialog, final View caja, final Runnable despues) {
+        float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        if (escala == 0f) {
+            dialog.dismiss();
+            if (despues != null) despues.run();
+            return;
+        }
+        caja.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).translationY(dp(40))
+                .setDuration(250).setInterpolator(new DecelerateInterpolator())
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        if (despues != null) despues.run();
+                    }
+                }).start();
     }
 
     private LinearLayout tarjetaDialogo() {
@@ -1073,7 +1948,7 @@ public class MainActivity extends Activity {
         agregarSliderTema(contenidoMenu, cerrar);
 
         contenidoMenu.addView(separadorMenu());
-        agregarItemMenu(contenidoMenu, cerrar, "Sobre...", "fa_check", 0, new Runnable() {
+        agregarItemMenu(contenidoMenu, cerrar, "Actualizaciones", "fa_rotate", 0, new Runnable() {
             @Override public void run() { mostrarSobre(); }
         });
         int colorSalir = BS_SUCCESS;
@@ -1266,7 +2141,7 @@ public class MainActivity extends Activity {
         etq.setText(etiqueta);
         etq.setTextSize(11);
         etq.setTypeface(null, android.graphics.Typeface.BOLD);
-        etq.setTextColor(color);
+        etq.setTextColor((color == PELIGRO || color == BS_DANGER) ? AMARILLO_AVISO : color);
         textos.addView(etq);
         TextView tit = new TextView(this);
         tit.setText(titulo);
@@ -1349,10 +2224,26 @@ public class MainActivity extends Activity {
                     }
                 }));
         botones.addView(botonOpcion("Importar Base de Datos (SQLite)",
-                drawableId("fa_database"), BS_SUCCESS, new Runnable() {
+                drawableId("fa_database"), NARANJA_QUEMADO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
                         elegirArchivo(REQ_IMPORT_BASE_DATOS);
+                    }
+                }));
+
+        View separador = new View(this);
+        separador.setBackgroundColor(conAlfa(TEXTO_SUAVE, 90));
+        LinearLayout.LayoutParams sep = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        sep.topMargin = dp(14);
+        separador.setLayoutParams(sep);
+        botones.addView(separador);
+
+        botones.addView(botonOpcion("Crear datos de ejemplo", drawableId("fa_user_plus"),
+                ROJO_SANGRE_OSCURO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        confirmarCrearDatosEjemplo();
                     }
                 }));
         botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
@@ -1360,6 +2251,411 @@ public class MainActivity extends Activity {
         }));
         caja.addView(botones);
         mostrarModal(dialog, caja, 420);
+    }
+
+    /** Advertencia antes de reemplazar toda la base por datos de ejemplo. */
+    private void confirmarCrearDatosEjemplo() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);              // permite la tecla Atrás (Escape)
+        dialog.setCanceledOnTouchOutside(false); // pero no se cierra tocando fuera
+
+        final LinearLayout tarjeta = new LinearLayout(this);
+        tarjeta.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF20202E, 0xFF17171F});
+        fondo.setCornerRadius(dp(16));
+        fondo.setStroke(dp(1), 0x14FFFFFF);
+        tarjeta.setBackground(fondo);
+        tarjeta.setElevation(dp(24));
+
+        // Barra de título roja con triángulo y X
+        final LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        barra.setPadding(dp(16), dp(12), dp(10), dp(12));
+        GradientDrawable rojoBarra = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFFB71C1C, 0xFF8E0000});
+        rojoBarra.setCornerRadii(new float[]{dp(16), dp(16), dp(16), dp(16), 0, 0, 0, 0});
+        barra.setBackground(rojoBarra);
+        barra.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView iconoBarra = new ImageView(this);
+        iconoBarra.setImageDrawable(
+                iconoColor(drawableId("fa_triangle_exclamation"), 0xFFFFCDD2));
+        iconoBarra.setLayoutParams(new LinearLayout.LayoutParams(dp(20), dp(20)));
+        barra.addView(iconoBarra);
+
+        TextView tituloBarra = new TextView(this);
+        tituloBarra.setText("Advertencia · Datos de ejemplo");
+        tituloBarra.setTextSize(14);
+        tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloBarra.setTextColor(Color.WHITE);
+        tituloBarra.setLetterSpacing(0.01f);
+        tituloBarra.setPadding(dp(10), 0, 0, 0);
+        tituloBarra.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        barra.addView(tituloBarra);
+
+        final ImageButton cerrarX = new ImageButton(this);
+        final Drawable xNormal = iconoColor(drawableId("fa_xmark"), 0xFFFFCDD2);
+        final Drawable xPresionado = iconoColor(drawableId("fa_xmark"), Color.WHITE);
+        cerrarX.setImageDrawable(xNormal);
+        cerrarX.setBackground(new ColorDrawable(Color.TRANSPARENT));
+        cerrarX.setContentDescription("Cerrar");
+        cerrarX.setPadding(dp(6), dp(6), dp(6), dp(6));
+        cerrarX.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+        cerrarX.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    cerrarX.setImageDrawable(xPresionado);
+                    cerrarX.setBackground(tarjeta(0xFFE53935, 0, 8, 0));
+                    cerrarX.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120);
+                } else if (e.getAction() == MotionEvent.ACTION_UP
+                        || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                    cerrarX.setImageDrawable(xNormal);
+                    cerrarX.setBackground(new ColorDrawable(Color.TRANSPARENT));
+                    cerrarX.animate().scaleX(1f).scaleY(1f).setDuration(120);
+                }
+                return false;
+            }
+        });
+        barra.addView(cerrarX);
+        tarjeta.addView(barra);
+
+        // Cuerpo
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        cuerpo.setGravity(Gravity.CENTER_HORIZONTAL);
+        cuerpo.setPadding(dp(24), dp(28), dp(24), dp(18));
+        cuerpo.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final FrameLayout marco = new FrameLayout(this);
+        marco.setLayoutParams(new FrameLayout.LayoutParams(dp(80), dp(80)));
+        final View halo = new View(this);
+        GradientDrawable anillo = new GradientDrawable();
+        anillo.setShape(GradientDrawable.OVAL);
+        anillo.setStroke(dp(2), 0xFFC62828);
+        halo.setBackground(anillo);
+        halo.setAlpha(0f);
+        marco.addView(halo, new FrameLayout.LayoutParams(dp(80), dp(80)));
+
+        ImageView icono = new ImageView(this);
+        icono.setImageDrawable(iconoBlanco(drawableId("fa_triangle_exclamation")));
+        GradientDrawable circuloRojo = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFFC62828, 0xFF7F0000});
+        circuloRojo.setShape(GradientDrawable.OVAL);
+        icono.setBackground(circuloRojo);
+        icono.setPadding(dp(18), dp(18), dp(18), dp(18));
+        marco.addView(icono, new FrameLayout.LayoutParams(dp(80), dp(80)));
+        cuerpo.addView(marco);
+
+        final TextView titulo = new TextView(this);
+        titulo.setText("¿Reemplazar datos locales?");
+        titulo.setTextSize(20);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(0xFFFFCDD2);
+        titulo.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTitulo.topMargin = dp(18);
+        titulo.setLayoutParams(lpTitulo);
+        cuerpo.addView(titulo);
+
+        final TextView mensaje = new TextView(this);
+        mensaje.setText("Al crear los datos de ejemplo se borrará todo el contenido "
+                + "introducido en la base de datos local.");
+        mensaje.setTextSize(14);
+        mensaje.setTextColor(0xFFD0D0DC);
+        mensaje.setGravity(Gravity.CENTER);
+        mensaje.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams lpMensaje = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpMensaje.topMargin = dp(14);
+        mensaje.setLayoutParams(lpMensaje);
+        cuerpo.addView(mensaje);
+
+        LinearLayout detalle = new LinearLayout(this);
+        detalle.setOrientation(LinearLayout.HORIZONTAL);
+        detalle.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoDetalle = new GradientDrawable();
+        fondoDetalle.setColor(0x1FC62828);
+        fondoDetalle.setCornerRadius(dp(10));
+        detalle.setBackground(fondoDetalle);
+        LinearLayout.LayoutParams lpDetalle = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDetalle.topMargin = dp(12);
+        detalle.setLayoutParams(lpDetalle);
+
+        View bordeDetalle = new View(this);
+        bordeDetalle.setBackgroundColor(0xFFC62828);
+        bordeDetalle.setLayoutParams(new LinearLayout.LayoutParams(dp(4), dp(48)));
+        detalle.addView(bordeDetalle);
+
+        TextView textoDetalle = new TextView(this);
+        textoDetalle.setText("Se reemplazarán datos de trabajadores y datos de "
+                + "acreditaciones existentes.");
+        textoDetalle.setTextSize(13);
+        textoDetalle.setTextColor(0xFFB0B0C0);
+        textoDetalle.setPadding(dp(12), dp(12), dp(14), dp(12));
+        textoDetalle.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        detalle.addView(textoDetalle);
+        cuerpo.addView(detalle);
+
+        final View[] escalonados = {titulo, mensaje, detalle};
+        tarjeta.addView(cuerpo);
+
+        // Pie con Cancelar y Proceder
+        final LinearLayout pie = new LinearLayout(this);
+        pie.setOrientation(LinearLayout.HORIZONTAL);
+        pie.setPadding(dp(24), dp(12), dp(24), dp(26));
+        pie.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button cancelar = botonPie("Cancelar", 0xFF2E2E3E, 0xFFC0C0D0,
+                drawableId("fa_xmark"), new View.OnClickListener() {
+                    @Override public void onClick(View v) { dialog.dismiss(); }
+                });
+        Button proceder = botonPie("Proceder", 0xFFC62828, Color.WHITE,
+                drawableId("ic_check_trazo"), new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        dialog.dismiss();
+                        DatosEjemplo.Resultado r = DatosEjemplo.generar(db);
+                        mostrarTrabajadores();
+                        aviso("Datos de ejemplo creados: " + r.trabajadores
+                                + " trabajadores y " + r.acreditaciones
+                                + " acreditaciones. ID desde 1");
+                    }
+                });
+        GradientDrawable degradadoProceder = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFFC62828, 0xFF8E0000});
+        degradadoProceder.setCornerRadius(dp(10));
+        proceder.setBackground(degradadoProceder);
+
+        LinearLayout.LayoutParams lpCancelar = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        cancelar.setLayoutParams(lpCancelar);
+        LinearLayout.LayoutParams lpProceder = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        lpProceder.leftMargin = dp(14);
+        proceder.setLayoutParams(lpProceder);
+        pie.addView(cancelar);
+        pie.addView(proceder);
+        tarjeta.addView(pie);
+
+        // Estado inicial para la animación de entrada
+        tarjeta.setAlpha(0f);
+        tarjeta.setScaleX(0.6f);
+        tarjeta.setScaleY(0.6f);
+        tarjeta.setTranslationY(dp(60));
+        tarjeta.setRotation(-2f);
+        barra.setAlpha(0f);
+        marco.setAlpha(0f);
+        marco.setScaleX(0f);
+        marco.setScaleY(0f);
+        marco.setRotation(-180f);
+        for (View v : escalonados) {
+            v.setAlpha(0f);
+            v.setTranslationY(dp(18));
+        }
+        pie.setAlpha(0f);
+        pie.setTranslationY(dp(24));
+
+        final ValueAnimator[] pulso = new ValueAnimator[1];
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) {
+                if (pulso[0] != null) pulso[0].cancel();
+            }
+        });
+        cerrarX.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                ObjectAnimator giro = ObjectAnimator.ofFloat(cerrarX, "rotation", 0f, 90f);
+                giro.setDuration(200);
+                giro.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator a) { dialog.dismiss(); }
+                });
+                giro.start();
+            }
+        });
+
+        mostrarModalAdvertencia(dialog, tarjeta, 420);
+        animarAdvertencia(tarjeta, barra, marco, halo, escalonados, pie, pulso);
+    }
+
+    /** Botón del pie del modal de advertencia, con icono a la izquierda. */
+    private Button botonPie(String texto, int colorFondo, int colorTexto, int icono,
+                            View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setTextSize(14);
+        b.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.setAllCaps(true);
+        b.setTextColor(colorTexto);
+        GradientDrawable fondo = new GradientDrawable();
+        fondo.setColor(colorFondo);
+        fondo.setCornerRadius(dp(10));
+        b.setBackground(fondo);
+        Drawable dibujo = iconoColor(icono, colorTexto);
+        if (dibujo != null) {
+            int tam = dp(18);
+            dibujo.setBounds(0, 0, tam, tam);
+        }
+        b.setCompoundDrawables(dibujo, null, null, null);
+        b.setPadding(dp(8), dp(12), dp(8), dp(12));
+        b.setOnClickListener(listener);
+        efectoPresionado(b);
+        return b;
+    }
+
+    /** Igual que mostrarModal, pero con oscurecido 0.75, desenfoque y animación propia. */
+    private void mostrarModalAdvertencia(final Dialog dialog, View contenido, int anchoDp) {
+        ScrollView scroller = new ScrollView(this);
+        scroller.setBackgroundColor(Color.TRANSPARENT);
+        scroller.addView(contenido, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(scroller);
+
+        final int ancho = Math.min(dp(anchoDp),
+                getResources().getDisplayMetrics().widthPixels - dp(24));
+        final Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setGravity(Gravity.CENTER);
+            ventana.setDimAmount(0.75f);
+            ventana.setLayout(ancho, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        scroller.post(new Runnable() {
+            @Override public void run() {
+                if (ventana == null) return;
+                int maximo = getResources().getDisplayMetrics().heightPixels - dp(32);
+                int deseado = contenido.getHeight() + dp(4);
+                ventana.setLayout(ancho, Math.min(deseado, maximo));
+            }
+        });
+    }
+
+    /** Entrada escalonada del modal de advertencia y latido del círculo rojo. */
+    private void animarAdvertencia(final View tarjeta, final View barra, final View marco,
+                                   final View halo, final View[] textos, final View pie,
+                                   final ValueAnimator[] pulso) {
+        tarjeta.post(new Runnable() {
+            @Override public void run() {
+                final float escala = ValueAnimator.getDurationScale();
+                if (escala == 0f) {
+                    tarjeta.setAlpha(1f);
+                    tarjeta.setScaleX(1f);
+                    tarjeta.setScaleY(1f);
+                    tarjeta.setTranslationY(0f);
+                    tarjeta.setRotation(0f);
+                    barra.setAlpha(1f);
+                    barra.setTranslationY(0f);
+                    marco.setAlpha(1f);
+                    marco.setScaleX(1f);
+                    marco.setScaleY(1f);
+                    marco.setRotation(0f);
+                    for (View v : textos) {
+                        v.setAlpha(1f);
+                        v.setTranslationY(0f);
+                    }
+                    pie.setAlpha(1f);
+                    pie.setTranslationY(0f);
+                    return;
+                }
+
+                barra.setTranslationY(-barra.getHeight());
+
+                ValueAnimator entrada = ValueAnimator.ofFloat(0f, 1f);
+                entrada.setDuration((long) (550 * escala));
+                entrada.setInterpolator(new OvershootInterpolator(1.2f));
+                entrada.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (Float) a.getAnimatedValue();
+                        tarjeta.setAlpha(t);
+                        tarjeta.setScaleX(0.6f + 0.4f * t);
+                        tarjeta.setScaleY(0.6f + 0.4f * t);
+                        tarjeta.setTranslationY(dp(60) * (1f - t));
+                        tarjeta.setRotation(-2f * (1f - t));
+                    }
+                });
+                entrada.start();
+
+                final float alturaBarra = barra.getHeight();
+                ValueAnimator entradaBarra = ValueAnimator.ofFloat(0f, 1f);
+                entradaBarra.setDuration((long) (500 * escala));
+                entradaBarra.setStartDelay((long) (150 * escala));
+                entradaBarra.setInterpolator(new OvershootInterpolator(1.1f));
+                entradaBarra.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (Float) a.getAnimatedValue();
+                        barra.setAlpha(t);
+                        barra.setTranslationY(-alturaBarra * (1f - t));
+                    }
+                });
+                entradaBarra.start();
+
+                ValueAnimator entradaIcono = ValueAnimator.ofFloat(0f, 1f);
+                entradaIcono.setDuration((long) (600 * escala));
+                entradaIcono.setStartDelay((long) (300 * escala));
+                entradaIcono.setInterpolator(new OvershootInterpolator(1.4f));
+                entradaIcono.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (Float) a.getAnimatedValue();
+                        marco.setAlpha(t);
+                        marco.setScaleX(t);
+                        marco.setScaleY(t);
+                        marco.setRotation(-180f * (1f - t));
+                    }
+                });
+                entradaIcono.start();
+
+                for (int i = 0; i < textos.length; i++) {
+                    final View vista = textos[i];
+                    ValueAnimator aparicion = ValueAnimator.ofFloat(0f, 1f);
+                    aparicion.setDuration((long) (450 * escala));
+                    aparicion.setStartDelay((long) ((500 + 120 * i) * escala));
+                    aparicion.setInterpolator(new DecelerateInterpolator());
+                    aparicion.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                        @Override public void onAnimationUpdate(ValueAnimator a) {
+                            float t = (Float) a.getAnimatedValue();
+                            vista.setAlpha(t);
+                            vista.setTranslationY(dp(18) * (1f - t));
+                        }
+                    });
+                    aparicion.start();
+                }
+
+                ValueAnimator entradaPie = ValueAnimator.ofFloat(0f, 1f);
+                entradaPie.setDuration((long) (450 * escala));
+                entradaPie.setStartDelay((long) (850 * escala));
+                entradaPie.setInterpolator(new DecelerateInterpolator());
+                entradaPie.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (Float) a.getAnimatedValue();
+                        pie.setAlpha(t);
+                        pie.setTranslationY(dp(24) * (1f - t));
+                    }
+                });
+                entradaPie.start();
+
+                ValueAnimator latido = ValueAnimator.ofFloat(0f, 1f);
+                latido.setDuration((long) (2200 * escala));
+                latido.setStartDelay((long) (1200 * escala));
+                latido.setRepeatCount(ValueAnimator.INFINITE);
+                latido.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        float t = (Float) a.getAnimatedValue();
+                        float fase = t < 0.5f ? t * 2f : (1f - t) * 2f;
+                        halo.setAlpha(0.55f * (1f - fase));
+                        float tam = 1f + 0.35f * fase;
+                        halo.setScaleX(tam);
+                        halo.setScaleY(tam);
+                    }
+                });
+                pulso[0] = latido;
+                latido.start();
+            }
+        });
     }
 
     /** Modal no cerrable con las opciones de exportación de datos. */
@@ -1370,25 +2666,32 @@ public class MainActivity extends Activity {
 
         LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Exportar Datos",
                 "Seleccione qué desea exportar: la acreditación bancaria, la ficha de datos "
-                        + "de los trabajadores en CSV o PDF, o una copia completa de la base "
-                        + "de datos SQLite (.db3).",
+                        + "de los trabajadores en CSV, XLSX o PDF, o una copia completa de la "
+                        + "base de datos SQLite (.db3).",
                 ACENTO, "fa_export");
         LinearLayout botones = botonesOpciones();
         botones.addView(botonOpcion("Exportar Acreditaciones", drawableId("fa_money"),
-                ACENTO, new Runnable() {
+                ACENTO_INVERSO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
                         mostrarExportar();
                     }
                 }));
-        botones.addView(botonOpcion("Exportar Ficha de Datos (CSV)",
+        botones.addView(botonOpcion("Exportar Ficha Trabajadores (CSV)",
                 drawableId("fa_users"), ACENTO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
                         exportarFichaTrabajadoresCsv();
                     }
                 }));
-        botones.addView(botonOpcion("Exportar Ficha de Datos (PDF)",
+        botones.addView(botonOpcion("Exportar Ficha Trabajadores (XLSX)",
+                drawableId("fa_table"), ACENTO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        exportarFichaTrabajadoresXlsx();
+                    }
+                }));
+        botones.addView(botonOpcion("Exportar Ficha Trabajadores (PDF)",
                 drawableId("fa_print"), ACENTO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
@@ -1396,7 +2699,7 @@ public class MainActivity extends Activity {
                     }
                 }));
         botones.addView(botonOpcion("Exportar Base de Datos (SQLite)",
-                drawableId("fa_database"), BS_SUCCESS, new Runnable() {
+                drawableId("fa_database"), NARANJA_QUEMADO, new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
                         exportarBaseDatos();
@@ -1435,6 +2738,23 @@ public class MainActivity extends Activity {
                     "Ficha de Datos de los Trabajadores en CSV");
         } catch (Exception e) {
             aviso("No se pudo exportar el CSV: " + e.getMessage());
+        }
+    }
+
+    /** Genera la ficha de trabajadores en XLSX con las mismas 5 columnas del CSV. */
+    private void exportarFichaTrabajadoresXlsx() {
+        try {
+            List<Trabajador> filas = db.listaTrabajadores("");
+            if (filas.isEmpty()) {
+                aviso("No hay trabajadores para exportar");
+                return;
+            }
+            byte[] xlsx = Exporters.generarXlsxTrabajadores(filas);
+            Exporters.guardar(this, "ficha_trabajadores.xlsx", xlsx);
+            solicitarGuardado("ficha_trabajadores.xlsx", xlsx,
+                    "Ficha de Datos de los Trabajadores en XLSX");
+        } catch (Exception e) {
+            aviso("No se pudo exportar el XLSX: " + e.getMessage());
         }
     }
 
@@ -1562,8 +2882,8 @@ public class MainActivity extends Activity {
 
         TextView descripcion = new TextView(this);
         descripcion.setText("Aplicación para registrar trabajadores y generar los ficheros "
-                + "de acreditaciones Bancarias para BANCO en los formatos DBF, XML, CSV "
-                        + "y SQLite.");
+                + "de acreditaciones Bancarias para BANCO en los formatos DBF, XML, CSV, "
+                        + "XLSX y SQLite.");
         descripcion.setTextSize(14);
         descripcion.setTextColor(TEXTO_SUAVE);
         descripcion.setGravity(Gravity.CENTER);
@@ -1590,7 +2910,7 @@ public class MainActivity extends Activity {
         Button buscar = boton("Buscar Actualizaciones", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
-                comprobarActualizacion();
+                comprobarActualizacion(true);
             }
         });
         buscar.setBackground(tarjeta(ACENTO, 0, 8, 0));
@@ -1791,7 +3111,7 @@ public class MainActivity extends Activity {
         etiqueta.setText("REINICIAR BASE DE DATOS");
         etiqueta.setTextSize(11);
         etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
-        etiqueta.setTextColor(PELIGRO);
+        etiqueta.setTextColor(AMARILLO_AVISO);
         textos.addView(etiqueta);
         TextView tituloVista = new TextView(this);
         tituloVista.setText("Todo Nuevo");
@@ -2097,6 +3417,7 @@ public class MainActivity extends Activity {
         int relleno = usaAcentoInverso(texto) ? ACENTO_INVERSO : ACENTO;
         if (t.contains("cancelar")) relleno = BARRA;
         if (t.contains("eliminar")) relleno = PELIGRO;
+        if (t.contains("acreditar todos los trabajadores")) relleno = AMARILLO_QUEMADO;
         b.setBackground(tarjeta(relleno, 0, 8, 0));
         b.setTextColor(Color.WHITE);
         b.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -2462,7 +3783,7 @@ public class MainActivity extends Activity {
         etiqueta.setText(etiquetaAviso);
         etiqueta.setTextSize(11);
         etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
-        etiqueta.setTextColor(color);
+        etiqueta.setTextColor(color == BS_DANGER || color == PELIGRO ? AMARILLO_AVISO : color);
         textos.addView(etiqueta);
         TextView tituloVista = new TextView(this);
         tituloVista.setText(titulo);
@@ -2623,7 +3944,7 @@ public class MainActivity extends Activity {
         etiqueta.setText("CONFIRMAR ELIMINACIÓN");
         etiqueta.setTextSize(11);
         etiqueta.setTypeface(null, android.graphics.Typeface.BOLD);
-        etiqueta.setTextColor(PELIGRO);
+        etiqueta.setTextColor(AMARILLO_AVISO);
         textos.addView(etiqueta);
         TextView tituloVista = new TextView(this);
         tituloVista.setText(titulo);
@@ -2732,7 +4053,7 @@ public class MainActivity extends Activity {
         titulo.setText(etiqueta);
         titulo.setTextSize(11);
         titulo.setTypeface(null, android.graphics.Typeface.BOLD);
-        titulo.setTextColor(color);
+        titulo.setTextColor(color == BS_DANGER ? AMARILLO_AVISO : color);
         TextView detalle = new TextView(this);
         detalle.setText(mensaje);
         detalle.setTextSize(14);
@@ -2826,6 +4147,7 @@ public class MainActivity extends Activity {
 
         final EditText buscar = campoConIcono("Buscar por nombre, apellido, CI o cuenta…",
                 busquedaTrabajadores, drawableId("fa_users"));
+        campoBusqueda = buscar;
 
         v.addView(buscar);
         v.addView(etiqueta("Toque el título de una columna para ordenar por ese campo.",
@@ -3173,6 +4495,7 @@ public class MainActivity extends Activity {
         scroll.addView(v);
         contenido.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        enfocarCampo(nombre);
     }
 
     // ==================================================================
@@ -3196,6 +4519,7 @@ public class MainActivity extends Activity {
 
         final EditText buscar = campoConIcono("Buscar por CI, cuenta, importe o trabajador…",
                 busquedaAcreditaciones, drawableId("fa_money"));
+        campoBusqueda = buscar;
         final Spinner filtroCuenta = spinnerFiltro(FILTRO_CUENTA, filtroCuentaAcreditaciones);
         final Spinner rango = spinnerFiltro(RANGO_IMPORTE, rangoImporteAcreditaciones);
         final TextView contador = etiqueta("", 13, false);
@@ -3656,6 +4980,7 @@ public class MainActivity extends Activity {
         scroll.addView(v);
         contenido.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        enfocarCampo(ci.isEnabled() ? ci : importe);
     }
 
     /** Acredita todos los trabajadores de una vez; aquí se les asigna el importe a cada uno. */
@@ -3701,8 +5026,7 @@ public class MainActivity extends Activity {
             nombre.setTypeface(null, android.graphics.Typeface.BOLD);
             TextView detalle = new TextView(this);
             List<Acreditacion> ya = db.acreditacionesDeTrabajador(t.id, t.ci);
-            detalle.setText("CI " + t.ci + " · Cuenta " + t.cuenta
-                    + (ya.isEmpty() ? "" : " · ya acreditado"));
+            detalle.setText("CI " + t.ci + " · Cuenta " + t.cuenta);
             detalle.setTextSize(11);
             detalle.setTextColor(TEXTO_SUAVE);
             datos.addView(nombre);
@@ -3710,9 +5034,21 @@ public class MainActivity extends Activity {
             fila.addView(datos, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            EditText importe = campo("Importe", 20, "0123456789.",
+            final EditText importe = campo("Importe", 20, "0123456789.",
                     ya.isEmpty() ? "" : ya.get(0).importe);
             importe.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            // La fila cambia de color mientras su campo de importe tiene el cursor.
+            importe.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean tieneFoco) {
+                    fila.setBackground(tieneFoco
+                            ? tarjeta(mezclarConFondo(ACENTO, 0.24f),
+                                    ACENTO, 8, 2)
+                            : tarjeta(BARRA, BORDE, 8, 1));
+                }
+            });
+            fila.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { importe.requestFocus(); }
+            });
             importes.add(importe);
             fila.addView(importe, new LinearLayout.LayoutParams(dp(120),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -3783,22 +5119,81 @@ public class MainActivity extends Activity {
 
         final EditText buscar = campoConIcono("Buscar trabajador, CI o cuenta…", "",
                 drawableId("fa_users"));
-        buscar.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                String q = s.toString().trim().toLowerCase(Locale.getDefault());
+
+        final int[] ordenSeleccionado = {0};
+        final int[] estadoSeleccionado = {0};
+        final List<Integer> visibles = new ArrayList<Integer>();
+        final Runnable aplicarOrdenFiltro = new Runnable() {
+            @Override public void run() {
+                String q = buscar.getText().toString().trim().toLowerCase(Locale.getDefault());
+                visibles.clear();
                 for (int i = 0; i < trabajadores.size(); i++) {
                     Trabajador t = trabajadores.get(i);
+                    boolean conImporte = importes.get(i).getText().toString().trim().length() > 0;
+                    boolean estadoOk = estadoSeleccionado[0] == 0
+                            || (estadoSeleccionado[0] == 1 && conImporte)
+                            || (estadoSeleccionado[0] == 2 && !conImporte);
                     boolean coincide = q.isEmpty()
                             || t.nombreCompleto().toLowerCase(Locale.getDefault()).contains(q)
                             || t.ci.toLowerCase(Locale.getDefault()).contains(q)
                             || t.cuenta.toLowerCase(Locale.getDefault()).contains(q);
-                    filas.get(i).setVisibility(coincide ? View.VISIBLE : View.GONE);
+                    if (estadoOk && coincide) visibles.add(i);
                 }
+                final int criterio = ordenSeleccionado[0];
+                Collections.sort(visibles, new Comparator<Integer>() {
+                    @Override public int compare(Integer a, Integer b) {
+                        Trabajador ta = trabajadores.get(a);
+                        Trabajador tb = trabajadores.get(b);
+                        switch (criterio) {
+                            case 1: return compararTexto(ta.apellido1, tb.apellido1);
+                            case 2: return compararTexto(ta.apellido2, tb.apellido2);
+                            case 3: return compararTexto(ta.ci, tb.ci);
+                            case 4: return compararTexto(ta.cuenta, tb.cuenta);
+                            case 5: return importeDe(importes.get(a))
+                                    .compareTo(importeDe(importes.get(b)));
+                            default: return compararTexto(ta.nombre, tb.nombre);
+                        }
+                    }
+                });
+                lista.removeAllViews();
+                for (Integer i : visibles) lista.addView(filas.get(i));
                 scrollerLista.scrollTo(0, 0);
+            }
+        };
+        buscar.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                aplicarOrdenFiltro.run();
             }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
+
+        Spinner orden = spinnerFiltro(new String[]{
+                "Ordenar: Nombre", "Ordenar: 1er Apellido", "Ordenar: 2do Apellido",
+                "Ordenar: CI", "Ordenar: Cuenta", "Ordenar: Importe"}, 0);
+        Spinner estado = spinnerFiltro(new String[]{
+                "Todos", "Acreditados (con importe)", "Sin acreditar (sin importe)"}, 0);
+        AdapterView.OnItemSelectedListener cambioLista =
+                new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> padre, View vista,
+                                                 int pos, long id) {
+                if (padre == orden) ordenSeleccionado[0] = pos;
+                else estadoSeleccionado[0] = pos;
+                aplicarOrdenFiltro.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> padre) { }
+        };
+        orden.setOnItemSelectedListener(cambioLista);
+        estado.setOnItemSelectedListener(cambioLista);
+
+        LinearLayout controles = new LinearLayout(this);
+        controles.setOrientation(LinearLayout.HORIZONTAL);
+        controles.addView(orden, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        controles.addView(estado, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        caja.addView(conMargen(etiqueta("Orden y estado de la lista", 13, false), 10));
+        caja.addView(conMargen(controles, 2));
         LinearLayout.LayoutParams lpBuscar = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpBuscar.topMargin = dp(10);
@@ -3820,6 +5215,8 @@ public class MainActivity extends Activity {
             ventana.setLayout(ancho, alto);
         }
         dialog.show();
+        aplicarOrdenFiltro.run();
+        if (!visibles.isEmpty()) enfocarCampo(importes.get(visibles.get(0)));
     }
 
     // ==================================================================
@@ -3829,6 +5226,7 @@ public class MainActivity extends Activity {
     private void mostrarExportar() {
         pantalla = 2;
         actualizarNav();
+        campoBusqueda = null;
         contenido.removeAllViews();
 
         final List<Acreditacion> filas = db.listaAcreditaciones();
@@ -3837,35 +5235,52 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta("Exportación de la Acreditación a BANCO", 20, true));
+        v.addView(etiqueta("Exportar Acreditación Digital Bancaria", 20, true));
         v.addView(etiqueta("Seleccione el tipo de formato.", 14, false));
-        v.addView(etiqueta("Registros: " + filas.size() + "    Total: "
-                + Exporters.total(filas).toPlainString(), 16, true));
+        SpannableStringBuilder resumen = new SpannableStringBuilder();
+        resumen.append("Registros: ");
+        int inicioCantidad = resumen.length();
+        resumen.append(String.valueOf(filas.size()));
+        resumen.setSpan(new ForegroundColorSpan(AMARILLO_VISIBLE), inicioCantidad,
+                resumen.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        resumen.append("    Total: ");
+        int inicioTotal = resumen.length();
+        resumen.append(Exporters.total(filas).toPlainString());
+        resumen.setSpan(new ForegroundColorSpan(AMARILLO_VISIBLE), inicioTotal,
+                resumen.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView resumenVista = etiqueta("", 16, true);
+        resumenVista.setText(resumen);
+        v.addView(resumenVista);
 
         final RadioGroup grupo = new RadioGroup(this);
         grupo.setOrientation(LinearLayout.VERTICAL);
-        String[] nombres = {
-                Exporters.nombreFormato(Exporters.FMT_DBF_V1),
-                Exporters.nombreFormato(Exporters.FMT_DBF_V2),
-                Exporters.nombreFormato(Exporters.FMT_XML),
-                Exporters.nombreFormato(Exporters.FMT_CSV),
-                Exporters.nombreFormato(Exporters.FMT_DB3)
+        int[] formatos = {
+                Exporters.FMT_DBF_V1,
+                Exporters.FMT_DBF_V2,
+                Exporters.FMT_XML,
+                Exporters.FMT_CSV,
+                Exporters.FMT_XLSX,
+                Exporters.FMT_DB3
         };
+        String[] nombres = new String[formatos.length];
         int[] iconosFormato = {
                 drawableId("fa_database"), drawableId("fa_database"),
                 drawableId("fa_share"), drawableId("fa_archive"),
-                drawableId("fa_database")
+                drawableId("fa_table"), drawableId("fa_database")
         };
-        for (int i = 0; i < nombres.length; i++) {
+        for (int i = 0; i < formatos.length; i++) {
+            nombres[i] = Exporters.nombreFormato(formatos[i]);
             RadioButton rb = new RadioButton(this);
             rb.setId(100 + i);
             SpannableStringBuilder textoFormato = new SpannableStringBuilder(nombres[i]);
-            if (i == Exporters.FMT_DBF_V1) {
-                // Toda la etiqueta va en negrita; "Predetrm." usa el color del tema.
+            if (formatos[i] == Exporters.FMT_DBF_V1) {
+                // La etiqueta va en amarillo quemado; "Predetrm." conserva el color del tema.
                 int inicio = textoFormato.length();
                 textoFormato.append("   Predetrm.");
                 textoFormato.setSpan(new StyleSpan(android.graphics.Typeface.BOLD),
                         0, textoFormato.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                textoFormato.setSpan(new ForegroundColorSpan(AMARILLO_VISIBLE),
+                        0, inicio, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 textoFormato.setSpan(new ForegroundColorSpan(BS_SUCCESS),
                         inicio, textoFormato.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
@@ -3874,23 +5289,22 @@ public class MainActivity extends Activity {
             rb.setTextColor(TEXTO);
             rb.setCompoundDrawablesWithIntrinsicBounds(iconoBlanco(iconosFormato[i]), null, null, null);
             rb.setCompoundDrawablePadding(dp(8));
-            if (i == formatoExportarSeleccionado) rb.setChecked(true);
+            if (formatos[i] == formatoExportarSeleccionado) rb.setChecked(true);
             efectoPresionado(rb);
             grupo.addView(rb);
         }
         // Recuerda la opción elegida aunque se reconstruya la pantalla tras guardar.
         grupo.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(RadioGroup group, int checkedId) {
-                if (checkedId >= 100 && checkedId <= 104) {
-                    formatoExportarSeleccionado = checkedId - 100;
+                if (checkedId >= 100 && checkedId <= 105) {
+                    formatoExportarSeleccionado = formatoDesdeId(checkedId);
                 }
             }
         });
         v.addView(conMargen(grupo, 10));
 
         v.addView(conMargen(etiqueta(
-                "El ZIP nomina.zip contendrá el formato seleccionado y una copia de la base "
-                        + "de datos SQLite (nomina.db3).",
+                "El ZIP nomina.zip contendrá únicamente el formato seleccionado en las opciones.",
                 14, false), 8));
 
         Button generar = boton("Exportar archivo acreditación bancaria (nomina.zip)", new View.OnClickListener() {
@@ -4195,14 +5609,18 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /** Traduce el id del radio button al formato real (la opción XLSX va antes que DB3). */
+    private static int formatoDesdeId(int id) {
+        if (id == 101) return Exporters.FMT_DBF_V2;
+        if (id == 102) return Exporters.FMT_XML;
+        if (id == 103) return Exporters.FMT_CSV;
+        if (id == 104) return Exporters.FMT_XLSX;
+        if (id == 105) return Exporters.FMT_DB3;
+        return Exporters.FMT_DBF_V1;
+    }
+
     private void generarArchivo(List<Acreditacion> filas, RadioGroup grupo) {
-        int id = grupo.getCheckedRadioButtonId();
-        int fmt;
-        if (id == 101) fmt = Exporters.FMT_DBF_V2;
-        else if (id == 102) fmt = Exporters.FMT_XML;
-        else if (id == 103) fmt = Exporters.FMT_CSV;
-        else if (id == 104) fmt = Exporters.FMT_DB3;
-        else fmt = Exporters.FMT_DBF_V1;
+        int fmt = formatoDesdeId(grupo.getCheckedRadioButtonId());
 
         formatoExportarSeleccionado = fmt;
         if (filas.isEmpty() && fmt != Exporters.FMT_DB3) {
@@ -4211,7 +5629,6 @@ public class MainActivity extends Activity {
         }
 
         try {
-            byte[] copiaDb = Exporters.generarDb3(this);
             byte[] datos;
             switch (fmt) {
                 case Exporters.FMT_DBF_V2:
@@ -4223,8 +5640,11 @@ public class MainActivity extends Activity {
                 case Exporters.FMT_CSV:
                     datos = Exporters.generarCsv(filas);
                     break;
+                case Exporters.FMT_XLSX:
+                    datos = Exporters.generarXlsx(filas);
+                    break;
                 case Exporters.FMT_DB3:
-                    datos = copiaDb;
+                    datos = Exporters.generarDb3(this);
                     break;
                 default:
                     datos = Exporters.generarDbf(filas, false);
@@ -4233,7 +5653,6 @@ public class MainActivity extends Activity {
             String nombreInterno = "nomina." + Exporters.extension(fmt);
             Map<String, byte[]> contenido = new LinkedHashMap<String, byte[]>();
             contenido.put(nombreInterno, datos);
-            if (fmt != Exporters.FMT_DB3) contenido.put("nomina.db3", copiaDb);
             byte[] zip = Exporters.composeZip(contenido);
             Exporters.guardar(this, "nomina.zip", zip);
             solicitarGuardado("nomina.zip", zip, "Generado con " + nombreInterno);
@@ -4251,7 +5670,7 @@ public class MainActivity extends Activity {
             byte[] zip = Exporters.paqueteCompleto(this, filas);
             String nombre = "nomina_completo.zip";
             Exporters.guardar(this, nombre, zip);
-            solicitarGuardado(nombre, zip, "Generado con 5 archivos");
+            solicitarGuardado(nombre, zip, "Generado con 7 archivos");
         } catch (Exception e) {
             aviso("Error al generar ZIP: " + e.getMessage());
         }
@@ -4641,7 +6060,7 @@ public class MainActivity extends Activity {
         lpImplicita.topMargin = dp(10);
         implicita.setLayoutParams(lpImplicita);
         Button botonImplicita = botonOpcion("Ubicación implícita", drawableId("fa_archive"),
-                BS_SUCCESS, new Runnable() {
+                ACENTO_INVERSO, new Runnable() {
                     @Override public void run() {
                         pendienteNombre = nombre;
                         pendienteDatos = datos;
@@ -4660,7 +6079,7 @@ public class MainActivity extends Activity {
         implicita.addView(destinoImplicita, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         botones.addView(implicita);
-        botones.addView(botonOpcion("Elegir carpeta", drawableId("fa_download"), BS_SUCCESS,
+        botones.addView(botonOpcion("Elegir carpeta", drawableId("fa_download"), ACENTO_INVERSO,
                 new Runnable() {
                     @Override public void run() {
                         pendienteNombre = nombre;
@@ -4872,18 +6291,33 @@ public class MainActivity extends Activity {
         return base + "_" + (ultimo + 1) + extension;
     }
 
-    /** Nombres ya guardados por MediaStore en una carpeta relativa del almacenamiento. */
+    /** Nombres ya guardados por MediaStore en una carpeta relativa del almacenamiento.
+     *  Los registros huérfanos (archivo borrado fuera de la app) se descartan y se limpian
+     *  para que no sigan numerando las exportaciones con _1, _2, ... */
     private Set<String> nombresEnMediaStore(String carpetaRelativa) {
         Set<String> nombres = new HashSet<String>();
         Cursor c = null;
         try {
             c = getContentResolver().query(
                     MediaStore.Files.getContentUri("external"),
-                    new String[]{MediaStore.Files.FileColumns.DISPLAY_NAME},
+                    new String[]{MediaStore.Files.FileColumns._ID,
+                            MediaStore.Files.FileColumns.DISPLAY_NAME},
                     MediaStore.Files.FileColumns.RELATIVE_PATH + "=?",
                     new String[]{carpetaRelativa + "/"}, null);
             if (c != null) {
-                while (c.moveToNext()) nombres.add(c.getString(0));
+                while (c.moveToNext()) {
+                    String nombre = c.getString(1);
+                    if (nombre == null || nombre.isEmpty()) continue;
+                    Uri uri = ContentUris.withAppendedId(
+                            MediaStore.Files.getContentUri("external"), c.getLong(0));
+                    if (documentoExiste(uri.toString())) {
+                        nombres.add(nombre);
+                    } else {
+                        try {
+                            getContentResolver().delete(uri, null, null);
+                        } catch (Exception ignorado) { }
+                    }
+                }
             }
         } catch (Exception ignorado) {
             // Si no se puede consultar, se mantiene el nombre original.

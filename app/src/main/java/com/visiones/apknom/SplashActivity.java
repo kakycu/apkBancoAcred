@@ -429,7 +429,10 @@ public class SplashActivity extends Activity {
         estado.animate().alpha(0f).translationY(-dp(6)).setDuration(300)
                 .setListener(new AnimatorListenerAdapter() {
                     @Override public void onAnimationEnd(Animator a) {
-                        if (!activa) return;
+                        if (!activa || finalizado) {
+                            transicionActiva = false;
+                            return;
+                        }
                         estado.setText(nuevo);
                         estado.setAlpha(0f);
                         estado.setTranslationY(dp(10));
@@ -443,48 +446,51 @@ public class SplashActivity extends Activity {
                 }).start();
     }
 
-    /** Texto final en verde brillante con resplandor y botones que aparecen. */
-    private void mostrarMensajeFinal(final TextView estado, final Button entrar,
-                                     final Button cerrar, final View halo) {
-        transicionActiva = true;
-        estado.animate().cancel();
-        estado.animate().alpha(0f).translationY(-dp(6)).setDuration(300)
-                .setListener(new AnimatorListenerAdapter() {
-                    @Override public void onAnimationEnd(Animator a) {
-                        if (!activa) return;
-                        textoActual = "BASE DE DATOS PREPARADA";
-                        estado.setTextColor(VERDE_BRILLO);
-                        estado.setTypeface(null, android.graphics.Typeface.BOLD);
-                        estado.setLetterSpacing(0.01f);
-                        estado.setAlpha(1f);
-                        estado.setTranslationY(0);
-                        estado.setScaleX(1f);
-                        estado.setScaleY(1f);
-                        estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
-
-                        // Brillo de letra en letra, igual que «Pensando 3s».
-                        brilloTexto = new BrilloLetras(estado, textoActual, VERDE_BRILLO);
-                        brilloTexto.iniciar();
-
-                        aparecer(entrar);
-                        aparecer(cerrar);
-                        halo.setVisibility(View.VISIBLE);
-                        halo.setAlpha(0.10f);
-                        // El pulso arranca después de la entrada para no solapar animaciones.
-                        estado.postDelayed(new Runnable() {
-                            @Override public void run() {
-                                if (activa) pulsarEntrar(entrar, halo);
-                            }
-                        }, 450);
-                        transicionActiva = false;
-                    }
-                }).start();
+    /** Letra del estado final: algo más grande para que el brillo se aprecie mejor. */
+    private float tamanoTextoFinal() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
+                ? 15.5f : 18f;
     }
 
-    /** Estado final sin animaciones: se usa al reconstruir la pantalla tras girar. */
+    /** Texto final en verde brillante: sin fade ni desplazamiento, solo brillo continuo. */
+    private void mostrarMensajeFinal(final TextView estado, final Button entrar,
+                                     final Button cerrar, final View halo) {
+        // Cualquier transición pendiente se descarta para que no mueva el texto después.
+        transicionActiva = false;
+        estado.animate().cancel();
+
+        textoActual = "BASE DE DATOS PREPARADA";
+        estado.setText(textoActual);
+        estado.setTextSize(tamanoTextoFinal());
+        estado.setTextColor(VERDE_BRILLO);
+        estado.setTypeface(null, android.graphics.Typeface.BOLD);
+        estado.setLetterSpacing(0.01f);
+        estado.setAlpha(1f);
+        estado.setTranslationY(0f);
+        estado.setScaleX(1f);
+        estado.setScaleY(1f);
+        estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
+
+        brilloTexto = new BrilloLetras(estado, textoActual, VERDE_BRILLO);
+        brilloTexto.iniciar();
+
+        aparecer(entrar);
+        aparecer(cerrar);
+        halo.setVisibility(View.VISIBLE);
+        halo.setAlpha(0.10f);
+        estado.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (activa) pulsarEntrar(entrar, halo);
+            }
+        }, 450);
+    }
+
+    /** Estado final al reconstruir la pantalla tras girar: el brillo sigue animado. */
     private void aplicarEstadoFinal(TextView estado, Button entrar, Button cerrar, View halo) {
         textoActual = "BASE DE DATOS PREPARADA";
         transicionActiva = false;
+        estado.setText(textoActual);
+        estado.setTextSize(tamanoTextoFinal());
         estado.setTextColor(VERDE_BRILLO);
         estado.setTypeface(null, Typeface.BOLD);
         estado.setLetterSpacing(0.01f);
@@ -494,7 +500,7 @@ public class SplashActivity extends Activity {
         estado.setScaleY(1f);
         estado.setShadowLayer(dp(12), 0, 0, Color.argb(150, 29, 233, 182));
         brilloTexto = new BrilloLetras(estado, textoActual, VERDE_BRILLO);
-        brilloTexto.aplicarBase();
+        brilloTexto.iniciar();
 
         entrar.setVisibility(View.VISIBLE);
         entrar.setAlpha(1f);

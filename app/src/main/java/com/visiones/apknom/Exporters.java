@@ -37,8 +37,9 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Genera los archivos de exportación con el mismo formato que el exportador PHP
- * exportar_bandec.php (DBF dBase III, XML y CSV), una copia SQLite (.db3) de la
- * base de datos y el informe PDF para imprimir.
+ * exportar_bandec.php (DBF dBase III, XML, CSV y XLSX), una copia SQLite (.db3)
+ * de la base de datos y el informe PDF para imprimir. El XLSX se construye como
+ * OOXML mínimo con java.util.zip, sin librerías externas.
  */
 public final class Exporters {
 
@@ -47,6 +48,7 @@ public final class Exporters {
     public static final int FMT_XML = 2;
     public static final int FMT_CSV = 3;
     public static final int FMT_DB3 = 4; // Copia completa de la base de datos SQLite
+    public static final int FMT_XLSX = 5; // Microsoft Excel (OOXML, sin librerías)
 
     private Exporters() {
     }
@@ -58,6 +60,7 @@ public final class Exporters {
             case FMT_XML: return "XML (eXtensible Markup Language)";
             case FMT_CSV: return "CSV (Datos separados por coma)";
             case FMT_DB3: return "Base de datos SQLite (.db3)";
+            case FMT_XLSX: return "XLSX (Microsoft Excel)";
             default: return "Desconocido";
         }
     }
@@ -67,6 +70,7 @@ public final class Exporters {
             case FMT_XML: return "xml";
             case FMT_CSV: return "csv";
             case FMT_DB3: return "db3";
+            case FMT_XLSX: return "xlsx";
             default: return "dbf";
         }
     }
@@ -252,6 +256,195 @@ public final class Exporters {
             return valor;
         }
         return '"' + valor.replace("\"", "\"\"") + '"';
+    }
+
+    // ------------------------------------------------------------------
+    // XLSX (Microsoft Excel) — OOXML mínimo generado sin librerías
+    // ------------------------------------------------------------------
+
+    /** Devuelve un libro XLSX válido con una hoja «Acreditaciones» y las 3 columnas del CSV. */
+    public static byte[] generarXlsx(List<Acreditacion> rows) throws IOException {
+        Map<String, byte[]> partes = new LinkedHashMap<String, byte[]>();
+        partes.put("[Content_Types].xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>"
+                + "</Types>"));
+
+        partes.put("_rels/.rels", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                + "</Relationships>"));
+
+        partes.put("xl/workbook.xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                + "<sheets><sheet name=\"Acreditaciones\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                + "</workbook>"));
+
+        partes.put("xl/_rels/workbook.xml.rels", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+                + "</Relationships>"));
+
+        partes.put("xl/styles.xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                + "<fonts count=\"2\">"
+                + "<font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "</fonts>"
+                + "<fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                + "<cellXfs count=\"3\">"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>"
+                + "<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+                + "</cellXfs>"
+                + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
+                + "</styleSheet>"));
+
+        StringBuilder hoja = new StringBuilder();
+        hoja.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+                .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+                .append("<dimension ref=\"A1:C").append(rows.size() + 1).append("\"/>")
+                .append("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>")
+                .append("<sheetFormatPr defaultRowHeight=\"15\"/>")
+                .append("<cols><col min=\"1\" max=\"1\" width=\"16\" customWidth=\"1\"/>")
+                .append("<col min=\"2\" max=\"2\" width=\"20\" customWidth=\"1\"/>")
+                .append("<col min=\"3\" max=\"3\" width=\"14\" customWidth=\"1\"/></cols>")
+                .append("<sheetData>")
+                .append("<row r=\"1\">")
+                .append(celdaTexto("A1", "NID", 1))
+                .append(celdaTexto("B1", "CUENTA", 1))
+                .append(celdaTexto("C1", "IMPORTE", 1))
+                .append("</row>");
+        for (int i = 0; i < rows.size(); i++) {
+            Acreditacion a = rows.get(i);
+            int fila = i + 2;
+            hoja.append("<row r=\"").append(fila).append("\">")
+                    .append(celdaTexto("A" + fila, a.ci, 0))
+                    .append(celdaTexto("B" + fila, a.cuenta, 0))
+                    .append(celdaNumero("C" + fila, importe2(a.importe)))
+                    .append("</row>");
+        }
+        hoja.append("</sheetData></worksheet>");
+        partes.put("xl/worksheets/sheet1.xml", bytesXml(hoja.toString()));
+
+        return composeZip(partes);
+    }
+
+    private static byte[] bytesXml(String xml) {
+        return xml.getBytes(Charset.forName("UTF-8"));
+    }
+
+    private static String celdaTexto(String referencia, String valor, int estilo) {
+        String s = "<c r=\"" + referencia + "\"";
+        if (estilo > 0) s += " s=\"" + estilo + "\"";
+        return s + " t=\"inlineStr\"><is><t>" + xmlEscape(nulo(valor)) + "</t></is></c>";
+    }
+
+    private static String celdaNumero(String referencia, String valor) {
+        return "<c r=\"" + referencia + "\" s=\"2\"><v>" + importe2(valor) + "</v></c>";
+    }
+
+    private static String columnaXlsx(int indice) {
+        return String.valueOf((char) ('A' + indice));
+    }
+
+    /** Devuelve un libro XLSX con la ficha de trabajadores: las 5 columnas del CSV. */
+    public static byte[] generarXlsxTrabajadores(List<Trabajador> rows) throws IOException {
+        Map<String, byte[]> partes = new LinkedHashMap<String, byte[]>();
+        partes.put("[Content_Types].xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>"
+                + "</Types>"));
+        partes.put("_rels/.rels", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                + "</Relationships>"));
+        partes.put("xl/workbook.xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                + "<sheets><sheet name=\"Trabajadores\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                + "</workbook>"));
+        partes.put("xl/_rels/workbook.xml.rels", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+                + "</Relationships>"));
+        partes.put("xl/styles.xml", bytesXml(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                + "<fonts count=\"2\">"
+                + "<font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "</fonts>"
+                + "<fills count=\"2\">"
+                + "<fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill>"
+                + "</fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                + "<cellXfs count=\"3\">"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>"
+                + "<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>"
+                + "</cellXfs>"
+                + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
+                + "</styleSheet>"));
+
+        String[] cabeceras = {"Nombre", "1er Apellido", "2do Apellido", "No CI", "Cuenta"};
+        int[] anchos = {18, 18, 18, 16, 20};
+        StringBuilder hoja = new StringBuilder();
+        hoja.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+                .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+                .append("<dimension ref=\"A1:E").append(rows.size() + 1).append("\"/>")
+                .append("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>")
+                .append("<sheetFormatPr defaultRowHeight=\"15\"/>")
+                .append("<cols>");
+        for (int c = 0; c < anchos.length; c++) {
+            hoja.append("<col min=\"").append(c + 1).append("\" max=\"").append(c + 1)
+                    .append("\" width=\"").append(anchos[c]).append("\" customWidth=\"1\"/>");
+        }
+        hoja.append("</cols><sheetData><row r=\"1\">");
+        for (int c = 0; c < cabeceras.length; c++) {
+            hoja.append(celdaTexto(columnaXlsx(c) + "1", cabeceras[c], 1));
+        }
+        hoja.append("</row>");
+        for (int i = 0; i < rows.size(); i++) {
+            Trabajador t = rows.get(i);
+            int fila = i + 2;
+            String[] valores = {t.nombre, t.apellido1, t.apellido2, t.ci, t.cuenta};
+            hoja.append("<row r=\"").append(fila).append("\">");
+            for (int c = 0; c < valores.length; c++) {
+                hoja.append(celdaTexto(columnaXlsx(c) + fila, valores[c], 0));
+            }
+            hoja.append("</row>");
+        }
+        hoja.append("</sheetData></worksheet>");
+        partes.put("xl/worksheets/sheet1.xml", bytesXml(hoja.toString()));
+        return composeZip(partes);
     }
 
     // ------------------------------------------------------------------
@@ -599,13 +792,14 @@ public final class Exporters {
         return lista;
     }
 
-    /** Genera los 4 formatos + el informe PDF + la base SQLite y los empaqueta en un ZIP. */
+    /** Genera todos los formatos (DBF v1/v2, XML, CSV y XLSX) + PDF + SQLite en un ZIP. */
     public static byte[] paqueteCompleto(Context ctx, List<Acreditacion> rows) throws IOException {
         Map<String, byte[]> archivos = new LinkedHashMap<>();
         archivos.put("nomina_dbf_v1-3col.dbf", generarDbf(rows, false));
         archivos.put("nomina_dbf_v2-5col.dbf", generarDbf(rows, true));
         archivos.put("nomina_acreditacion.xml", generarXml(rows));
         archivos.put("nomina_acreditacion.csv", generarCsv(rows));
+        archivos.put("nomina_acreditacion.xlsx", generarXlsx(rows));
         archivos.put("nomina_listado.pdf",
                 generarPdf(ctx, "LISTADO DE ACREDITACIÓN BANCARIA", rows));
         archivos.put("nomina.db3", generarDb3(ctx));
