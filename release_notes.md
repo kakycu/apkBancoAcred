@@ -1,10 +1,14 @@
-## BancoAcred 1.0.4 (b1)
+## BancoAcred 1.0.5 (b2)
 
-Esta es la versión más reciente. El número **b1** indica la primera actualización dentro de la versión 1.0.4.
+Esta es la versión más reciente. El número **b2** indica la segunda compilación dentro de la versión 1.0.5.
 
-- La pantalla de entrada y la pantalla de carga muestran la versión y el número **b1**.
-- La app avisa de versiones nuevas tanto si cambia el número principal (1.0.3 → 1.0.4) como si solo cambia el número **b** (b1 → b2).
-- El historial de cambios está escrito en lenguaje sencillo: puedes leerlo en el archivo **CHANGELOG.md**.
+- **Menú lateral renovado**: el logo real de Visiones ocupa todo el círculo, con fondo transparente, y la cabecera muestra tres líneas: **BancoAcred**, la versión y `Unicornio Software® (USC © 2026)`.
+- **Cambiar de tema no cierra el menú**: al elegir **OSCURO** o **AZUL**, el menú se vuelve a abrir en el tema seleccionado.
+- **Importación de Excel mejorada**: se aceptan archivos **XLS** y **XLSX**, con y sin fila de encabezado, para trabajadores y acreditaciones.
+- **Exportaciones más cómodas**: después de guardar cualquier archivo se ofrece **Abrir archivo** sin salir de la app.
+- **Datos de ejemplo**: 40 trabajadores y 38 acreditaciones para probar la aplicación desde el primer momento.
+- El **README** explica en detalle todas las opciones de importación: formatos, columnas, validaciones y duplicados.
+- El historial completo está en **CHANGELOG.md**.
 
 BancoAcred sirve para registrar trabajadores y preparar los archivos de acreditación que pide el banco. Puedes guardarlos en los formatos habituales, imprimir los reportes, compartir los archivos y comprobar actualizaciones desde la propia aplicación.
 

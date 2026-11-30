@@ -275,7 +275,7 @@ public class SplashActivity extends Activity {
         // Créditos y versión.
         TextView legales = new TextView(this);
         String textoLegales = "Cortesía de Unicornio Software® para\nMiPyMe \"Visiones\"\n"
-                + "Copyright © 2026. All Right Reserved";
+                + "Copyright © " + AppInfo.anioActual() + ". All Right Reserved";
         SpannableString legalesSpan = new SpannableString(textoLegales);
         int inicioVisiones = textoLegales.indexOf("\"Visiones\"") + 1;
         int finVisiones = inicioVisiones + 8;

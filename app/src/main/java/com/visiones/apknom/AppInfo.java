@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 
+import java.util.Calendar;
+
 /** Datos de versión y compilación, tomados del APK para que siempre coincidan. */
 public final class AppInfo {
 
@@ -73,6 +75,11 @@ public final class AppInfo {
     public static String linea(Context contexto) {
         return "Versión " + versionSinCompilacion(contexto)
                 + " · Compilación " + etiquetaCompilacion(contexto);
+    }
+
+    /** Año actual según la fecha del teléfono, sin valores fijos en el código. */
+    public static String anioActual() {
+        return String.valueOf(Calendar.getInstance().get(Calendar.YEAR));
     }
 
     /** Cierra la aplicación por completo: ni el back ni un temporizador la reabren. */

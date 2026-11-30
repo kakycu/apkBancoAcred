@@ -1,7 +1,12 @@
 # Historial de versiones
 
-## 1.0.4 — compilación 1 (cambios locales, sin publicar)
+## 1.0.5 — compilación 2 (v1.0.5-b2)
 
+- Nueva versión **1.0.5-b2**, que reúne todos los cambios locales acumulados desde **v1.0.4-b1**: el splash, el menú lateral, las exportaciones, los datos de ejemplo y la importación de Excel.
+- `README.md` documenta en detalle todas las opciones de importación: formatos, columnas, validaciones, duplicados, resumen final y limitaciones conocidas.
+- El **logo real de Visiones** ocupa todo el círculo del menú lateral y el contenedor queda transparente.
+- La cabecera del menú muestra tres líneas: **BancoAcred**, la versión y `Unicornio Software® (USC © 2026)` en una sola línea y con letra más grande (11 sp).
+- Al cambiar entre **OSCURO** y **AZUL** desde el menú lateral, el menú se vuelve a abrir automáticamente en el tema elegido en lugar de cerrarse.
 - Modal **¡Todo actualizado!** al buscar actualizaciones: check dibujado sobre el círculo verde, icono real de la APK en la barra y confeti nativo por delante de la tarjeta.
 - El menú lateral pasa de **Sobre...** a **Actualizaciones**, con icono de recarga (`fa_rotate`).
 - En **EXPORTAR**, el encabezado dice **Exportar Acreditación Digital Bancaria**.
@@ -26,10 +31,23 @@
 - **Exportar todos los formatos y BD (compactado)** incluye también `nomina_acreditacion.xlsx` (7 archivos en total).
 - En la pestaña **EXPORTAR**, la cantidad de **Registros**, el importe de **Total** y el texto **DBF v1 (3 columnas)** van en amarillo brillante y visible (`#FFD43B`) en ambos temas.
 - El modal **EXPORTAR DATOS** incorpora **EXPORTAR FICHA TRABAJADORES (XLSX)** entre CSV y PDF. Genera `ficha_trabajadores.xlsx` con las columnas `Nombre, 1er Apellido, 2do Apellido, No CI, Cuenta` y pide dónde guardarlo.
+- Sidebar rediseñado según el modelo: cabecera con degradado, montañas, sol y estrellas; **imagen real `visioneslogo`** recortada para llenar todo el círculo, con el contenedor **transparente**; título **BancoAcred**, subtítulo con la versión (`v1.0.4-b1`) y **X** para cerrar. Opciones con icono 22 dp, badges de trabajadores y acreditaciones con el color de acento invertido del tema, estado activo azul con barra izquierda luminosa, hover/presionado y barra inferior con nombre y versión. Se conservan las animaciones de entrada y salida.
+- Las pantallas **TRABAJADORES** y **ACREDITACIONES** muestran la cantidad real de registros entre paréntesis: **Ficha de Trabajadores (40)** y **Acreditaciones Bancarias (38)**.
+- **Acreditar todos los trabajadores**: al enfocar un importe, la lista se desplaza automáticamente para dejar visible la fila que se está editando por encima del teclado.
+- Después de cualquier exportación (sidebar o pestaña **EXPORTAR**) se ofrece **Abrir archivo** y **Cerrar** para abrir el archivo guardado sin salir de la app.
+- El botón **Todo Nuevo** del modal **ELIMINACIÓN DE DATOS** usa rojo sangre (`#780606`) en ambos temas.
+- El fondo del menú lateral cambia con el tema: gris azulado en **OSCURO** y azul marino en **AZUL**, con degradado y montañas adaptados a cada paleta.
+- La **X** de la cabecera del menú se pone roja con el icono blanco, crece y gira al tocarla, y vuelve a su estado al soltar.
+- La cabecera del menú añade una tercera línea con `Unicornio Software® (USC © [año actual])`, en una sola línea y con letra más grande (11 sp).
+- Al cambiar entre **OSCURO** y **AZUL** desde el menú lateral, el menú se vuelve a abrir automáticamente en el tema elegido en lugar de cerrarse.
+- El año del copyright se calcula según la fecha del dispositivo y aparece solo en la pantalla del splash.
+- La importación acepta archivos **XLS** y **XLSX**, con y sin fila de encabezado.
+- Corregida la lectura de cadenas de sectores en archivos **XLS** (OLE2/BIFF8), que impedía importar libros `.xls` reales.
+- El botón **+ Acreditar todos los trabajadores** mantiene el amarillo quemado (`#A67C00`) en ambos temas.
 
-## 1.0.4 — compilación 1 (publicada en GitHub)
+## 1.0.4 — compilación 1 (v1.0.4-b1, publicada en GitHub)
 
-Esta es la versión más reciente. Build 1 Es la primera actualización dentro de la versión 1.0.4.
+Primera compilación de la versión 1.0.4, publicada en GitHub como **v1.0.4-b1**.
 
 - La pantalla de entrada y la pantalla de carga muestran ahora la versión y el número de build. Así puedes saber de un vistazo qué versión tienes instalada.
 - La aplicación revisa mejor si hay una versión más nueva: avisa tanto si cambia el número principal (por ejemplo, de 1.0.3 a 1.0.4) como si solo sube el número `build (compilación` (de b1 a b2).

@@ -17,15 +17,22 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
 import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.PorterDuff;
+import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -161,6 +168,22 @@ public class MainActivity extends Activity {
     private int BS_INFO;
     private int COLOR_BLUETOOTH;
 
+    // Colores del sidebar: el modelo en OSCURO y la paleta azul en AZUL.
+    private int SIDEBAR_FONDO = 0xFF20202E;
+    private int SIDEBAR_ESTADO = 0xFF1A1A26;
+    private int SIDEBAR_SELECTOR = 0xFF1A1A26;
+    private int SIDEBAR_SECCION = 0xFF8A8AA0;
+    private int SIDEBAR_VERSION = 0xFF90CAF9;
+    private int SIDEBAR_VERSION_FONDO = 0x1A90CAF9;
+    private int SB_CAB_INICIO = 0xFF0D1B2A;
+    private int SB_CAB_MEDIO = 0xFF1B3A5C;
+    private int SB_CAB_FIN = 0xFF1E88E5;
+    private int SB_MONTE1_INI = 0xBF2A5F8F;
+    private int SB_MONTE1_FIN = 0xBF12304F;
+    private int SB_MONTE2_INI = 0xFF1E4E7A;
+    private int SB_MONTE2_FIN = 0xFF0A1F33;
+    private int SB_OLA = 0x8C1E88E5;
+
     private static final int REQ_IMPORT_TRABAJADORES = 2001;
     private static final int REQ_IMPORT_ACREDITACIONES = 2002;
     private static final int REQ_GUARDAR = 2003;
@@ -179,6 +202,8 @@ public class MainActivity extends Activity {
     private Runnable accionPendienteMenu;
     private Dialog menuDialog;
     private boolean cambiandoTema = false;
+    private boolean reabrirMenuTrasTema = false;
+    private Bitmap logoRecortadoCache;
 
     private boolean seleccionandoTrabajadores = false;
     private final Set<Long> seleccionTrabajadores = new HashSet<>();
@@ -194,6 +219,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(savedInstanceState);
+        reabrirMenuTrasTema = savedInstanceState != null
+                && savedInstanceState.getBoolean("reabrir_menu_tema", false);
         // Android 15/16 puede forzar edge-to-edge: se pide que se respeten las
         // barras y, además, se aplican los insets reales al layout raíz.
         InsetsSistema.preparar(getWindow());
@@ -215,6 +242,23 @@ public class MainActivity extends Activity {
         BS_INFO = ACENTO_SUAVE;
         // Bluetooth conserva el azul del tema AZUL en ambos temas.
         COLOR_BLUETOOTH = 0xFF2F9BFF;
+
+        boolean azul = Tema.esAzul(this);
+        SIDEBAR_FONDO = azul ? 0xFF0D2038 : 0xFF20202E;
+        SIDEBAR_ESTADO = azul ? 0xFF09162B : 0xFF1A1A26;
+        SIDEBAR_SELECTOR = azul ? 0xFF0B2A4A : 0xFF1A1A26;
+        SIDEBAR_SECCION = azul ? 0xFF9FC3E8 : 0xFF8A8AA0;
+        SIDEBAR_VERSION = azul ? 0xFFB9DCFF : 0xFF90CAF9;
+        SIDEBAR_VERSION_FONDO = azul ? 0x1A2F9BFF : 0x1A90CAF9;
+        SB_CAB_INICIO = azul ? 0xFF061226 : 0xFF0D1B2A;
+        SB_CAB_MEDIO = azul ? 0xFF0E2E53 : 0xFF1B3A5C;
+        SB_CAB_FIN = azul ? 0xFF2F9BFF : 0xFF1E88E5;
+        SB_MONTE1_INI = azul ? 0xBF175A96 : 0xBF2A5F8F;
+        SB_MONTE1_FIN = azul ? 0xBF0E2E53 : 0xBF12304F;
+        SB_MONTE2_INI = azul ? 0xFF0B2440 : 0xFF1E4E7A;
+        SB_MONTE2_FIN = azul ? 0xFF12395E : 0xFF0A1F33;
+        SB_OLA = azul ? 0x8C2F9BFF : 0x8C1E88E5;
+
         aplicarStatusBar();
 
         db = new DbHelper(this);
@@ -311,11 +355,24 @@ public class MainActivity extends Activity {
         setContentView(raiz);
         InsetsSistema.respetar(raiz);
         mostrarTrabajadores();
-        // Al entrar desde el splash ya estamos en TRABAJADORES: dejar el cursor en buscar.
-        enfocarBusqueda();
+        if (reabrirMenuTrasTema) {
+            reabrirMenuTrasTema = false;
+            contenido.post(new Runnable() {
+                @Override public void run() { mostrarMenu(); }
+            });
+        } else {
+            // Al entrar desde el splash ya estamos en TRABAJADORES: dejar el cursor en buscar.
+            enfocarBusqueda();
+        }
 
         // Al entrar en la app (después del splash) se busca una versión nueva.
         if (savedInstanceState == null) comprobarActualizacion();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (reabrirMenuTrasTema) outState.putBoolean("reabrir_menu_tema", true);
     }
 
     /** Deja el cursor en el input de búsqueda al tocar las dos primeras pestañas. */
@@ -1807,6 +1864,40 @@ public class MainActivity extends Activity {
         return getResources().getIdentifier(nombre, "drawable", getPackageName());
     }
 
+    /** Recorta el margen transparente del logo para que llene todo el círculo. */
+    private Bitmap logoRecortado(int idLogo) {
+        if (idLogo == 0) return null;
+        if (logoRecortadoCache != null && !logoRecortadoCache.isRecycled()) {
+            return logoRecortadoCache;
+        }
+        Bitmap original = BitmapFactory.decodeResource(getResources(), idLogo);
+        if (original == null) return null;
+        int ancho = original.getWidth();
+        int alto = original.getHeight();
+        int minX = ancho;
+        int minY = alto;
+        int maxX = -1;
+        int maxY = -1;
+        int[] fila = new int[ancho];
+        for (int y = 0; y < alto; y++) {
+            original.getPixels(fila, 0, ancho, 0, y, ancho, 1);
+            for (int x = 0; x < ancho; x++) {
+                if ((fila[x] >>> 24) <= 8) continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            logoRecortadoCache = original;
+            return logoRecortadoCache;
+        }
+        logoRecortadoCache = Bitmap.createBitmap(original, minX, minY,
+                maxX - minX + 1, maxY - minY + 1);
+        return logoRecortadoCache;
+    }
+
     private void aplicarStatusBar() {
         Window ventana = getWindow();
         ventana.setStatusBarColor(FONDO);
@@ -1824,9 +1915,10 @@ public class MainActivity extends Activity {
     private void cambiarTema(final boolean azul) {
         if (cambiandoTema || Tema.esAzul(this) == azul) return;
         cambiandoTema = true;
+        reabrirMenuTrasTema = true;
         Tema.guardar(this, azul);
-        // Se recrea en el siguiente ciclo, con el menú ya cerrado, para que
-        // ninguna ventana quede asociada a la actividad destruida.
+        // Se recrea en el siguiente ciclo y, al volver, el menú lateral se
+        // abre otra vez para que el cambio de tema no lo cierre.
         contenido.post(new Runnable() {
             @Override public void run() {
                 try {
@@ -1849,9 +1941,18 @@ public class MainActivity extends Activity {
         final FrameLayout marco = new FrameLayout(this);
         marco.setBackgroundColor(0xB3000000);
 
-        final ScrollView panel = new ScrollView(this);
-        panel.setBackgroundColor(PANEL);
-        panel.setFillViewport(true);
+        // Sombra derecha del sidebar: 6px 0 24px rgba(0,0,0,0.5).
+        View sombra = new View(this);
+        sombra.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x80000000, 0x00000000}));
+        FrameLayout.LayoutParams lpSombra = new FrameLayout.LayoutParams(
+                dp(24), ViewGroup.LayoutParams.MATCH_PARENT);
+        lpSombra.leftMargin = dp(280);
+        marco.addView(sombra, lpSombra);
+
+        final LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(sidebarPanelFondo());
         panel.setClickable(true);
         panel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { }
@@ -1864,7 +1965,7 @@ public class MainActivity extends Activity {
                 if (cerrando[0]) return;
                 cerrando[0] = true;
                 panel.animate().cancel();
-                panel.animate().translationX(-dp(310)).setDuration(180)
+                panel.animate().translationX(-dp(280)).setDuration(180)
                         .setInterpolator(new AccelerateInterpolator())
                         .withEndAction(new Runnable() {
                             @Override public void run() {
@@ -1878,87 +1979,68 @@ public class MainActivity extends Activity {
             }
         };
 
-        LinearLayout contenidoMenu = new LinearLayout(this);
-        contenidoMenu.setOrientation(LinearLayout.VERTICAL);
-        contenidoMenu.setPadding(dp(18), dp(18), dp(18), dp(18));
+        // Cabecera con degradado, montañas, sol, estrellas y X de cierre.
+        panel.addView(sidebarCabecera(cerrar), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(100)));
 
-        LinearLayout encabezado = new LinearLayout(this);
-        encabezado.setOrientation(LinearLayout.HORIZONTAL);
-        encabezado.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(drawableId("visioneslogo"));
-        logo.setAdjustViewBounds(true);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        encabezado.addView(logo, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        LinearLayout textos = new LinearLayout(this);
-        textos.setOrientation(LinearLayout.VERTICAL);
-        textos.setPadding(dp(12), 0, 0, 0);
-        TextView nombre = new TextView(this);
-        nombre.setText("BancoAcred");
-        nombre.setTextSize(20);
-        nombre.setTypeface(null, android.graphics.Typeface.BOLD);
-        nombre.setTextColor(TEXTO);
-        textos.addView(nombre);
-        TextView sub = new TextView(this);
-        sub.setText(AppInfo.versionCompleta(this));
-        sub.setTextSize(13);
-        sub.setTextColor(ACENTO);
-        textos.addView(sub);
-        encabezado.addView(textos);
-        contenidoMenu.addView(encabezado);
+        View separadorSuperior = new View(this);
+        separadorSuperior.setBackgroundColor(0x1FFFFFFF);
+        panel.addView(separadorSuperior, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 1));
 
-        LinearLayout tituloCierre = new LinearLayout(this);
-        tituloCierre.setOrientation(LinearLayout.HORIZONTAL);
-        tituloCierre.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tituloMenu = new TextView(this);
-        tituloMenu.setText("MENÚ PRINCIPAL");
-        tituloMenu.setTextSize(13);
-        tituloMenu.setTypeface(null, android.graphics.Typeface.BOLD);
-        tituloMenu.setTextColor(ACENTO);
-        tituloCierre.addView(tituloMenu, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ImageButton cerrarMenu = botonX(TEXTO_SUAVE, new View.OnClickListener() {
-            @Override public void onClick(View v) { cerrar.run(); }
-        });
-        cerrarMenu.setContentDescription("Cerrar menú");
-        tituloCierre.addView(cerrarMenu, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        contenidoMenu.addView(tituloCierre);
+        ScrollView nav = new ScrollView(this);
+        nav.setBackgroundColor(SIDEBAR_FONDO);
+        nav.setPadding(0, dp(12), 0, dp(12));
+        nav.setClipToPadding(false);
+        nav.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        nav.setVerticalScrollBarEnabled(true);
+        nav.setScrollBarSize(dp(6));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            nav.setVerticalScrollbarThumbDrawable(tarjeta(0x26FFFFFF, 0, 3, 0));
+        }
+        LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
 
-        contenidoMenu.addView(separadorMenu());
-        contenidoMenu.addView(seccionMenu("OPERACIONES"));
-
-        agregarItemMenu(contenidoMenu, cerrar, "Trabajadores", "fa_users", 0, new Runnable() {
+        agregarItemMenu(lista, cerrar, "Trabajadores", "fa_users", 0, new Runnable() {
             @Override public void run() { mostrarTrabajadores(); }
-        });
-        agregarItemMenu(contenidoMenu, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
+        }, pantalla == 0, String.valueOf(db.listaTrabajadores("").size()));
+        agregarItemMenu(lista, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
             @Override public void run() { mostrarAcreditaciones(); }
-        });
-        contenidoMenu.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
-        agregarItemMenu(contenidoMenu, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
+        }, pantalla == 1, String.valueOf(db.listaAcreditaciones().size()));
+        lista.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
+        agregarItemMenu(lista, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
             @Override public void run() { modalExportar(); }
-        });
-        agregarItemMenu(contenidoMenu, cerrar, "IMPORTAR DATOS", "fa_download", 0, new Runnable() {
+        }, pantalla == 2, null);
+        agregarItemMenu(lista, cerrar, "IMPORTAR DATOS", "fa_download", 0, new Runnable() {
             @Override public void run() { modalImportar(); }
-        });
-        agregarItemMenu(contenidoMenu, cerrar, "ELIMINAR DATOS", "fa_database", BS_DANGER, new Runnable() {
+        }, false, null);
+        agregarItemMenu(lista, cerrar, "ELIMINAR DATOS", "fa_database", BS_DANGER, new Runnable() {
             @Override public void run() { modalMantenimiento(); }
-        });
+        }, false, null);
 
-        contenidoMenu.addView(seccionMenu("APARIENCIA"));
-        agregarSliderTema(contenidoMenu, cerrar);
+        lista.addView(separadorMenu());
+        agregarSliderTema(lista, cerrar);
 
-        contenidoMenu.addView(separadorMenu());
-        agregarItemMenu(contenidoMenu, cerrar, "Actualizaciones", "fa_rotate", 0, new Runnable() {
+        lista.addView(separadorMenu());
+        agregarItemMenu(lista, cerrar, "Actualizaciones", "fa_rotate", 0, new Runnable() {
             @Override public void run() { mostrarSobre(); }
-        });
-        int colorSalir = BS_SUCCESS;
-        agregarItemMenu(contenidoMenu, cerrar, "Salir", "fa_exit", colorSalir, new Runnable() {
+        }, false, null);
+        agregarItemMenu(lista, cerrar, "Salir", "fa_exit", BS_SUCCESS, new Runnable() {
             @Override public void run() { confirmarSalida(); }
-        });
+        }, false, null);
 
-        panel.addView(contenidoMenu);
+        nav.addView(lista, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(nav, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams lpStatus = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        // La barra de navegación del sistema tapa la franja inferior; se eleva el status.
+        lpStatus.bottomMargin = dp(36);
+        panel.addView(sidebarStatus(), lpStatus);
+
         FrameLayout.LayoutParams paramsPanel = new FrameLayout.LayoutParams(
-                dp(310), ViewGroup.LayoutParams.MATCH_PARENT);
+                dp(280), ViewGroup.LayoutParams.MATCH_PARENT);
         paramsPanel.gravity = Gravity.START;
         marco.addView(panel, paramsPanel);
         marco.setOnClickListener(new View.OnClickListener() {
@@ -1986,7 +2068,7 @@ public class MainActivity extends Activity {
         });
         // Fuera de pantalla ANTES del primer dibujo: si se mueve después, el
         // usuario ve el panel completo y luego el slide otra vez.
-        panel.setTranslationX(-dp(310));
+        panel.setTranslationX(-dp(280));
         dialog.show();
         panel.post(new Runnable() {
             @Override public void run() {
@@ -1997,29 +2079,84 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void agregarItemMenu(LinearLayout panel, final Runnable cerrar, String texto,
-                                 String icono, int color, final Runnable accion) {
-        int colorItem = color == 0 ? TEXTO : color;
-        TextView item = new TextView(this);
-        item.setText(texto);
-        item.setTextSize(15);
-        item.setTextColor(colorItem);
-        item.setCompoundDrawablesWithIntrinsicBounds(
-                iconoColor(drawableId(icono), color == 0 ? ACENTO : color), null, null, null);
-        item.setCompoundDrawablePadding(dp(12));
-        item.setPadding(dp(10), dp(13), dp(10), dp(13));
-        item.setBackground(tarjeta(color == 0 ? BARRA : mezclarConFondo(color, 0.78f), 0, 8, 0));
+    /** Opción del sidebar clonando .nav-item: icono 22, texto 15, badge y estado activo. */
+    private void agregarItemMenu(LinearLayout lista, final Runnable cerrar, String texto,
+                                 String icono, int color, final Runnable accion,
+                                 boolean activo, String badge) {
+        FrameLayout fila = new FrameLayout(this);
+        LinearLayout.LayoutParams filaLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        filaLp.topMargin = dp(2);
+        filaLp.bottomMargin = dp(2);
+        filaLp.rightMargin = dp(10);
+
+        View barra = new View(this);
+        barra.setBackground(barraActivaSidebar());
+        barra.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        barra.setVisibility(activo ? View.VISIBLE : View.INVISIBLE);
+        FrameLayout.LayoutParams lpBarra = new FrameLayout.LayoutParams(dp(4), dp(24));
+        lpBarra.gravity = Gravity.CENTER_VERTICAL;
+        fila.addView(barra, lpBarra);
+
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(20), 0, dp(20), 0);
+        item.setClickable(true);
+        item.setActivated(activo);
+        ColorStateList colores = coloresItemSidebar(activo, color);
+        item.setBackground(fondoItemSidebar(activo, 10));
+
+        ImageView imagen = new ImageView(this);
+        imagen.setImageResource(drawableId(icono));
+        imagen.setImageTintList(colores);
+        imagen.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        item.addView(imagen, new LinearLayout.LayoutParams(dp(22), dp(22)));
+
+        TextView etiqueta = new TextView(this);
+        etiqueta.setText(texto);
+        etiqueta.setTextSize(15);
+        etiqueta.setTextColor(colores);
+        etiqueta.setTypeface(null, activo ? android.graphics.Typeface.BOLD
+                : android.graphics.Typeface.NORMAL);
+        etiqueta.setSingleLine(true);
+        etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lpTexto = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTexto.leftMargin = dp(16);
+        item.addView(etiqueta, lpTexto);
+
+        if (badge != null) {
+            TextView cantidad = new TextView(this);
+            cantidad.setText(badge);
+            cantidad.setTextSize(11);
+            cantidad.setTypeface(null, android.graphics.Typeface.BOLD);
+            cantidad.setTextColor(Color.WHITE);
+            GradientDrawable fondoBadge = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{
+                            mezclar(ACENTO_INVERSO, Color.WHITE, 0.18f), ACENTO_INVERSO});
+            fondoBadge.setCornerRadius(dp(12));
+            cantidad.setBackground(fondoBadge);
+            cantidad.setPadding(dp(8), dp(2), dp(8), dp(2));
+            cantidad.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lpBadge = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpBadge.leftMargin = dp(16);
+            item.addView(cantidad, lpBadge);
+        }
+
         item.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 accionPendienteMenu = accion;
                 cerrar.run();
             }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(5);
-        efectoPresionado(item);
-        panel.addView(item, lp);
+        efectoNavPresionado(item);
+        FrameLayout.LayoutParams lpItem = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lpItem.leftMargin = dp(10);
+        fila.addView(item, lpItem);
+        lista.addView(fila, filaLp);
     }
 
     /** Mezcla un color con el fondo para obtener un relleno tenue de tarjeta. */
@@ -2031,18 +2168,106 @@ public class MainActivity extends Activity {
                 (int) (Color.blue(color) * parteColor + Color.blue(FONDO) * parteFondo));
     }
 
-    /** Selector deslizante Azul / Oscuro del menú lateral. */
+    /** Fondo .nav-item: activo azul, hover blanco 6%, presionado igual al hover. */
+    private Drawable fondoItemSidebar(boolean activo, float radio) {
+        GradientDrawable activoFondo = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0x401E88E5, 0x401565C0});
+        activoFondo.setCornerRadius(dp((int) radio));
+        GradientDrawable hover = tarjeta(0x0FFFFFFF, 0, (int) radio, 0);
+        GradientDrawable normal = tarjeta(Color.TRANSPARENT, 0, (int) radio, 0);
+        StateListDrawable estados = new StateListDrawable();
+        estados.addState(new int[]{android.R.attr.state_activated}, activoFondo);
+        estados.addState(new int[]{android.R.attr.state_pressed}, hover);
+        estados.addState(new int[]{android.R.attr.state_hovered}, hover);
+        estados.addState(new int[]{}, normal);
+        return estados;
+    }
+
+    /** Colores de texto/icono del .nav-item en sus cuatro estados. */
+    private ColorStateList coloresItemSidebar(boolean activo, int color) {
+        int normal = color == 0 ? 0xFFC0C0D0 : color;
+        int sobre = color == 0 ? 0xFFE3F2FD : color;
+        int activoColor = color == 0 ? 0xFF90CAF9 : color;
+        return new ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_activated},
+                        new int[]{android.R.attr.state_hovered},
+                        new int[]{android.R.attr.state_pressed},
+                        new int[]{}
+                },
+                new int[]{activoColor, sobre, sobre, normal});
+    }
+
+    /** Barra izquierda del item activo: degradado vertical y resplandor azul. */
+    private Drawable barraActivaSidebar() {
+        return new Drawable() {
+            private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                Shader shader = new LinearGradient(b.left, b.top, b.left, b.bottom,
+                        new int[]{0xFF64B5F6, 0xFF1E88E5}, null, Shader.TileMode.CLAMP);
+                pintura.setShader(shader);
+                pintura.setShadowLayer(dp(4), 0, 0, 0xB364B5F6);
+                canvas.drawRoundRect(b.left, b.top, b.right, b.bottom, dp(2), dp(2), pintura);
+                pintura.setShadowLayer(0, 0, 0, 0);
+                pintura.setShader(null);
+            }
+
+            @Override public void setAlpha(int alpha) { pintura.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(ColorFilter cf) {
+                pintura.setColorFilter(cf);
+                invalidateSelf();
+            }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Hover real con ratón y escala 0.98 al presionar, como :hover / :active. */
+    private void efectoNavPresionado(final View vista) {
+        vista.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent evento) {
+                int accion = evento.getActionMasked();
+                if (accion == MotionEvent.ACTION_DOWN) {
+                    v.animate().cancel();
+                    v.animate().scaleX(0.98f).scaleY(0.98f).setDuration(120).start();
+                } else if (accion == MotionEvent.ACTION_UP
+                        || accion == MotionEvent.ACTION_CANCEL) {
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                }
+                return false;
+            }
+        });
+        vista.setOnHoverListener(new View.OnHoverListener() {
+            @Override public boolean onHover(View v, MotionEvent evento) {
+                int accion = evento.getActionMasked();
+                if (accion == MotionEvent.ACTION_HOVER_ENTER) v.setHovered(true);
+                else if (accion == MotionEvent.ACTION_HOVER_EXIT) v.setHovered(false);
+                return false;
+            }
+        });
+    }
+
+    /** Selector deslizante Azul / Oscuro con el mismo estilo de los nav-items. */
     private void agregarSliderTema(LinearLayout panel, final Runnable cerrar) {
         final boolean azul = Tema.esAzul(this);
 
+        FrameLayout fila = new FrameLayout(this);
+        LinearLayout.LayoutParams filaLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        filaLp.topMargin = dp(2);
+        filaLp.bottomMargin = dp(2);
+        filaLp.rightMargin = dp(10);
+
         LinearLayout pista = new LinearLayout(this);
         pista.setOrientation(LinearLayout.HORIZONTAL);
-        pista.setBackground(tarjeta(BARRA, BORDE, 22, 1));
+        pista.setGravity(Gravity.CENTER_VERTICAL);
+        pista.setBackground(tarjeta(SIDEBAR_SELECTOR, 0x14FFFFFF, 22, 1));
         pista.setPadding(dp(4), dp(4), dp(4), dp(4));
 
-        TextView opcionOscuro = opcionTema("OSCURO", !azul, "fa_moon");
-        TextView opcionAzul = opcionTema("AZUL", azul, "fa_cloud");
-
+        LinearLayout opcionOscuro = opcionTema("OSCURO", !azul, "fa_moon");
+        LinearLayout opcionAzul = opcionTema("AZUL", azul, "fa_cloud");
         opcionOscuro.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 accionPendienteMenu = new Runnable() {
@@ -2061,34 +2286,43 @@ public class MainActivity extends Activity {
         });
 
         pista.addView(opcionOscuro, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         pista.addView(opcionAzul, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(6);
-        panel.addView(pista, lp);
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        FrameLayout.LayoutParams lpPista = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lpPista.leftMargin = dp(10);
+        fila.addView(pista, lpPista);
+        panel.addView(fila, filaLp);
     }
 
-    private TextView opcionTema(String texto, boolean activo, String nombreIcono) {
-        TextView t = new TextView(this);
-        t.setText(texto);
-        t.setTextSize(13);
-        t.setTypeface(null, android.graphics.Typeface.BOLD);
-        t.setGravity(Gravity.CENTER);
-        t.setTextColor(activo ? Color.WHITE : TEXTO_SUAVE);
-        t.setPadding(dp(10), dp(10), dp(10), dp(10));
-        t.setBackground(tarjeta(activo ? ACENTO : Color.TRANSPARENT, 0, 18, 0));
-        Drawable icono = iconoColor(drawableId(nombreIcono),
-                activo ? Color.WHITE : TEXTO_SUAVE);
-        if (icono != null) {
-            icono.setBounds(0, 0, dp(15), dp(15));
-            t.setCompoundDrawables(icono, null, null, null);
-            t.setCompoundDrawablePadding(dp(8));
-        }
-        efectoPresionado(t);
-        return t;
+    private LinearLayout opcionTema(String texto, boolean activo, String nombreIcono) {
+        LinearLayout opcion = new LinearLayout(this);
+        opcion.setOrientation(LinearLayout.HORIZONTAL);
+        opcion.setGravity(Gravity.CENTER);
+        opcion.setPadding(dp(10), dp(10), dp(10), dp(10));
+        opcion.setClickable(true);
+        opcion.setActivated(activo);
+        ColorStateList colores = coloresItemSidebar(activo, 0);
+        opcion.setBackground(fondoItemSidebar(activo, 18));
+
+        ImageView icono = new ImageView(this);
+        icono.setImageResource(drawableId(nombreIcono));
+        icono.setImageTintList(colores);
+        icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(15), dp(15));
+        lpIcono.rightMargin = dp(8);
+        opcion.addView(icono, lpIcono);
+
+        TextView textoVista = new TextView(this);
+        textoVista.setText(texto);
+        textoVista.setTextSize(13);
+        textoVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        textoVista.setTextColor(colores);
+        opcion.addView(textoVista, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        efectoNavPresionado(opcion);
+        return opcion;
     }
 
     private TextView seccionMenu(String texto) {
@@ -2096,19 +2330,289 @@ public class MainActivity extends Activity {
         t.setText(texto);
         t.setTextSize(11);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
-        t.setTextColor(ACENTO);
-        t.setPadding(dp(10), dp(16), 0, dp(6));
+        t.setTextColor(SIDEBAR_SECCION);
+        t.setPadding(dp(20), dp(14), dp(20), dp(4));
+        t.setSingleLine(true);
         return t;
     }
 
     private View separadorMenu() {
         View v = new View(this);
-        v.setBackgroundColor(BORDE);
+        v.setBackgroundColor(0x1FFFFFFF);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        lp.topMargin = dp(12);
+        lp.leftMargin = dp(16);
+        lp.rightMargin = dp(16);
+        lp.topMargin = dp(8);
+        lp.bottomMargin = dp(8);
         v.setLayoutParams(lp);
         return v;
+    }
+
+    /** Fondo del panel según el tema, con borde derecho blanco 6%. */
+    private Drawable sidebarPanelFondo() {
+        return new Drawable() {
+            private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                pintura.setColor(SIDEBAR_FONDO);
+                canvas.drawRect(b.left, b.top, b.right, b.bottom, pintura);
+                pintura.setColor(0x0FFFFFFF);
+                canvas.drawRect(b.right - 1, b.top, b.right, b.bottom, pintura);
+            }
+
+            @Override public void setAlpha(int alpha) { pintura.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(ColorFilter cf) {
+                pintura.setColorFilter(cf);
+                invalidateSelf();
+            }
+            @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+        };
+    }
+
+    /** Cabecera del modelo: icono real, título, versión, crédito y X para cerrar. */
+    private View sidebarCabecera(final Runnable cerrar) {
+        FrameLayout cabecera = new FrameLayout(this);
+        cabecera.setBackground(new SidebarCabeceraDrawable());
+
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.setPadding(dp(20), dp(16), dp(10), dp(12));
+
+        ImageView logo = new ImageView(this);
+        int idLogo = drawableId("visioneslogo");
+        Bitmap bitmapLogo = logoRecortado(idLogo != 0 ? idLogo : drawableId("app_icon"));
+        if (bitmapLogo != null) {
+            logo.setImageBitmap(bitmapLogo);
+        } else {
+            logo.setImageResource(idLogo != 0 ? idLogo : drawableId("app_icon"));
+        }
+        logo.setScaleType(ImageView.ScaleType.FIT_XY);
+        logo.setAdjustViewBounds(false);
+        logo.setBackground(null);
+        logo.setPadding(0, 0, 0, 0);
+        fila.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams lpTextos = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTextos.leftMargin = dp(14);
+        fila.addView(textos, lpTextos);
+
+        TextView titulo = new TextView(this);
+        titulo.setText("BancoAcred");
+        titulo.setTextSize(17);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(Color.WHITE);
+        titulo.setShadowLayer(dp(6), 0, dp(2), 0x80000000);
+        titulo.setSingleLine(true);
+        titulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titulo.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        textos.addView(titulo);
+
+        TextView subtitulo = new TextView(this);
+        subtitulo.setText(AppInfo.versionCompleta(this));
+        subtitulo.setTextSize(11);
+        subtitulo.setTextColor(0xFFBBDEFB);
+        subtitulo.setShadowLayer(dp(4), 0, dp(1), 0x80000000);
+        subtitulo.setSingleLine(true);
+        subtitulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        subtitulo.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        LinearLayout.LayoutParams lpSub = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpSub.topMargin = dp(2);
+        textos.addView(subtitulo, lpSub);
+
+        TextView credito = new TextView(this);
+        credito.setText("Unicornio Software® (USC © "
+                + AppInfo.anioActual() + ")");
+        credito.setTextSize(11);
+        credito.setTextColor(0xFFD8E6F5);
+        credito.setShadowLayer(dp(3), 0, dp(1), 0x80000000);
+        credito.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        credito.setSingleLine(true);
+        credito.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lpCredito = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpCredito.topMargin = dp(3);
+        textos.addView(credito, lpCredito);
+
+        cabecera.addView(fila, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        ImageButton cerrarX = new ImageButton(this);
+        Drawable glifoX = iconoColor(drawableId("fa_xmark"), 0xFFE3F2FD);
+        if (glifoX != null) glifoX.setBounds(0, 0, dp(18), dp(18));
+        cerrarX.setImageDrawable(glifoX);
+        cerrarX.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable fondoX = new GradientDrawable();
+        fondoX.setShape(GradientDrawable.OVAL);
+        fondoX.setColor(0x33000000);
+        fondoX.setStroke(dp(1), 0x26FFFFFF);
+        cerrarX.setBackground(fondoX);
+        cerrarX.setPadding(dp(7), dp(7), dp(7), dp(7));
+        cerrarX.setContentDescription("Cerrar menú");
+        cerrarX.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrar.run(); }
+        });
+        efectoXSidebar(cerrarX, glifoX, fondoX);
+        FrameLayout.LayoutParams lpX = new FrameLayout.LayoutParams(
+                dp(36), dp(36), Gravity.TOP | Gravity.END);
+        lpX.topMargin = dp(28);
+        lpX.rightMargin = dp(12);
+        cabecera.addView(cerrarX, lpX);
+        return cabecera;
+    }
+
+    /** Barra inferior fija con nombre de la app y versión en pastilla azul. */
+    private View sidebarStatus() {
+        FrameLayout estado = new FrameLayout(this);
+        estado.setBackground(sidebarStatusFondo());
+
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.setPadding(dp(20), dp(12), dp(20), dp(12));
+
+        TextView nombre = new TextView(this);
+        nombre.setText("BancoAcred");
+        nombre.setTextSize(12);
+        nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+        nombre.setTextColor(0xFFD0D0DC);
+        nombre.setSingleLine(true);
+        nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        fila.addView(nombre, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView version = new TextView(this);
+        version.setText(AppInfo.versionCompleta(this));
+        version.setTextSize(11);
+        version.setTypeface(null, android.graphics.Typeface.BOLD);
+        version.setTextColor(SIDEBAR_VERSION);
+        GradientDrawable fondo = tarjeta(SIDEBAR_VERSION_FONDO, 0, 10, 0);
+        version.setBackground(fondo);
+        version.setPadding(dp(8), dp(3), dp(8), dp(3));
+        LinearLayout.LayoutParams lpVersion = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpVersion.leftMargin = dp(8);
+        fila.addView(version, lpVersion);
+
+        estado.addView(fila, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return estado;
+    }
+
+    private Drawable sidebarStatusFondo() {
+        return new Drawable() {
+            private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                pintura.setColor(SIDEBAR_ESTADO);
+                canvas.drawRect(b.left, b.top, b.right, b.bottom, pintura);
+                pintura.setColor(0x14FFFFFF);
+                canvas.drawRect(b.left, b.top, b.right, b.top + 1, pintura);
+            }
+
+            @Override public void setAlpha(int alpha) { pintura.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(ColorFilter cf) {
+                pintura.setColorFilter(cf);
+                invalidateSelf();
+            }
+            @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+        };
+    }
+
+    /** SVG de fondo de la cabecera dibujado de forma nativa (280 x 120). */
+    private class SidebarCabeceraDrawable extends Drawable {
+        private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int alfa = 255;
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            float escala = Math.max(b.width() / 280f, b.height() / 120f);
+            float dx = (b.width() - 280f * escala) / 2f;
+            float dy = (b.height() - 120f * escala) / 2f;
+            canvas.save();
+            canvas.translate(dx, dy);
+            canvas.scale(escala, escala);
+            pintura.setAlpha(alfa);
+            pintura.setShader(new LinearGradient(0, 0, 0, 120,
+                    new int[]{SB_CAB_INICIO, SB_CAB_MEDIO, SB_CAB_FIN},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, 280, 120, pintura);
+
+            pintura.setShader(new RadialGradient(210, 34, 26,
+                    new int[]{0xF2FFF8E1, 0x8CFFD54F, 0x00FFB300},
+                    new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(210, 34, 26, pintura);
+            pintura.setShader(null);
+            pintura.setColor(0xE6FFF8E1);
+            canvas.drawCircle(210, 34, 11, pintura);
+
+            pintura.setShader(new LinearGradient(0, 0, 0, 120,
+                    new int[]{SB_MONTE1_INI, SB_MONTE1_FIN}, null, Shader.TileMode.CLAMP));
+            Path montana1 = new Path();
+            montana1.moveTo(0, 88);
+            montana1.lineTo(48, 44);
+            montana1.lineTo(92, 76);
+            montana1.lineTo(134, 40);
+            montana1.lineTo(182, 80);
+            montana1.lineTo(228, 52);
+            montana1.lineTo(280, 86);
+            montana1.lineTo(280, 120);
+            montana1.lineTo(0, 120);
+            montana1.close();
+            canvas.drawPath(montana1, pintura);
+
+            pintura.setShader(new LinearGradient(0, 0, 0, 120,
+                    new int[]{SB_MONTE2_INI, SB_MONTE2_FIN}, null, Shader.TileMode.CLAMP));
+            Path montana2 = new Path();
+            montana2.moveTo(0, 100);
+            montana2.lineTo(42, 62);
+            montana2.lineTo(84, 92);
+            montana2.lineTo(128, 58);
+            montana2.lineTo(172, 94);
+            montana2.lineTo(220, 70);
+            montana2.lineTo(280, 104);
+            montana2.lineTo(280, 120);
+            montana2.lineTo(0, 120);
+            montana2.close();
+            canvas.drawPath(montana2, pintura);
+
+            pintura.setShader(null);
+            pintura.setColor(SB_OLA);
+            Path ola = new Path();
+            ola.moveTo(0, 108);
+            ola.quadTo(70, 96, 140, 108);
+            ola.quadTo(210, 120, 280, 108);
+            ola.lineTo(280, 120);
+            ola.lineTo(0, 120);
+            ola.close();
+            canvas.drawPath(ola, pintura);
+
+            canvas.drawCircle(34, 20, 1.2f, estrella(0xB3FFFFFF));
+            canvas.drawCircle(72, 14, 1f, estrella(0x8CFFFFFF));
+            canvas.drawCircle(118, 26, 1.1f, estrella(0x99FFFFFF));
+            canvas.drawCircle(160, 16, 0.9f, estrella(0x80FFFFFF));
+            canvas.drawCircle(252, 18, 1f, estrella(0x99FFFFFF));
+            canvas.restore();
+        }
+
+        private Paint estrella(int color) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(color);
+            p.setAlpha(alfa);
+            return p;
+        }
+
+        @Override public void setAlpha(int alpha) { alfa = alpha; invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter cf) { invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** Tarjeta base para los modales de opciones del menú lateral. */
@@ -2205,7 +2709,8 @@ public class MainActivity extends Activity {
 
         LinearLayout caja = cajaOpciones("SESIÓN DATOS", "Importar Datos",
                 "Seleccione qué desea importar. Se aceptan CSV, XML, DBF v1, DBF v2 y "
-                        + "copias SQLite (.db3). No se importan ZIP. "
+                        + "archivos Excel (.xls y .xlsx) y copias SQLite (.db3). "
+                        + "No se importan ZIP. "
                         + "El carné de identidad debe tener 11 dígitos.",
                 ACENTO, "fa_download");
         LinearLayout botones = botonesOpciones();
@@ -2785,7 +3290,8 @@ public class MainActivity extends Activity {
                 "Seleccione la operación a realizar sobre la base de datos.",
                 PELIGRO, "fa_database");
         LinearLayout botones = botonesOpciones();
-        botones.addView(botonOpcion("Todo Nuevo", drawableId("fa_database"), PELIGRO,
+        botones.addView(botonOpcion("Todo Nuevo", drawableId("fa_database"),
+                ROJO_SANGRE_OSCURO,
                 new Runnable() {
                     @Override public void run() {
                         dialog.dismiss();
@@ -2984,7 +3490,8 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             avisoModal("IMPORTACIÓN", "No se pudo importar",
-                    "Revise el archivo (CSV, XML, DBF o DB3; no ZIP) e inténtelo de nuevo.\n\n"
+                    "Revise el archivo (CSV, XML, DBF, XLS, XLSX o DB3; no ZIP) "
+                            + "e inténtelo de nuevo.\n\n"
                             + e.getMessage());
         }
     }
@@ -3258,6 +3765,31 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Deja visible la fila del importe que tiene el cursor cuando aparece el teclado.
+     * Se ejecuta al enfocar y otra vez después de que el teclado haya cambiado el área visible.
+     */
+    private void mantenerFilaVisible(final ScrollView scroller, final View fila) {
+        final Runnable ajustar = new Runnable() {
+            @Override public void run() {
+                Rect rect = new Rect();
+                fila.getDrawingRect(rect);
+                scroller.offsetDescendantRectToMyCoords(fila, rect);
+                int[] pos = new int[2];
+                scroller.getLocationOnScreen(pos);
+                Rect visible = new Rect();
+                scroller.getWindowVisibleDisplayFrame(visible);
+                int fondo = Math.min(scroller.getHeight(), visible.bottom - pos[1]);
+                if (fondo <= 0) return;
+                int exceso = rect.bottom + dp(16) - fondo;
+                if (exceso > 0) scroller.scrollBy(0, exceso);
+                else if (rect.top < dp(8)) scroller.scrollBy(0, rect.top - dp(8));
+            }
+        };
+        scroller.post(ajustar);
+        scroller.postDelayed(ajustar, 220);
+    }
+
+    /**
      * Prepara un formulario para teclado: espacio inferior para poder desplazar el
      * último campo por encima del teclado y desplazamiento automático al enfocar.
      */
@@ -3295,6 +3827,50 @@ public class MainActivity extends Activity {
                         ajustar.run();
                     }
                 });
+    }
+
+    /** X del sidebar: al toque se pone roja, crece y gira; al soltar vuelve a su estado. */
+    private void efectoXSidebar(final ImageButton boton, final Drawable glifo,
+                                final GradientDrawable fondo) {
+        final int fondoNormal = 0x33000000;
+        final int bordeNormal = 0x26FFFFFF;
+        final int[] colorActual = {fondoNormal};
+        final ValueAnimator[] animador = new ValueAnimator[1];
+
+        boton.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent evento) {
+                if (!v.isEnabled()) return false;
+                int accion = evento.getActionMasked();
+                if (accion != MotionEvent.ACTION_DOWN
+                        && accion != MotionEvent.ACTION_UP
+                        && accion != MotionEvent.ACTION_CANCEL) return false;
+
+                boolean presionado = accion == MotionEvent.ACTION_DOWN;
+                if (animador[0] != null) animador[0].cancel();
+                animador[0] = ValueAnimator.ofObject(new android.animation.ArgbEvaluator(),
+                        colorActual[0], presionado ? BS_DANGER : fondoNormal);
+                animador[0].setDuration(presionado ? 110 : 150);
+                animador[0].addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                    @Override public void onAnimationUpdate(ValueAnimator a) {
+                        colorActual[0] = (Integer) a.getAnimatedValue();
+                        fondo.setColor(colorActual[0]);
+                    }
+                });
+                animador[0].start();
+
+                fondo.setStroke(dp(1), presionado ? 0x80FFFFFF : bordeNormal);
+                if (glifo != null) {
+                    glifo.setColorFilter(presionado ? Color.WHITE : 0xFFE3F2FD,
+                            PorterDuff.Mode.SRC_IN);
+                }
+                v.animate().cancel();
+                v.animate().scaleX(presionado ? 1.14f : 1f)
+                        .scaleY(presionado ? 1.14f : 1f)
+                        .rotation(presionado ? -12f : 0f)
+                        .setDuration(presionado ? 110 : 150).start();
+                return false;
+            }
+        });
     }
 
     /** Realimentación visual al mantener presionado (Android no tiene hover). */
@@ -3407,18 +3983,23 @@ public class MainActivity extends Activity {
                 || t.contains("guardar");
     }
 
+    /** Color único por texto para que botones sueltos e igualados coincidan siempre. */
+    private int colorBoton(String texto) {
+        if (texto == null) return ACENTO;
+        String t = texto.toLowerCase(java.util.Locale.ROOT);
+        if (t.contains("acreditar todos los trabajadores")) return AMARILLO_QUEMADO;
+        if (t.contains("cancelar")) return BARRA;
+        if (t.contains("eliminar")) return PELIGRO;
+        return usaAcentoInverso(texto) ? ACENTO_INVERSO : ACENTO;
+    }
+
     private Button boton(String texto, View.OnClickListener listener) {
         Button b = new Button(this);
         b.setText(texto);
         b.setTextSize(14);
         b.setAllCaps(true);
         b.setOnClickListener(listener);
-        String t = texto.toLowerCase();
-        int relleno = usaAcentoInverso(texto) ? ACENTO_INVERSO : ACENTO;
-        if (t.contains("cancelar")) relleno = BARRA;
-        if (t.contains("eliminar")) relleno = PELIGRO;
-        if (t.contains("acreditar todos los trabajadores")) relleno = AMARILLO_QUEMADO;
-        b.setBackground(tarjeta(relleno, 0, 8, 0));
+        b.setBackground(tarjeta(colorBoton(texto), 0, 8, 0));
         b.setTextColor(Color.WHITE);
         b.setPadding(dp(12), dp(10), dp(12), dp(10));
         b.setCompoundDrawablesWithIntrinsicBounds(iconoBlanco(iconoPara(texto)), null, null, null);
@@ -3701,8 +4282,7 @@ public class MainActivity extends Activity {
     /** Deja los botones exactamente iguales en ancho, color, alto y padding. */
     private void igualarBotones(Button... botones) {
         for (Button b : botones) {
-            int relleno = usaAcentoInverso(b.getText().toString()) ? ACENTO_INVERSO : ACENTO;
-            b.setBackground(tarjeta(relleno, 0, 8, 0));
+            b.setBackground(tarjeta(colorBoton(b.getText().toString()), 0, 8, 0));
             b.setTextColor(Color.WHITE);
             b.setMinHeight(dp(48));
             b.setSingleLine(true);
@@ -3813,13 +4393,14 @@ public class MainActivity extends Activity {
     }
 
     /** Confirmación de guardado: nombre del archivo y ruta exacta de exportación. */
-    private void modalGuardado(String nombre, String ruta) {
+    private void modalGuardado(final String nombre, final String ruta, final Uri documento) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
         LinearLayout caja = cajaOpciones("EXPORTACIÓN COMPLETADA", "Archivo guardado",
-                "El archivo quedó disponible en el teléfono.", BS_SUCCESS, "fa_check");
+                "¿Desea abrir el archivo ahora? El archivo quedó guardado en el teléfono.",
+                BS_SUCCESS, "fa_check");
 
         TextView etiquetaArchivo = new TextView(this);
         etiquetaArchivo.setText("Archivo:");
@@ -3850,6 +4431,14 @@ public class MainActivity extends Activity {
         caja.addView(valorRuta);
 
         LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Abrir archivo", drawableId("fa_archive"), ACENTO_INVERSO,
+                new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        if (documento != null && documento != Uri.EMPTY) abrirDocumento(documento);
+                        else abrirArchivo(new File(ruta, nombre));
+                    }
+                }));
         botones.addView(botonOpcion("Entendido", drawableId("fa_check"), BS_SUCCESS,
                 new Runnable() {
                     @Override public void run() { dialog.dismiss(); }
@@ -4142,7 +4731,8 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta("Ficha de trabajadores", 20, true));
+        v.addView(etiqueta("Ficha de Trabajadores ("
+                + db.listaTrabajadores("").size() + ")", 20, true));
         v.addView(etiqueta("Campos: Nombre, 1er Apellido, 2do Apellido, CI y Cuenta bancaria (14 o 16 dígitos).", 14, false));
 
         final EditText buscar = campoConIcono("Buscar por nombre, apellido, CI o cuenta…",
@@ -4514,7 +5104,8 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta("Datos a exportar (BANCO)", 20, true));
+        v.addView(etiqueta("Acreditaciones Bancarias ("
+                + db.listaAcreditaciones().size() + ")", 20, true));
         v.addView(etiqueta("Tabla: No. CI · No. Cuenta · Importe. Toque una fila para editarla; mantenga pulsada para eliminarla.", 14, false));
 
         final EditText buscar = campoConIcono("Buscar por CI, cuenta, importe o trabajador…",
@@ -5008,6 +5599,8 @@ public class MainActivity extends Activity {
         lista.setOrientation(LinearLayout.VERTICAL);
         final List<EditText> importes = new ArrayList<EditText>();
         final List<LinearLayout> filas = new ArrayList<LinearLayout>();
+        // Se declara antes de las filas para que su focus listener pueda desplazarla.
+        final ScrollView scrollerLista = new ScrollView(this);
 
         for (int i = 0; i < trabajadores.size(); i++) {
             Trabajador t = trabajadores.get(i);
@@ -5044,6 +5637,7 @@ public class MainActivity extends Activity {
                             ? tarjeta(mezclarConFondo(ACENTO, 0.24f),
                                     ACENTO, 8, 2)
                             : tarjeta(BARRA, BORDE, 8, 1));
+                    if (tieneFoco) mantenerFilaVisible(scrollerLista, fila);
                 }
             });
             fila.setOnClickListener(new View.OnClickListener() {
@@ -5111,7 +5705,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Solo esta lista se desplaza; cabecera, botones y filtro quedan fijos.
-        final ScrollView scrollerLista = new ScrollView(this);
         scrollerLista.setBackgroundColor(Color.TRANSPARENT);
         lista.setPadding(0, 0, 0, dp(8));
         scrollerLista.addView(lista, new ScrollView.LayoutParams(
@@ -5878,7 +6471,11 @@ public class MainActivity extends Activity {
     }
 
     private void abrirArchivo(File archivo) {
-        Uri uri = uriDeArchivo(archivo);
+        abrirDocumento(uriDeArchivo(archivo));
+    }
+
+    /** Abre el archivo exportado, ya sea por ruta real o por Uri de almacenamiento. */
+    private void abrirDocumento(Uri uri) {
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, tipoDeArchivo(uri));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -6135,7 +6732,7 @@ public class MainActivity extends Activity {
             registrarExportado(pendienteNombre, documento, rutaGuardada,
                     pendienteDatos.length);
             registrarExportado(nombre, documento, rutaGuardada, pendienteDatos.length);
-            modalGuardado(nombre, rutaGuardada);
+            modalGuardado(nombre, rutaGuardada, documento);
         } catch (Exception e) {
             aviso("Error al guardar: " + e.getMessage());
         } finally {
@@ -6249,7 +6846,7 @@ public class MainActivity extends Activity {
             Uri uriGuardado = documento == null ? Uri.EMPTY : documento;
             registrarExportado(nombre, uriGuardado, ruta, pendienteDatos.length);
             registrarExportado(nombreReal, uriGuardado, ruta, pendienteDatos.length);
-            modalGuardado(nombreReal, ruta);
+            modalGuardado(nombreReal, ruta, uriGuardado);
         } catch (Exception e) {
             aviso("No se pudo guardar en " + CARPETA_EXPORTACION + ": " + e.getMessage());
         } finally {
