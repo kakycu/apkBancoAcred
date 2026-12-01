@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 5 (v1.0.5-b5)
+
+- La **lupa flotante** de **Acreditar todos los trabajadores** se puede **arrastrar hacia arriba o hacia abajo** para apartarla de la fila que se está revisando. Un toque corto (sin moverla) sigue abriendo y cerrando el buscador.
+- El **teclado ya no se abre solo** al entrar a **Trabajadores** o **Acreditaciones** ni al cambiar de pestaña: el cursor puede quedar en la búsqueda, pero el teclado aparece únicamente al tocar un campo.
+- El **pie del menú lateral** (nombre de la app y pastilla de versión) ahora se puede tocar: consulta la última versión publicada y muestra **instalada → publicada** con el estado **Al Día** o **Desactualizada**, y permite actualizar desde ahí mismo.
+- Incluye todo lo de **b4**: modal de confirmación al cerrar el splash, scroll completo de **Acreditar todos**, pestañas ocultas en horizontal, buscador flotante y menú lateral que cambia con el tema.
+
 ## 1.0.5 — compilación 4 (v1.0.5-b4)
 
 - El botón **Cerrar** del splash ya no cierra la aplicación directamente: abre un **modal de confirmación** con el diseño azul oscuro del modelo (tarjeta con degradado, línea roja superior, icono de apagado con halo que respira y flota, chips con el nombre y la versión de la aplicación y botones **Cancelar** / **Cerrar**).

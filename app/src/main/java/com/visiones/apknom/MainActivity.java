@@ -405,9 +405,16 @@ public class MainActivity extends Activity {
         barraNavegacion.setVisibility(horizontal ? View.GONE : View.VISIBLE);
     }
 
-    /** Deja el cursor en el input de búsqueda al tocar las dos primeras pestañas. */
+    /** Deja el cursor en la búsqueda al cambiar de pestaña, sin abrir el teclado. */
     private void enfocarBusqueda() {
-        enfocarCampo(campoBusqueda);
+        if (campoBusqueda == null) return;
+        campoBusqueda.post(new Runnable() {
+            @Override public void run() {
+                if (!campoBusqueda.isEnabled() || !campoBusqueda.isFocusable()) return;
+                campoBusqueda.requestFocus();
+                campoBusqueda.setSelection(campoBusqueda.length());
+            }
+        });
     }
 
     /** Enfoca el primer campo editable y despliega el teclado (formularios y listas). */
@@ -1040,9 +1047,187 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Modal de actualización: diseño moderno y descarga real con progreso. */
-    private void mostrarDialogoActualizacion(final Actualizaciones.Info info) {
+    /**
+     * El pie del menú lateral consulta la última versión publicada y la compara
+     * con la instalada. No cierra el menú: el resultado aparece encima.
+     */
+    private void consultarVersionPie() {
+        if (consultaEnCurso) return;
+        consultaEnCurso = true;
+        Actualizaciones.buscar(this, new Actualizaciones.Listener() {
+            @Override public void alTerminar(Actualizaciones.Resultado resultado) {
+                consultaEnCurso = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (resultado.estado == Actualizaciones.Estado.SIN_CONEXION) {
+                    mostrarDialogoSinConexion();
+                } else {
+                    mostrarDialogoVersion(resultado);
+                }
+            }
+        });
+    }
+
+    /**
+     * Tarjeta con la versión instalada y la publicada, la flecha entre ambas y
+     * el estado «Al Día» o «Desactualizada». Si hay una nueva, permite actualizar.
+     */
+    private void mostrarDialogoVersion(final Actualizaciones.Resultado resultado) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable fondo = new GradientDrawable();
+        fondo.setColor(PANEL);
+        fondo.setCornerRadius(dp(16));
+        fondo.setStroke(dp(1), BORDE);
+        caja.setBackground(fondo);
+        caja.setElevation(dp(28));
+
+        // Barra de título con el icono de actualizar y la X.
+        LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable fondoBarra = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{mezclar(ACENTO, PANEL, 0.55f), PANEL});
+        fondoBarra.setCornerRadii(new float[]{dp(16), dp(16), dp(16), dp(16), 0, 0, 0, 0});
+        barra.setBackground(fondoBarra);
+        barra.setPadding(dp(16), dp(12), dp(12), dp(12));
+
+        ImageView iconoBarra = new ImageView(this);
+        iconoBarra.setImageDrawable(iconoColor(drawableId("fa_rotate"), ACENTO));
+        barra.addView(iconoBarra, new LinearLayout.LayoutParams(dp(20), dp(20)));
+
+        TextView titulo = new TextView(this);
+        titulo.setText("Actualizaciones");
+        titulo.setTextSize(15);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTitulo.leftMargin = dp(10);
+        barra.addView(titulo, lpTitulo);
+
+        ImageButton cerrar = new ImageButton(this);
+        cerrar.setImageDrawable(iconoColor(drawableId("fa_xmark"), TEXTO_SUAVE));
+        cerrar.setBackgroundColor(Color.TRANSPARENT);
+        cerrar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        cerrar.setContentDescription("Cerrar");
+        cerrar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        barra.addView(cerrar, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        caja.addView(barra, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        cuerpo.setPadding(dp(20), dp(16), dp(20), dp(16));
+
+        TextView ayuda = etiqueta(
+                "Comparación con la última versión publicada en GitHub", 12, false);
+        ayuda.setPadding(0, 0, 0, dp(6));
+        cuerpo.addView(ayuda);
+
+        // Instalada  ->  Publicada
+        LinearLayout comparacion = new LinearLayout(this);
+        comparacion.setOrientation(LinearLayout.HORIZONTAL);
+        comparacion.setGravity(Gravity.CENTER_VERTICAL);
+        comparacion.setPadding(0, dp(8), 0, dp(4));
+
+        comparacion.addView(columnaVersion("INSTALADA",
+                AppInfo.versionCompleta(this)), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView flecha = new TextView(this);
+        flecha.setText("→");
+        flecha.setTextSize(20);
+        flecha.setTypeface(null, android.graphics.Typeface.BOLD);
+        flecha.setTextColor(ACENTO);
+        LinearLayout.LayoutParams lpFlecha = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpFlecha.leftMargin = dp(8);
+        lpFlecha.rightMargin = dp(8);
+        comparacion.addView(flecha, lpFlecha);
+
+        String publicada = resultado.info == null || resultado.info.etiqueta.isEmpty()
+                ? "Sin datos" : resultado.info.etiqueta;
+        comparacion.addView(columnaVersion("PUBLICADA", publicada), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        cuerpo.addView(comparacion);
+
+        boolean alDia = resultado.estado == Actualizaciones.Estado.SIN_ACTUALIZACION;
+        TextView estado = new TextView(this);
+        estado.setText(alDia ? "Al Día" : "Desactualizada");
+        estado.setTextSize(13);
+        estado.setTypeface(null, android.graphics.Typeface.BOLD);
+        estado.setTextColor(alDia ? 0xFF66BB6A : 0xFFFFB74D);
+        estado.setBackground(tarjeta(alDia ? 0x1A66BB6A : 0x1AFFB74D, 0, 10, 0));
+        estado.setPadding(dp(12), dp(5), dp(12), dp(5));
+        LinearLayout.LayoutParams lpEstado = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpEstado.topMargin = dp(8);
+        cuerpo.addView(estado, lpEstado);
+
+        if (resultado.info != null) {
+            TextView fecha = etiqueta("Publicada el " + resultado.info.fecha, 11, false);
+            fecha.setPadding(0, dp(8), 0, 0);
+            cuerpo.addView(fecha);
+        }
+
+        Button cerrarBoton = boton("Cerrar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        if (alDia || resultado.info == null) {
+            cuerpo.addView(conMargen(cerrarBoton, 14));
+        } else {
+            Button actualizar = boton("Actualizar", new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dialog.dismiss();
+                    mostrarDialogoActualizacion(resultado.info);
+                }
+            });
+            cuerpo.addView(conMargen(fila(cerrarBoton, actualizar), 14));
+        }
+
+        caja.addView(cuerpo);
+        mostrarModal(dialog, caja, 340);
+    }
+
+    /** Columna con una etiqueta pequeña y la versión en una pastilla. */
+    private LinearLayout columnaVersion(String rotulo, String valor) {
+        LinearLayout columna = new LinearLayout(this);
+        columna.setOrientation(LinearLayout.VERTICAL);
+        columna.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView arriba = new TextView(this);
+        arriba.setText(rotulo);
+        arriba.setTextSize(10);
+        arriba.setTypeface(null, android.graphics.Typeface.BOLD);
+        arriba.setTextColor(TEXTO_SUAVE);
+        arriba.setLetterSpacing(0.08f);
+        columna.addView(arriba);
+
+        TextView abajo = new TextView(this);
+        abajo.setText(valor);
+        abajo.setTextSize(13);
+        abajo.setTypeface(null, android.graphics.Typeface.BOLD);
+        abajo.setTextColor(TEXTO);
+        abajo.setBackground(tarjeta(BARRA, BORDE, 10, 1));
+        abajo.setPadding(dp(10), dp(5), dp(10), dp(5));
+        abajo.setSingleLine(true);
+        abajo.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lpAbajo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpAbajo.topMargin = dp(5);
+        columna.addView(abajo, lpAbajo);
+        return columna;
+    }
+
+    /** Modal de actualización: diseño moderno y descarga real con progreso. */
+    private void mostrarDialogoActualizacion(final Actualizaciones.Info info) {        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
@@ -2533,6 +2718,11 @@ public class MainActivity extends Activity {
 
         estado.addView(fila, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Tocar el pie consulta si hay una versión nueva y compara con la instalada.
+        estado.setContentDescription("Versión instalada; tocar para buscar actualizaciones");
+        estado.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { consultarVersionPie(); }
+        });
         return estado;
     }
 
@@ -6031,8 +6221,8 @@ public class MainActivity extends Activity {
         marcoLista.addView(barraBusqueda, lpBarra);
 
         final boolean[] buscadorAbierto = {false};
-        lupa.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View vista) {
+        final Runnable alternarBuscador = new Runnable() {
+            @Override public void run() {
                 if (!buscadorAbierto[0]) {
                     buscadorAbierto[0] = true;
                     int ancho = Math.max(dp(220), marcoLista.getWidth() - dp(28));
@@ -6050,7 +6240,48 @@ public class MainActivity extends Activity {
                             drawableId("fa_magnifying_glass"), ACENTO));
                 }
             }
-        });
+        };
+
+        // La lupa se puede arrastrar hacia arriba o hacia abajo para que no tape
+        // la fila que se está mirando. Un toque corto (sin mover) abre o cierra
+        // el buscador; al arrastrarla se cambia solo su margen inferior.
+        final int umbralToque = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final float[] inicioY = new float[1];
+        final int[] inicioMargen = new int[1];
+        final boolean[] arrastrando = {false};
+        final View.OnTouchListener moverLupa = new View.OnTouchListener() {
+            @Override public boolean onTouch(View vista, MotionEvent evento) {
+                FrameLayout.LayoutParams lp =
+                        (FrameLayout.LayoutParams) barraBusqueda.getLayoutParams();
+                if (lp == null) return false;
+                switch (evento.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        inicioY[0] = evento.getRawY();
+                        inicioMargen[0] = lp.bottomMargin;
+                        arrastrando[0] = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float avance = evento.getRawY() - inicioY[0];
+                        if (!arrastrando[0] && Math.abs(avance) > umbralToque) {
+                            arrastrando[0] = true;
+                        }
+                        if (arrastrando[0]) {
+                            int maximo = Math.max(0,
+                                    marcoLista.getHeight() - barraBusqueda.getHeight() - dp(10));
+                            int nuevo = inicioMargen[0] - (int) avance;
+                            lp.bottomMargin = Math.max(0, Math.min(maximo, nuevo));
+                            barraBusqueda.setLayoutParams(lp);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!arrastrando[0]) alternarBuscador.run();
+                        return true;
+                }
+                return false;
+            }
+        };
+        lupa.setOnTouchListener(moverLupa);
         buscarFlotante.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {

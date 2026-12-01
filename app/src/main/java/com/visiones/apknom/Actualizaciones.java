@@ -47,7 +47,7 @@ public final class Actualizaciones {
 
     public static final class Resultado {
         public final Estado estado;
-        public final Info info; // solo cuando estado es ACTUALIZACION
+        public final Info info; // última versión consultada; null si no hubo datos
 
         Resultado(Estado estado, Info info) {
             this.estado = estado;
@@ -78,7 +78,7 @@ public final class Actualizaciones {
         if (consulta.info != null && esMasNueva(consulta.info, contexto)) {
             return new Resultado(Estado.ACTUALIZACION, consulta.info);
         }
-        return new Resultado(Estado.SIN_ACTUALIZACION, null);
+        return new Resultado(Estado.SIN_ACTUALIZACION, consulta.info);
     }
 
     private static boolean esMasNueva(Info info, Context contexto) {

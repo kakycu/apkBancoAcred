@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b5)
+
+Esta es la versión más reciente. El número **b5** indica la quinta compilación dentro de la versión 1.0.5.
+
+- **Lupa arrastrable**: el botón flotante con lupa de **Acreditar todos los trabajadores** se puede mover hacia arriba o hacia abajo para que no tape la fila que estás revisando; un toque sigue abriendo el buscador.
+- **Sin teclado automático**: al entrar a **Trabajadores** o **Acreditaciones** el teclado ya no aparece solo; se abre únicamente cuando tocas un campo.
+- **Pie del menú lateral con comparación de versiones**: toca el nombre de la app o la pastilla de la versión y verás la versión **instalada** frente a la **publicada**, con el estado **Al Día** o **Desactualizada** y el botón para actualizar.
+- Incluye todo lo de **b4**: **Cerrar con confirmación** en el splash, **Acreditar todos** desplazable completo, pestañas ocultas en horizontal, buscador flotante y menú lateral que cambia con el tema.
+
 ## BancoAcred 1.0.5 (b4)
 
 Esta es la versión más reciente. El número **b4** indica la cuarta compilación dentro de la versión 1.0.5.
