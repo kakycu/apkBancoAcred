@@ -7575,6 +7575,15 @@ public class MainActivity extends Activity {
             if (!(entrada.getValue() instanceof String)) continue;
             String valor = (String) entrada.getValue();
             if (valor.isEmpty()) {
+                // Guardado por ruta (Android 9 o anterior): no hay Uri de documento.
+                String carpetaRuta = prefs.getString(nombre + "_ruta", null);
+                if (carpetaRuta != null && !carpetaRuta.isEmpty()) {
+                    File porRuta = new File(carpetaRuta, nombre);
+                    if (porRuta.exists() && !resultado.contains(porRuta)) {
+                        resultado.add(porRuta);
+                        continue;
+                    }
+                }
                 if (limpieza == null) limpieza = prefs.edit();
                 limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
                 continue;
