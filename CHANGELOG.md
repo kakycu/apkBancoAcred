@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 4 (v1.0.5-b4)
+
+- El botón **Cerrar** del splash ya no cierra la aplicación directamente: abre un **modal de confirmación** con el diseño azul oscuro del modelo (tarjeta con degradado, línea roja superior, icono de apagado con halo que respira y flota, chips con el nombre y la versión de la aplicación y botones **Cancelar** / **Cerrar**).
+- El modal se puede cerrar con la **X**, tocando fuera de la tarjeta o con el botón **atrás** del teléfono; el fondo se oscurece y se desenfoca (en Android 12 o superior).
+- **Acreditar todos los trabajadores** ya se puede desplazar completo: la ayuda, el orden, el filtro, la búsqueda, el contador, el título y **Volver** van dentro del mismo desplazamiento que la lista, y solo **Guardar/Cancelar** quedan fijos. Así se puede subir a ver cualquier importe en pantallas pequeñas como el Samsung S23 y con el teléfono girado.
+- Al girar el teléfono se conserva la pantalla actual y los importes ya escritos (la pantalla principal maneja el cambio de orientación sin recrearse).
+- Con el teléfono en horizontal se ocultan las pestañas superiores (**Trabajadores / Acreditaciones / Exportar**) para ganar altura; siguen disponibles en el menú lateral.
+- En **Acreditar todos los trabajadores** hay un **botón flotante con lupa**: al tocarlo se despliega un buscador hacia la izquierda y filtra la lista sin tener que subir hasta el buscador.
+- La imagen de fondo del menú lateral cambia con el tema: azul marino en **AZUL** y gris grafito en **OSCURO**.
+
 ## 1.0.5 — compilación 3 (v1.0.5-b3)
 
 - **Acreditar todos los trabajadores** deja de ser un modal: ahora es una pantalla completa con **Volver**, búsqueda, filtros y todos los importes en un único desplazamiento. El teclado ya no tapa los campos y se puede hacer scroll con comodidad, también en pantallas grandes como el Samsung S23.

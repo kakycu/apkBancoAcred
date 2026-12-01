@@ -120,6 +120,9 @@ public class MainActivity extends Activity {
     private Button navTrabajadores;
     private Button navAcreditaciones;
     private Button navExportar;
+    private LinearLayout barraNavegacion;
+    // Tema activo: la cabecera del menú lateral cambia de tono con él.
+    private boolean temaAzul = true;
     private int pantalla = 0;
     private boolean acreditacionRapida = false;
     // Se ejecuta cuando cambia el alto ocupado por el teclado (acreditación rápida).
@@ -250,20 +253,21 @@ public class MainActivity extends Activity {
         COLOR_BLUETOOTH = 0xFF2F9BFF;
 
         boolean azul = Tema.esAzul(this);
+        temaAzul = azul;
         SIDEBAR_FONDO = azul ? 0xFF0D2038 : 0xFF20202E;
         SIDEBAR_ESTADO = azul ? 0xFF09162B : 0xFF1A1A26;
         SIDEBAR_SELECTOR = azul ? 0xFF0B2A4A : 0xFF1A1A26;
         SIDEBAR_SECCION = azul ? 0xFF9FC3E8 : 0xFF8A8AA0;
         SIDEBAR_VERSION = azul ? 0xFFB9DCFF : 0xFF90CAF9;
         SIDEBAR_VERSION_FONDO = azul ? 0x1A2F9BFF : 0x1A90CAF9;
-        SB_CAB_INICIO = azul ? 0xFF061226 : 0xFF0D1B2A;
-        SB_CAB_MEDIO = azul ? 0xFF0E2E53 : 0xFF1B3A5C;
-        SB_CAB_FIN = azul ? 0xFF2F9BFF : 0xFF1E88E5;
-        SB_MONTE1_INI = azul ? 0xBF175A96 : 0xBF2A5F8F;
-        SB_MONTE1_FIN = azul ? 0xBF0E2E53 : 0xBF12304F;
-        SB_MONTE2_INI = azul ? 0xFF0B2440 : 0xFF1E4E7A;
-        SB_MONTE2_FIN = azul ? 0xFF12395E : 0xFF0A1F33;
-        SB_OLA = azul ? 0x8C2F9BFF : 0x8C1E88E5;
+        SB_CAB_INICIO = azul ? 0xFF061226 : 0xFF14141C;
+        SB_CAB_MEDIO = azul ? 0xFF0E2E53 : 0xFF262632;
+        SB_CAB_FIN = azul ? 0xFF2F9BFF : 0xFF3D3D4C;
+        SB_MONTE1_INI = azul ? 0xBF175A96 : 0xBF3A3A48;
+        SB_MONTE1_FIN = azul ? 0xBF0E2E53 : 0xBF1E1E28;
+        SB_MONTE2_INI = azul ? 0xFF0B2440 : 0xFF23232E;
+        SB_MONTE2_FIN = azul ? 0xFF12395E : 0xFF121218;
+        SB_OLA = azul ? 0x8C2F9BFF : 0x8C8A8AA0;
 
         aplicarStatusBar();
 
@@ -352,6 +356,8 @@ public class MainActivity extends Activity {
         barra.addView(navExportar, bp);
         raiz.addView(barra, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        barraNavegacion = barra;
+        actualizarTabsVisibles();
 
         contenido = new FrameLayout(this);
         contenido.setBackgroundColor(FONDO);
@@ -379,6 +385,24 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (reabrirMenuTrasTema) outState.putBoolean("reabrir_menu_tema", true);
+    }
+
+    /**
+     * La actividad no se recrea al girar (configChanges en el manifiesto), así que
+     * aquí se ocultan las pestañas superiores en horizontal para ganar altura.
+     */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration nueva) {
+        super.onConfigurationChanged(nueva);
+        actualizarTabsVisibles();
+    }
+
+    /** En horizontal las pestañas se ocultan; las opciones siguen en el menú. */
+    private void actualizarTabsVisibles() {
+        if (barraNavegacion == null) return;
+        boolean horizontal = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        barraNavegacion.setVisibility(horizontal ? View.GONE : View.VISIBLE);
     }
 
     /** Deja el cursor en el input de búsqueda al tocar las dos primeras pestañas. */
@@ -2422,7 +2446,7 @@ public class MainActivity extends Activity {
         TextView subtitulo = new TextView(this);
         subtitulo.setText(AppInfo.versionCompleta(this));
         subtitulo.setTextSize(11);
-        subtitulo.setTextColor(0xFFBBDEFB);
+        subtitulo.setTextColor(temaAzul ? 0xFFBBDEFB : 0xFFC9C9D6);
         subtitulo.setShadowLayer(dp(4), 0, dp(1), 0x80000000);
         subtitulo.setSingleLine(true);
         subtitulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2436,7 +2460,7 @@ public class MainActivity extends Activity {
         credito.setText("Unicornio Software® (USC © "
                 + AppInfo.anioActual() + ")");
         credito.setTextSize(11);
-        credito.setTextColor(0xFFD8E6F5);
+        credito.setTextColor(temaAzul ? 0xFFD8E6F5 : 0xFFB0B0BE);
         credito.setShadowLayer(dp(3), 0, dp(1), 0x80000000);
         credito.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         credito.setSingleLine(true);
@@ -2450,7 +2474,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         ImageButton cerrarX = new ImageButton(this);
-        Drawable glifoX = iconoColor(drawableId("fa_xmark"), 0xFFE3F2FD);
+        Drawable glifoX = iconoColor(drawableId("fa_xmark"),
+                temaAzul ? 0xFFE3F2FD : 0xFFE8E8F0);
         if (glifoX != null) glifoX.setBounds(0, 0, dp(18), dp(18));
         cerrarX.setImageDrawable(glifoX);
         cerrarX.setScaleType(ImageView.ScaleType.CENTER);
@@ -3797,6 +3822,22 @@ public class MainActivity extends Activity {
         scroller.post(ajustar);
         scroller.postDelayed(ajustar, 350);
         scroller.postDelayed(ajustar, 600);
+    }
+
+    /** Anima el ancho de una vista (buscador flotante que se despliega). */
+    private void animarAncho(final View vista, int desde, int hasta) {
+        ValueAnimator animacion = ValueAnimator.ofInt(desde, hasta);
+        animacion.setDuration(190);
+        animacion.setInterpolator(new DecelerateInterpolator());
+        animacion.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator valor) {
+                ViewGroup.LayoutParams lp = vista.getLayoutParams();
+                if (lp == null) return;
+                lp.width = (Integer) valor.getAnimatedValue();
+                vista.setLayoutParams(lp);
+            }
+        });
+        animacion.start();
     }
 
     /**
@@ -5696,8 +5737,8 @@ public class MainActivity extends Activity {
         acreditacionRapida = true;
         pantalla = 1;
         actualizarNav();
-        // El teclado encoge la ventana en lugar de desplazarla: la cabecera fija
-        // sigue visible y la lista se desplaza en el espacio que queda.
+        // El teclado encoge la ventana en lugar de desplazarla y la lista ocupa
+        // el espacio que queda; todo lo demás se puede desplazar.
         ajustarTeclado(true);
         campoBusqueda = null;
         contenido.removeAllViews();
@@ -5705,9 +5746,16 @@ public class MainActivity extends Activity {
         // Cabecera fija: título, filtros, búsqueda y contador.
         final LinearLayout v = columna();
         v.setPadding(dp(16), dp(14), dp(16), dp(10));
-        // Solo la lista de importes se desplaza.
+        // Todo lo que hay encima de la lista (ayuda, orden, estado, búsqueda y
+        // contador) vive dentro del desplazamiento, para que en pantallas
+        // pequeñas o giradas siempre se pueda subir a ver cualquier importe.
         final ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.TRANSPARENT);
+        final LinearLayout cuerpoLista = new LinearLayout(this);
+        cuerpoLista.setOrientation(LinearLayout.VERTICAL);
+        cuerpoLista.setPadding(dp(2), dp(10), dp(2), dp(84));
+        scroll.addView(cuerpoLista, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout cabecera = new LinearLayout(this);
         cabecera.setOrientation(LinearLayout.HORIZONTAL);
@@ -5729,10 +5777,14 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lpTitulo.leftMargin = dp(12);
         cabecera.addView(titulo, lpTitulo);
-        v.addView(cabecera);
+        // Volver y el título también se desplazan: así, con el teclado abierto o
+        // el teléfono girado, la lista conserva toda la altura posible y se
+        // puede subir a ver cualquier importe. Para salir sigue estando el
+        // botón atrás del teléfono.
+        cuerpoLista.addView(cabecera);
         final TextView ayuda = etiqueta("Escriba el importe de cada trabajador. Los que "
                 + "tengan importe se añadirán o actualizarán.", 14, false);
-        v.addView(ayuda);
+        cuerpoLista.addView(ayuda);
 
         final LinearLayout lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
@@ -5926,25 +5978,91 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView tituloOrden = etiqueta("Orden y estado de la lista", 13, false);
-        v.addView(conMargen(tituloOrden, 10));
-        v.addView(conMargen(controles, 2));
+        cuerpoLista.addView(conMargen(tituloOrden, 10));
+        cuerpoLista.addView(conMargen(controles, 2));
         LinearLayout.LayoutParams lpBuscar = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpBuscar.topMargin = dp(10);
-        v.addView(buscar, lpBuscar);
-        v.addView(contador);
+        cuerpoLista.addView(buscar, lpBuscar);
+        cuerpoLista.addView(contador);
 
-        // La lista ocupa el espacio libre entre la cabecera y los botones.
-        LinearLayout cuerpoLista = new LinearLayout(this);
-        cuerpoLista.setOrientation(LinearLayout.VERTICAL);
-        cuerpoLista.setPadding(dp(2), dp(10), dp(2), dp(16));
+        // La lista y sus filtros comparten el desplazamiento; los botones quedan
+        // siempre visibles al pie, por encima del teclado.
         cuerpoLista.addView(lista);
-        scroll.addView(cuerpoLista, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        v.addView(scroll, lpLista);
+
+        // Botón flotante de búsqueda rápida: al tocarlo se despliega un input
+        // hacia la izquierda sin tener que subir hasta el buscador de la lista.
+        final FrameLayout marcoLista = new FrameLayout(this);
+        marcoLista.addView(scroll, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout barraBusqueda = new LinearLayout(this);
+        barraBusqueda.setOrientation(LinearLayout.HORIZONTAL);
+        barraBusqueda.setGravity(Gravity.CENTER_VERTICAL);
+        barraBusqueda.setBackground(tarjeta(PANEL, ACENTO, 26, 1));
+        if (Build.VERSION.SDK_INT >= 21) barraBusqueda.setElevation(dp(10));
+
+        final EditText buscarFlotante = new EditText(this);
+        buscarFlotante.setHint("Buscar trabajador, CI o cuenta…");
+        buscarFlotante.setHintTextColor(TEXTO_SUAVE);
+        buscarFlotante.setTextColor(TEXTO);
+        buscarFlotante.setTextSize(15);
+        buscarFlotante.setSingleLine(true);
+        buscarFlotante.setBackgroundColor(Color.TRANSPARENT);
+        buscarFlotante.setPadding(dp(16), 0, dp(4), 0);
+        buscarFlotante.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        buscarFlotante.setVisibility(View.GONE);
+        barraBusqueda.addView(buscarFlotante, new LinearLayout.LayoutParams(
+                0, dp(46), 1f));
+
+        final ImageButton lupa = new ImageButton(this);
+        lupa.setImageDrawable(iconoColor(drawableId("fa_magnifying_glass"), ACENTO));
+        lupa.setBackgroundColor(Color.TRANSPARENT);
+        lupa.setPadding(dp(14), dp(14), dp(14), dp(14));
+        lupa.setContentDescription("Buscar en la lista");
+        barraBusqueda.addView(lupa, new LinearLayout.LayoutParams(dp(52), dp(52)));
+
+        final FrameLayout.LayoutParams lpBarra = new FrameLayout.LayoutParams(
+                dp(52), dp(52), Gravity.BOTTOM | Gravity.END);
+        lpBarra.setMargins(0, 0, dp(14), dp(14));
+        marcoLista.addView(barraBusqueda, lpBarra);
+
+        final boolean[] buscadorAbierto = {false};
+        lupa.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View vista) {
+                if (!buscadorAbierto[0]) {
+                    buscadorAbierto[0] = true;
+                    int ancho = Math.max(dp(220), marcoLista.getWidth() - dp(28));
+                    buscarFlotante.setVisibility(View.VISIBLE);
+                    animarAncho(barraBusqueda, dp(52), ancho);
+                    lupa.setImageDrawable(iconoColor(drawableId("fa_xmark"), ACENTO));
+                    enfocarCampo(buscarFlotante);
+                } else {
+                    buscadorAbierto[0] = false;
+                    buscarFlotante.setText("");
+                    buscarFlotante.setVisibility(View.GONE);
+                    ocultarTeclado();
+                    animarAncho(barraBusqueda, barraBusqueda.getWidth(), dp(52));
+                    lupa.setImageDrawable(iconoColor(
+                            drawableId("fa_magnifying_glass"), ACENTO));
+                }
+            }
+        });
+        buscarFlotante.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (!buscar.getText().toString().equals(s.toString())) {
+                    buscar.setText(s);
+                    buscar.setSelection(buscar.length());
+                }
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+
+        v.addView(marcoLista, lpLista);
         v.addView(conMargen(fila(guardar, cancelar), 14));
 
         contenido.addView(v, new FrameLayout.LayoutParams(
@@ -5954,11 +6072,8 @@ public class MainActivity extends Activity {
         // fila que está escribiendo el usuario, para que nunca quede tapada.
         alCambiarInsetTeclado = new Runnable() {
             @Override public void run() {
-                // Con el teclado abierto se ocultan los textos de apoyo para que la
-                // lista conserve altura suficiente y la fila enfocada se vea entera.
-                boolean conTeclado = altoTecladoActual > 0;
-                ayuda.setVisibility(conTeclado ? View.GONE : View.VISIBLE);
-                tituloOrden.setVisibility(conTeclado ? View.GONE : View.VISIBLE);
+                // La fila que se está escribiendo se desplaza sola para verse
+                // completa por encima del teclado.
                 View foco = getCurrentFocus();
                 if (foco == null) return;
                 for (int i = 0; i < importes.size(); i++) {

@@ -5,6 +5,8 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -16,16 +18,20 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.Spannable;
 import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
@@ -33,10 +39,13 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -83,10 +92,16 @@ public class SplashActivity extends Activity {
     private FondoEntrar fondoEntrar;
     private BrilloLetras brilloTexto;
 
+    /** Modal de confirmación que se muestra al pulsar Cerrar. */
+    private Dialog dialogoCerrar;
+    private ValueAnimator pulsoCerrar;
+    private ValueAnimator flotarCerrar;
+
     @Override
     protected void onDestroy() {
         activa = false;
         cancelarAnimaciones();
+        if (dialogoCerrar != null && dialogoCerrar.isShowing()) dialogoCerrar.dismiss();
         manejador.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -110,6 +125,8 @@ public class SplashActivity extends Activity {
         if (pulso != null) pulso.cancel();
         if (brilloBoton != null) brilloBoton.cancel();
         if (brilloTexto != null) brilloTexto.detener();
+        if (pulsoCerrar != null) pulsoCerrar.cancel();
+        if (flotarCerrar != null) flotarCerrar.cancel();
     }
 
     @Override
@@ -374,7 +391,7 @@ public class SplashActivity extends Activity {
         efectoBoton(cerrar);
         cerrar.setVisibility(View.INVISIBLE);
         cerrar.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { AppInfo.salir(SplashActivity.this); }
+            @Override public void onClick(View v) { confirmarCierre(); }
         });
 
         LinearLayout.LayoutParams lpEntrar = new LinearLayout.LayoutParams(0, altoBoton, 1f);
@@ -573,6 +590,335 @@ public class SplashActivity extends Activity {
         finish();
     }
 
+    /**
+     * Modal de confirmación del botón Cerrar, con el diseño azul oscuro del
+     * modelo: tarjeta con degradado, línea roja superior, icono de apagado con
+     * halo, nombre y versión de la aplicación y botones Cancelar / Cerrar.
+     */
+    private void confirmarCierre() {
+        if (dialogoCerrar != null && dialogoCerrar.isShowing()) return;
+
+        final Dialog dialogo = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialogo.setCancelable(true);
+        dialogo.setCanceledOnTouchOutside(true);
+
+        // Fondo oscuro translúcido (rgba(5,10,20,0.75)) de todo el modal.
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xBF050A14);
+
+        final FrameLayout tarjeta = new FrameLayout(this);
+        GradientDrawable fondoTarjeta = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF0F1C2E, 0xFF0B1424, 0xFF0A1220});
+        fondoTarjeta.setCornerRadius(dp(16));
+        fondoTarjeta.setStroke(dp(1), 0x40388BFD);
+        tarjeta.setBackground(fondoTarjeta);
+        tarjeta.setClipToOutline(true);
+        tarjeta.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        tarjeta.setElevation(dp(24));
+
+        // Línea superior con degradado rojo (transparente → rojo → claro → rojo).
+        View linea = new View(this);
+        GradientDrawable gradLinea = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x00F85149, 0xFFF85149, 0xFFFF7B72, 0xFFF85149, 0x00F85149});
+        linea.setBackground(gradLinea);
+        tarjeta.addView(linea, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2), Gravity.TOP));
+
+        // Contenido con relleno 32/26/26 y textos centrados.
+        LinearLayout contenido = new LinearLayout(this);
+        contenido.setOrientation(LinearLayout.VERTICAL);
+        contenido.setGravity(Gravity.CENTER_HORIZONTAL);
+        contenido.setPadding(dp(26), dp(32), dp(26), dp(26));
+        tarjeta.addView(contenido, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // X de la esquina superior derecha.
+        ImageView equis = new ImageView(this);
+        int idEquis = drawableId("fa_xmark");
+        if (idEquis != 0) equis.setImageResource(idEquis);
+        equis.setColorFilter(0xFF7D8590);
+        equis.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        equis.setPadding(dp(8), dp(8), dp(8), dp(8));
+        equis.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrarDialogo(dialogo); }
+        });
+        efectoBoton(equis);
+        FrameLayout.LayoutParams lpEquis = new FrameLayout.LayoutParams(
+                dp(30), dp(30), Gravity.TOP | Gravity.RIGHT);
+        lpEquis.setMargins(0, dp(14), dp(14), 0);
+        tarjeta.addView(equis, lpEquis);
+
+        // Icono de apagado: círculo rojo oscuro con halo que respira.
+        FrameLayout marcoIcono = new FrameLayout(this);
+        LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(72), dp(72));
+        lpIcono.bottomMargin = dp(18);
+        contenido.addView(marcoIcono, lpIcono);
+
+        final View haloIcono = new View(this);
+        GradientDrawable gradHalo = new GradientDrawable();
+        gradHalo.setShape(GradientDrawable.OVAL);
+        gradHalo.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        gradHalo.setGradientCenter(0.5f, 0.5f);
+        gradHalo.setGradientRadius(dp(48));
+        gradHalo.setColors(new int[]{0x99F85149, 0x00F85149});
+        haloIcono.setBackground(gradHalo);
+        FrameLayout.LayoutParams lpHaloIcono = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lpHaloIcono.setMargins(-dp(9), -dp(9), -dp(9), -dp(9));
+        marcoIcono.addView(haloIcono, lpHaloIcono);
+
+        View circulo = new View(this);
+        GradientDrawable fondoIcono = new GradientDrawable();
+        fondoIcono.setShape(GradientDrawable.OVAL);
+        fondoIcono.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        fondoIcono.setGradientCenter(0.3f, 0.3f);
+        fondoIcono.setColors(new int[]{0xFF3E1C1C, 0xFF401010});
+        fondoIcono.setStroke(dp(1), 0x73F85149);
+        circulo.setBackground(fondoIcono);
+        marcoIcono.addView(circulo, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final ImageView apagado = new ImageView(this);
+        int idPower = drawableId("fa_power_off");
+        if (idPower != 0) apagado.setImageResource(idPower);
+        apagado.setColorFilter(0xFFF85149);
+        apagado.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        marcoIcono.addView(apagado, new FrameLayout.LayoutParams(
+                dp(30), dp(30), Gravity.CENTER));
+
+        // Título.
+        TextView tituloModal = new TextView(this);
+        tituloModal.setText("Cerrar aplicación");
+        tituloModal.setTextSize(18);
+        tituloModal.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tituloModal.setTextColor(0xFFE6EDF3);
+        tituloModal.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTituloModal = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTituloModal.bottomMargin = dp(8);
+        contenido.addView(tituloModal, lpTituloModal);
+
+        // Chips con el nombre y la versión de la aplicación.
+        final String nombreApp = getApplicationInfo()
+                .loadLabel(getPackageManager()).toString();
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER);
+        TextView chipNombre = chip(nombreApp, 0xFF58A6FF, 0x1F388BFD, 0x38388BFD);
+        chipNombre.setMaxWidth(dp(180));
+        chipNombre.setEllipsize(TextUtils.TruncateAt.END);
+        chips.addView(chipNombre);
+        TextView chipVersion = chip(AppInfo.versionCompleta(this), 0xFF7D8590, 0x1F6E7681, 0x336E7681);
+        LinearLayout.LayoutParams lpChipVersion = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpChipVersion.leftMargin = dp(8);
+        chips.addView(chipVersion, lpChipVersion);
+        LinearLayout.LayoutParams lpChips = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpChips.gravity = Gravity.CENTER_HORIZONTAL;
+        lpChips.bottomMargin = dp(16);
+        contenido.addView(chips, lpChips);
+
+        // Pregunta, con el nombre de la aplicación resaltado.
+        String pregunta = "¿Estás seguro de que deseas cerrar " + nombreApp + "?";
+        SpannableString mensaje = new SpannableString(pregunta);
+        int inicioNombre = pregunta.indexOf(nombreApp);
+        mensaje.setSpan(new StyleSpan(Typeface.BOLD), inicioNombre,
+                inicioNombre + nombreApp.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        mensaje.setSpan(new ForegroundColorSpan(0xFFC9D1D9), inicioNombre,
+                inicioNombre + nombreApp.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView textoModal = new TextView(this);
+        textoModal.setText(mensaje);
+        textoModal.setTextSize(14);
+        textoModal.setTextColor(0xFF8B949E);
+        textoModal.setGravity(Gravity.CENTER);
+        textoModal.setLineSpacing(0, 1.6f);
+        contenido.addView(textoModal, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Pie: en pantallas estrechas se apila como column-reverse del modelo
+        // (Cerrar arriba, Cancelar debajo); en anchas van lado a lado.
+        LinearLayout pie = new LinearLayout(this);
+        float anchoDp = getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density;
+        boolean estrecho = anchoDp <= 480f;
+        pie.setOrientation(estrecho ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpPie = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpPie.topMargin = dp(26);
+        contenido.addView(pie, lpPie);
+
+        final Button cancelar = botonModal("Cancelar", "fa_xmark", false);
+        cancelar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cerrarDialogo(dialogo); }
+        });
+        final Button cerrarTodo = botonModal("Cerrar", "fa_power_off", true);
+        cerrarTodo.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialogo.dismiss();
+                AppInfo.salir(SplashActivity.this);
+            }
+        });
+
+        if (estrecho) {
+            pie.addView(cerrarTodo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+            LinearLayout.LayoutParams lpCancelar = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            lpCancelar.topMargin = dp(12);
+            pie.addView(cancelar, lpCancelar);
+        } else {
+            pie.addView(cancelar, new LinearLayout.LayoutParams(0, dp(44), 1f));
+            LinearLayout.LayoutParams lpCerrarTodo = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            lpCerrarTodo.leftMargin = dp(12);
+            pie.addView(cerrarTodo, lpCerrarTodo);
+        }
+
+        // La tarjeta mide como máximo 400 dp y deja 20 dp a cada lado.
+        int ancho = Math.min(dp(400),
+                getResources().getDisplayMetrics().widthPixels - dp(40));
+        overlay.addView(tarjeta, new FrameLayout.LayoutParams(
+                ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        dialogo.setContentView(overlay);
+
+        Window ventana = dialogo.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            try {
+                ventana.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                if (Build.VERSION.SDK_INT >= 31) {
+                    ventana.setBackgroundBlurRadius(dp(8));
+                }
+            } catch (Exception ignorado) {
+                // El desenfoque es decorativo: si el fabricante no lo admite,
+                // el modal se ve igual sobre el fondo oscurecido.
+            }
+        }
+
+        // Entrada: el fondo aparece y la tarjeta escala desde 0.92.
+        overlay.setAlpha(0f);
+        tarjeta.setAlpha(0f);
+        tarjeta.setScaleX(0.92f);
+        tarjeta.setScaleY(0.92f);
+        tarjeta.setTranslationY(dp(10));
+        dialogo.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override public void onShow(DialogInterface d) {
+                overlay.animate().alpha(1f).setDuration(250).start();
+                tarjeta.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0)
+                        .setDuration(300)
+                        .setInterpolator(new PathInterpolator(0.16f, 1f, 0.3f, 1f))
+                        .start();
+            }
+        });
+
+        // Halo que respira (2,4 s) e icono que flota (3 s), como en el modelo.
+        pulsoCerrar = ValueAnimator.ofFloat(0f, 1f);
+        pulsoCerrar.setDuration(2400);
+        pulsoCerrar.setRepeatCount(ValueAnimator.INFINITE);
+        pulsoCerrar.setRepeatMode(ValueAnimator.REVERSE);
+        pulsoCerrar.setInterpolator(new AccelerateDecelerateInterpolator());
+        pulsoCerrar.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                float t = (Float) a.getAnimatedValue();
+                haloIcono.setScaleX(1f + 0.14f * t);
+                haloIcono.setScaleY(1f + 0.14f * t);
+                haloIcono.setAlpha(0.35f + 0.55f * t);
+            }
+        });
+        pulsoCerrar.start();
+
+        flotarCerrar = ValueAnimator.ofFloat(0f, 1f);
+        flotarCerrar.setDuration(3000);
+        flotarCerrar.setRepeatCount(ValueAnimator.INFINITE);
+        flotarCerrar.setRepeatMode(ValueAnimator.REVERSE);
+        flotarCerrar.setInterpolator(new AccelerateDecelerateInterpolator());
+        flotarCerrar.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                float t = (Float) a.getAnimatedValue();
+                apagado.setTranslationY(-dp(3) * t);
+                apagado.setRotation(-4f * t);
+            }
+        });
+        flotarCerrar.start();
+
+        dialogoCerrar = dialogo;
+        dialogo.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) {
+                if (pulsoCerrar != null) pulsoCerrar.cancel();
+                if (flotarCerrar != null) flotarCerrar.cancel();
+                if (dialogoCerrar == dialogo) dialogoCerrar = null;
+            }
+        });
+        dialogo.show();
+    }
+
+    /** Cierra el modal con un fundido corto. */
+    private void cerrarDialogo(final Dialog dialogo) {
+        if (dialogo == null || !dialogo.isShowing()) return;
+        Window ventana = dialogo.getWindow();
+        View raizDialogo = ventana == null ? null : ventana.getDecorView();
+        if (raizDialogo == null) {
+            dialogo.dismiss();
+            return;
+        }
+        raizDialogo.animate().alpha(0f).setDuration(200).withEndAction(new Runnable() {
+            @Override public void run() { dialogo.dismiss(); }
+        }).start();
+    }
+
+    /** Chip redondeado del nombre y la versión. */
+    private TextView chip(String texto, int colorTexto, int colorFondo, int colorBorde) {
+        TextView t = new TextView(this);
+        t.setText(texto);
+        t.setTextSize(13);
+        t.setTextColor(colorTexto);
+        GradientDrawable fondo = new GradientDrawable();
+        fondo.setCornerRadius(dp(6));
+        fondo.setColor(colorFondo);
+        fondo.setStroke(dp(1), colorBorde);
+        t.setBackground(fondo);
+        t.setPadding(dp(10), dp(3), dp(10), dp(3));
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        return t;
+    }
+
+    /** Botón del modal: Cancelar en gris y Cerrar con degradado azul. */
+    private Button botonModal(String texto, String nombreIcono, boolean primario) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setTextSize(14);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextColor(primario ? Color.WHITE : 0xFFC9D1D9);
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                primario
+                        ? new int[]{0xFF1F6FEB, 0xFF1158C7}
+                        : new int[]{0x1A6E7681, 0x1A6E7681});
+        fondo.setCornerRadius(dp(8));
+        fondo.setStroke(dp(1), primario ? 0x8058A6FF : 0x476E7681);
+        b.setBackground(fondo);
+        b.setPadding(dp(10), 0, dp(10), 0);
+        b.setElevation(dp(primario ? 4 : 0));
+        int id = drawableId(nombreIcono);
+        if (id != 0) {
+            Drawable icono = getDrawable(id).mutate();
+            icono.setColorFilter(primario ? Color.WHITE : 0xFFC9D1D9, PorterDuff.Mode.SRC_IN);
+            icono.setBounds(0, 0, dp(14), dp(14));
+            b.setCompoundDrawables(icono, null, null, null);
+            b.setCompoundDrawablePadding(dp(7));
+        }
+        efectoBoton(b);
+        return b;
+    }
+
+    private int drawableId(String nombre) {
+        return getResources().getIdentifier(nombre, "drawable", getPackageName());
+    }
+
     private void aparecer(View vista) {
         vista.setVisibility(View.VISIBLE);
         vista.setAlpha(0f);
@@ -610,7 +956,7 @@ public class SplashActivity extends Activity {
      * corto al soltar. Con ratón o lápiz (los únicos que envían hover en Android)
      * se ilumina ligeramente al pasar por encima.
      */
-    private void efectoBoton(final Button b) {
+    private void efectoBoton(final View b) {
         b.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent evento) {
                 switch (evento.getActionMasked()) {
