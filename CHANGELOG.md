@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 9 (v1.0.5-b9)
+
+- **Centro de ayuda en el menú lateral**: nueva opción **AYUDA** (icono de círculo con signo de interrogación) que abre un modal con el mismo diseño que el centro de ayuda de referencia: encabezado con marca, barra lateral con **Inicio, Guía general, Funciones, Solución de problemas y Seguridad**, buscador, tarjetas de acceso rápido y preguntas frecuentes desplegables.
+- El contenido explica de forma completa las operaciones de la app: **Trabajadores** (crear, editar, borrar, buscar, ordenar), **Acreditaciones** (importes, cuentas de 14/16 dígitos, filtros, **MARCAR TODO**, **+ Acreditar todos los trabajadores**), **EXPORTAR** (DBF v1/v2, XML, CSV, XLSX, SQLite y PDF, compartir), **IMPORTAR** (detección por contenido, sin ZIP) y **ELIMINAR DATOS**.
+- Incluye una sección de **solución de problemas** (sin datos, guardado en Android 9 o anterior, archivos que no se importan, PDF sin nombre de trabajador, sin conexión) y otra de **seguridad y privacidad** (datos locales, copias de seguridad, cierre de la app).
+- El buscador filtra las preguntas al instante, ignorando acentos; las tarjetas rápidas llevan a su sección; el panel lateral se compacta a iconos en pantallas estrechas.
+- Tarjeta de soporte con enlace **Contactar** que muestra los datos del proveedor y la versión instalada.
+- Incluye todo lo de **b8**: deslizamiento entre pestañas en bucle y columna **NOMBRE Y APELLIDOS** en el PDF de acreditación.
+
+
 ## 1.0.5 — compilación 8 (v1.0.5-b8)
 
 - **Cambiar de pestaña deslizando**: un deslizamiento horizontal en cualquier parte de la pantalla pasa de **Trabajadores** a **Acreditaciones**, de ahí a **Exportar** y de **Exportar** vuelve a **Trabajadores**, en bucle y en los dos sentidos (a la izquierda avanza, a la derecha retrocede).

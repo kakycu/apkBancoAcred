@@ -2241,6 +2241,9 @@ public class MainActivity extends Activity {
         agregarSliderTema(lista, cerrar);
 
         lista.addView(separadorMenu());
+        agregarItemMenu(lista, cerrar, "Ayuda", "fa_circle_question", 0, new Runnable() {
+            @Override public void run() { mostrarAyuda(); }
+        }, false, null);
         agregarItemMenu(lista, cerrar, "Actualizaciones", "fa_rotate", 0, new Runnable() {
             @Override public void run() { mostrarSobre(); }
         }, false, null);
@@ -3655,6 +3658,960 @@ public class MainActivity extends Activity {
 
         caja.addView(cuerpo);
         mostrarModal(dialog, caja, 420);
+    }
+
+    // ------------------------------------------------------------------
+    // Centro de ayuda: replica nativa del modal HTML de referencia.
+    // ------------------------------------------------------------------
+
+    private static final int AY_ACENTO = 0xFF60A5FA;
+    private static final int AY_INDIGO = 0xFF6366F1;
+    private static final int AY_TEXTO = 0xFFF4F4F7;
+    private static final int AY_SUAVE = 0xFFA1A1AA;
+    private static final int AY_BORDE = 0x17FFFFFF;
+    private static final int AY_NAV = 0xFFC4C4CC;
+    private static final int AY_ICONO = 0xFF8E8E98;
+
+    private static final class ArticuloAyuda {
+        final String pregunta;
+        final String respuesta;
+        ArticuloAyuda(String pregunta, String respuesta) {
+            this.pregunta = pregunta;
+            this.respuesta = respuesta;
+        }
+    }
+
+    private static final class SeccionAyuda {
+        final String icono;
+        final String titulo;
+        final String descripcion;
+        final String tituloFaq;
+        final ArticuloAyuda[] articulos;
+        SeccionAyuda(String icono, String titulo, String descripcion,
+                    String tituloFaq, ArticuloAyuda[] articulos) {
+            this.icono = icono;
+            this.titulo = titulo;
+            this.descripcion = descripcion;
+            this.tituloFaq = tituloFaq;
+            this.articulos = articulos;
+        }
+    }
+
+    private static final SeccionAyuda[] SECCIONES_AYUDA = new SeccionAyuda[]{
+        new SeccionAyuda("fa_house", "¿Cómo podemos ayudarte?",
+                "Encuentra respuestas, guías y soluciones para utilizar todas las funcionalidades.",
+                "Preguntas frecuentes", new ArticuloAyuda[]{
+            new ArticuloAyuda("¿Cómo comenzar a utilizar la aplicación?",
+                    "Abra BancoAcred desde el teléfono. Al entrar verá la pestaña TRABAJADORES "
+                            + "con el listado y el buscador listos. Desde el botón ☰ del encabezado "
+                            + "se abre el menú lateral con todas las secciones."),
+            new ArticuloAyuda("¿Dónde encuentro las diferentes opciones?",
+                    "Las tres pestañas superiores (TRABAJADORES, ACREDITACIONES y EXPORTAR) "
+                            + "agrupan el trabajo diario. En el menú lateral están además IMPORTAR DATOS, "
+                            + "ELIMINAR DATOS, el selector de tema, ACTUALIZACIONES, AYUDA y SALIR."),
+            new ArticuloAyuda("¿Cómo puedo encontrar rápidamente una opción?",
+                    "Use el buscador de este centro de ayuda: escriba una palabra (por ejemplo "
+                            + "«exportar», «PDF» o «cuenta») y la lista se filtra al instante. "
+                            + "También puede tocar las tarjetas de acceso rápido."),
+            new ArticuloAyuda("¿Cómo puedo contactar con soporte?",
+                    "Abra la tarjeta «¿Necesitas ayuda?» del panel lateral de esta ayuda y pulse "
+                            + "CONTACTAR. Tenga a mano la versión instalada, que aparece en el pie "
+                            + "del menú principal.")
+        }),
+        new SeccionAyuda("fa_book_open", "Guía general",
+                "Información básica para conocer y utilizar correctamente la aplicación.",
+                "Guía de uso", new ArticuloAyuda[]{
+            new ArticuloAyuda("¿Cómo navegar entre las pestañas?",
+                    "Toque los botones TRABAJADORES, ACREDITACIONES o EXPORTAR, o deslice el dedo "
+                            + "hacia la izquierda o la derecha sobre el contenido: el cambio es en bucle "
+                            + "entre las tres pestañas. En horizontal los botones se ocultan para ganar "
+                            + "espacio."),
+            new ArticuloAyuda("¿Cómo cambiar el tema de la aplicación?",
+                    "En el menú lateral, bajo el separador, use el selector OSCURO / AZUL. El tema "
+                            + "se guarda y la aplicación se vuelve a abrir conservando el menú desplegado."),
+            new ArticuloAyuda("¿Cómo guardar los cambios?",
+                    "En los formularios de trabajador y de acreditación pulse GUARDAR. Los campos "
+                            + "obligatorios se validan antes de escribir en la base de datos y el aviso "
+                            + "de confirmación indica si el registro se creó o se actualizó."),
+            new ArticuloAyuda("¿Cómo salir de la aplicación?",
+                    "Use SALIR en el menú lateral o la puerta roja del encabezado. Si hay una "
+                            + "exportación pendiente de elegir carpeta, termine antes ese paso para no "
+                            + "perder el archivo.")
+        }),
+        new SeccionAyuda("fa_layer_group", "Funciones del sistema",
+                "Consulta las herramientas, módulos y opciones disponibles.",
+                "Funciones y herramientas", new ArticuloAyuda[]{
+            new ArticuloAyuda("Trabajadores: ¿cómo crear o editar una ficha?",
+                    "En TRABAJADORES pulse + NUEVO TRABAJADOR y complete nombre y apellidos, NID y "
+                            + "cuenta. Para modificar, toque la fila o el lápiz; para borrar, mantenga "
+                            + "pulsada la fila o use el cubo. El buscador y el orden por columna se "
+                            + "conservan al volver."),
+            new ArticuloAyuda("Acreditaciones: ¿cómo registrar un importe?",
+                    "En ACREDITACIONES pulse + NUEVA ACREDITACIÓN y elija el trabajador, la cuenta "
+                            + "de 14 o 16 dígitos y el importe a acreditar. Puede filtrar por tipo de "
+                            + "cuenta y por rango de importe, ordenar por columna y usar MARCAR TODO "
+                            + "para seleccionar las filas visibles. + ACREDITAR TODOS LOS TRABAJADORES "
+                            + "genera una fila por cada ficha."),
+            new ArticuloAyuda("¿Cómo exportar los datos?",
+                    "En EXPORTAR elija el formato (DBF v1 de 3 columnas, DBF v2 de 5 columnas, XML, "
+                            + "CSV, XLSX o la base SQLite .db3) y pulse el botón de exportación. Puede "
+                            + "guardar en la carpeta del teléfono o compartir por correo, WhatsApp, Zapya "
+                            + "o Bluetooth. También hay ficha en PDF y listados imprimibles."),
+            new ArticuloAyuda("¿Cómo importar datos?",
+                    "Desde IMPORTAR DATOS seleccione un archivo CSV, XML, DBF, XLS, XLSX o DB3 "
+                            + "(no ZIP). El formato se detecta por el contenido, no por la extensión, "
+                            + "y al terminar se muestra cuántos registros se importaron y cuántos se "
+                            + "omitieron.")
+        }),
+        new SeccionAyuda("fa_wrench", "Solución de problemas",
+                "Soluciones para los inconvenientes más comunes.",
+                "Problemas frecuentes", new ArticuloAyuda[]{
+            new ArticuloAyuda("No aparecen los datos",
+                    "Compruebe el texto del buscador, el filtro de cuenta o de importe y la página del "
+                            + "listado: los filtros se conservan al cambiar de pestaña. Si el listado "
+                            + "está vacío, importe o cree los registros de nuevo."),
+            new ArticuloAyuda("No puedo guardar la exportación en Android 9 o anterior",
+                    "En versiones antiguas el archivo se escribe en la carpeta BancoAcred del "
+                            + "almacenamiento del teléfono. Verifique que la app tenga permiso de "
+                            + "almacenamiento y que quede espacio libre; el aviso final indica la ruta "
+                            + "exacta donde quedó el archivo."),
+            new ArticuloAyuda("El archivo no se importa",
+                    "Confirme que no es un ZIP y que el archivo tiene datos. Revise el resumen de la "
+                            + "importación: las filas sin NID o sin cuenta válida se omiten y se listan "
+                            + "con su motivo. Si el archivo está abierto en otro programa, ciérrelo y "
+                            + "vuelva a intentarlo."),
+            new ArticuloAyuda("El PDF no muestra el nombre del trabajador",
+                    "El nombre se busca por NID y por cuenta en el momento de generar el PDF. Si la "
+                            + "acreditación se creó con una cuenta o un NID que ya no existe en "
+                            + "TRABAJADORES, la columna muestra un guion. Corrija la ficha o vuelva a "
+                            + "acreditar."),
+            new ArticuloAyuda("No se detectan actualizaciones",
+                    "La consulta necesita conexión a Internet. Si el teléfono no tiene red se muestra "
+                            + "el aviso de sin conexión; vuelva a intentarlo desde ACTUALIZACIONES o "
+                            + "tocando el pie del menú lateral.")
+        }),
+        new SeccionAyuda("fa_shield_halved", "Seguridad y privacidad",
+                "Recomendaciones para proteger tu cuenta y la información.",
+                "Buenas prácticas", new ArticuloAyuda[]{
+            new ArticuloAyuda("¿Dónde se guardan los datos?",
+                    "Toda la información se guarda en una base SQLite dentro del teléfono. La "
+                            + "aplicación no envía trabajadores ni acreditaciones a ningún servidor; "
+                            + "solo consulta Internet para buscar versiones nuevas."),
+            new ArticuloAyuda("¿Cómo protejo la información?",
+                    "Use el bloqueo del teléfono, no deje la aplicación abierta en equipos ajenos y "
+                            + "trate los archivos exportados como información confidencial: contienen "
+                            + "NID, cuentas e importes."),
+            new ArticuloAyuda("¿Cómo hago una copia de seguridad?",
+                    "Exporte la base SQLite (.db3) desde EXPORTAR y guarde el archivo en un lugar "
+                            + "seguro. Para restaurarla, use IMPORTAR DATOS con ese mismo archivo; se "
+                            + "añaden los registros que falten."),
+            new ArticuloAyuda("¿Por qué debo cerrar la sesión?",
+                    "Al SALIR se cierra la base de datos y se descartan las listas temporales. Si el "
+                            + "teléfono es compartido, cierre la aplicación al terminar y use ELIMINAR "
+                            + "DATOS solo cuando realmente quiera borrar la información.")
+        })
+    };
+
+    private void mostrarAyuda() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        final PanelAyuda panel = new PanelAyuda(dialog);
+        dialog.setContentView(panel.construir());
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setDimAmount(0f);
+            ventana.setWindowAnimations(0);
+            ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        dialog.show();
+        if (ventana != null) {
+            ventana.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        panel.animarEntrada();
+    }
+
+    private final class PanelAyuda {
+        private final Dialog dialogo;
+        private final boolean compacto;
+        private final boolean muyCompacto;
+        private final List<LinearLayout> navs = new ArrayList<LinearLayout>();
+        private final List<ImageView> navIconos = new ArrayList<ImageView>();
+        private final List<TextView> navEtiquetas = new ArrayList<TextView>();
+        private final List<LinearLayout> articulos = new ArrayList<LinearLayout>();
+        private final List<String> textosArticulos = new ArrayList<String>();
+        private LinearLayout listaFaq;
+        private TextView tituloPagina;
+        private TextView descripcionPagina;
+        private TextView tituloFaq;
+        private TextView contador;
+        private EditText buscador;
+        private LinearLayout sinResultados;
+        private LinearLayout modal;
+        private int seccion = 0;
+
+        PanelAyuda(Dialog dialogo) {
+            this.dialogo = dialogo;
+            float densidad = getResources().getDisplayMetrics().density;
+            int anchoDp = (int) (getResources().getDisplayMetrics().widthPixels / densidad);
+            compacto = anchoDp < 750;
+            muyCompacto = anchoDp < 480;
+        }
+
+        View construir() {
+            FrameLayout overlay = new FrameLayout(MainActivity.this);
+            int margen = compacto ? 8 : 24;
+            int arriba = dp(margen) + alturaBarraSistema("status_bar_height");
+            int abajo = dp(margen) + alturaBarraSistema("navigation_bar_height");
+            overlay.setPadding(dp(margen), arriba, dp(margen), abajo);
+            overlay.setBackgroundColor(0x94000000);
+            overlay.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialogo.dismiss(); }
+            });
+
+            modal = new LinearLayout(MainActivity.this);
+            modal.setOrientation(LinearLayout.VERTICAL);
+            modal.setClickable(true);
+            modal.setBackground(tarjeta(0xF01D1D22, AY_BORDE, 22, 1));
+            modal.setElevation(dp(30));
+
+            overlay.addView(modal, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            // Cabecera
+            LinearLayout cabecera = new LinearLayout(MainActivity.this);
+            cabecera.setOrientation(LinearLayout.HORIZONTAL);
+            cabecera.setGravity(Gravity.CENTER_VERTICAL);
+            cabecera.setPadding(dp(compacto ? 12 : 24), 0, dp(compacto ? 12 : 24), 0);
+            modal.addView(cabecera, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(70)));
+
+            FrameLayout marcaIcono = new FrameLayout(MainActivity.this);
+            GradientDrawable gradienteMarca = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{AY_ACENTO, AY_INDIGO});
+            gradienteMarca.setCornerRadius(dp(12));
+            marcaIcono.setBackground(gradienteMarca);
+            ImageView glifoMarca = new ImageView(MainActivity.this);
+            Drawable dMarca = iconoColor(drawableId("fa_circle_question"), Color.WHITE);
+            if (dMarca != null) dMarca.setBounds(0, 0, dp(17), dp(17));
+            glifoMarca.setImageDrawable(dMarca);
+            glifoMarca.setScaleType(ImageView.ScaleType.CENTER);
+            marcaIcono.addView(glifoMarca, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
+            cabecera.addView(marcaIcono, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+            LinearLayout marcaTextos = new LinearLayout(MainActivity.this);
+            marcaTextos.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lpMarcaTextos = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpMarcaTextos.leftMargin = dp(13);
+            cabecera.addView(marcaTextos, lpMarcaTextos);
+
+            TextView tituloMarca = new TextView(MainActivity.this);
+            tituloMarca.setText("Centro de ayuda");
+            tituloMarca.setTextSize(16);
+            tituloMarca.setTypeface(null, android.graphics.Typeface.BOLD);
+            tituloMarca.setTextColor(Color.WHITE);
+            tituloMarca.setSingleLine(true);
+            tituloMarca.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            marcaTextos.addView(tituloMarca);
+
+            TextView subtituloMarca = new TextView(MainActivity.this);
+            subtituloMarca.setText("Asistencia y documentación");
+            subtituloMarca.setTextSize(12);
+            subtituloMarca.setTextColor(AY_SUAVE);
+            LinearLayout.LayoutParams lpSubmarca = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpSubmarca.topMargin = dp(3);
+            marcaTextos.addView(subtituloMarca, lpSubmarca);
+            if (muyCompacto) subtituloMarca.setVisibility(View.GONE);
+
+            LinearLayout acciones = new LinearLayout(MainActivity.this);
+            acciones.setOrientation(LinearLayout.HORIZONTAL);
+            acciones.setGravity(Gravity.CENTER_VERTICAL);
+            cabecera.addView(acciones, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            ImageButton btnMin = botonCabecera("fa_minus", false);
+            ImageButton btnCerrar = botonCabecera("fa_xmark", true);
+            btnMin.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialogo.dismiss(); }
+            });
+            btnCerrar.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialogo.dismiss(); }
+            });
+            acciones.addView(btnMin, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            acciones.addView(btnCerrar, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+            View lineaCabecera = new View(MainActivity.this);
+            lineaCabecera.setBackgroundColor(AY_BORDE);
+            modal.addView(lineaCabecera, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+            // Cuerpo
+            LinearLayout cuerpo = new LinearLayout(MainActivity.this);
+            cuerpo.setOrientation(LinearLayout.HORIZONTAL);
+            modal.addView(cuerpo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            // Sidebar
+            LinearLayout lateral = new LinearLayout(MainActivity.this);
+            lateral.setOrientation(LinearLayout.VERTICAL);
+            lateral.setBackground(ayudaFondoLateral());
+            lateral.setPadding(dp(compacto ? 7 : 14), dp(compacto ? 15 : 20),
+                    dp(compacto ? 7 : 14), dp(compacto ? 15 : 20));
+            cuerpo.addView(lateral, new LinearLayout.LayoutParams(
+                    dp(compacto ? 65 : 240), ViewGroup.LayoutParams.MATCH_PARENT));
+
+            if (!compacto) {
+                TextView etiquetaExplorar = new TextView(MainActivity.this);
+                etiquetaExplorar.setText("EXPLORAR");
+                etiquetaExplorar.setTextSize(11);
+                etiquetaExplorar.setTypeface(null, android.graphics.Typeface.BOLD);
+                etiquetaExplorar.setTextColor(0xFF81818B);
+                etiquetaExplorar.setLetterSpacing(0.1f);
+                LinearLayout.LayoutParams lpExpl = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpExpl.leftMargin = dp(12);
+                lpExpl.bottomMargin = dp(12);
+                lateral.addView(etiquetaExplorar, lpExpl);
+            }
+
+            for (int i = 0; i < SECCIONES_AYUDA.length; i++) {
+                final int indice = i;
+                SeccionAyuda s = SECCIONES_AYUDA[i];
+                LinearLayout item = new LinearLayout(MainActivity.this);
+                item.setOrientation(LinearLayout.HORIZONTAL);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(dp(compacto ? 5 : 12), dp(compacto ? 13 : 12),
+                        dp(compacto ? 5 : 12), dp(compacto ? 13 : 12));
+                item.setClickable(true);
+                item.setBackground(ayudaFondoNav(false));
+                item.setContentDescription(s.titulo);
+                LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpItem.bottomMargin = dp(4);
+                lateral.addView(item, lpItem);
+
+                ImageView icono = new ImageView(MainActivity.this);
+                Drawable di = iconoColor(drawableId(s.icono), AY_NAV);
+                if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+                icono.setImageDrawable(di);
+                icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(20), dp(15));
+                item.addView(icono, lpIcono);
+
+                TextView etiqueta = new TextView(MainActivity.this);
+                if (!compacto) {
+                    etiqueta.setText(s.titulo);
+                    etiqueta.setTextSize(14);
+                    etiqueta.setTextColor(AY_NAV);
+                    etiqueta.setSingleLine(true);
+                    etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(0,
+                            ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    lpEt.leftMargin = dp(12);
+                    item.addView(etiqueta, lpEt);
+                } else {
+                    etiqueta.setVisibility(View.GONE);
+                    item.addView(etiqueta, new LinearLayout.LayoutParams(0, 0));
+                }
+
+                item.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { mostrar(indice); }
+                });
+                efectoNavPresionado(item);
+                navs.add(item);
+                navIconos.add(icono);
+                navEtiquetas.add(etiqueta);
+            }
+
+            // Espacio flexible + tarjeta de soporte
+            lateral.addView(new View(MainActivity.this),
+                    new LinearLayout.LayoutParams(1, 0, 1f));
+
+            if (!compacto) {
+                LinearLayout soporte = new LinearLayout(MainActivity.this);
+                soporte.setOrientation(LinearLayout.VERTICAL);
+                soporte.setPadding(dp(14), dp(14), dp(14), dp(14));
+                GradientDrawable fondoSoporte = new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        new int[]{0x213B82F6, 0x176366F1});
+                fondoSoporte.setCornerRadius(dp(14));
+                fondoSoporte.setStroke(dp(1), 0x2660A5FA);
+                soporte.setBackground(fondoSoporte);
+                lateral.addView(soporte, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                ImageView iconoSoporte = new ImageView(MainActivity.this);
+                Drawable ds = iconoColor(drawableId("fa_headset"), AY_ACENTO);
+                if (ds != null) ds.setBounds(0, 0, dp(15), dp(15));
+                iconoSoporte.setImageDrawable(ds);
+                iconoSoporte.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams lpIS = new LinearLayout.LayoutParams(dp(20), dp(15));
+                lpIS.bottomMargin = dp(10);
+                soporte.addView(iconoSoporte, lpIS);
+
+                TextView tituloSoporte = new TextView(MainActivity.this);
+                tituloSoporte.setText("¿Necesitas ayuda?");
+                tituloSoporte.setTextSize(13);
+                tituloSoporte.setTypeface(null, android.graphics.Typeface.BOLD);
+                tituloSoporte.setTextColor(Color.WHITE);
+                LinearLayout.LayoutParams lpTS = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpTS.bottomMargin = dp(7);
+                soporte.addView(tituloSoporte, lpTS);
+
+                TextView textoSoporte = new TextView(MainActivity.this);
+                textoSoporte.setText("Contacta con nuestro equipo de soporte.");
+                textoSoporte.setTextSize(12);
+                textoSoporte.setTextColor(AY_SUAVE);
+                textoSoporte.setLineSpacing(0, 1.5f);
+                LinearLayout.LayoutParams lpXs = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpXs.bottomMargin = dp(12);
+                soporte.addView(textoSoporte, lpXs);
+
+                LinearLayout enlace = new LinearLayout(MainActivity.this);
+                enlace.setOrientation(LinearLayout.HORIZONTAL);
+                enlace.setGravity(Gravity.CENTER_VERTICAL);
+                enlace.setClickable(true);
+                TextView textoEnlace = new TextView(MainActivity.this);
+                textoEnlace.setText("Contactar");
+                textoEnlace.setTextSize(12);
+                textoEnlace.setTextColor(0xFF93C5FD);
+                enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ImageView flechaEnlace = new ImageView(MainActivity.this);
+                Drawable de = iconoColor(drawableId("fa_arrow_right"), 0xFF93C5FD);
+                if (de != null) de.setBounds(0, 0, dp(12), dp(12));
+                flechaEnlace.setImageDrawable(de);
+                flechaEnlace.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams lpFe = new LinearLayout.LayoutParams(dp(12), dp(12));
+                lpFe.leftMargin = dp(5);
+                enlace.addView(flechaEnlace, lpFe);
+                enlace.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        dialogo.dismiss();
+                        avisoModal("SOPORTE", "Unicornio Software Cuba®",
+                                "Franklin Ramos Lamadrid (Kaky°)\nCEO Unicornio Software Cuba®\n\n"
+                                        + "Para soporte técnico contacte con el proveedor de su instalación "
+                                        + "y adjunte la versión " + AppInfo.versionCompleta(MainActivity.this)
+                                        + ".");
+                    }
+                });
+                soporte.addView(enlace, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
+            // Contenido
+            ScrollView scroll = new ScrollView(MainActivity.this);
+            scroll.setFillViewport(false);
+            scroll.setVerticalScrollBarEnabled(true);
+            scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+            scroll.setScrollBarSize(dp(6));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                scroll.setVerticalScrollbarThumbDrawable(tarjeta(0x26FFFFFF, 0, 3, 0));
+            }
+            scroll.setPadding(dp(compacto ? 18 : 32), dp(compacto ? 22 : 28),
+                    dp(compacto ? 18 : 32), dp(compacto ? 18 : 32));
+            scroll.setClipToPadding(false);
+            cuerpo.addView(scroll, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+            LinearLayout contenido = new LinearLayout(MainActivity.this);
+            contenido.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(contenido, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // Bienvenida
+            LinearLayout bienvenida = new LinearLayout(MainActivity.this);
+            bienvenida.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lpBien = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpBien.bottomMargin = dp(26);
+            contenido.addView(bienvenida, lpBien);
+
+            tituloPagina = new TextView(MainActivity.this);
+            tituloPagina.setTextSize(compacto ? 22 : 27);
+            tituloPagina.setTypeface(null, android.graphics.Typeface.BOLD);
+            tituloPagina.setTextColor(AY_TEXTO);
+            tituloPagina.setLetterSpacing(-0.02f);
+            bienvenida.addView(tituloPagina, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            descripcionPagina = new TextView(MainActivity.this);
+            descripcionPagina.setTextSize(14);
+            descripcionPagina.setTextColor(AY_SUAVE);
+            descripcionPagina.setLineSpacing(0, 1.6f);
+            LinearLayout.LayoutParams lpDesc = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpDesc.topMargin = dp(10);
+            bienvenida.addView(descripcionPagina, lpDesc);
+
+            // Buscador
+            FrameLayout cajaBusqueda = new FrameLayout(MainActivity.this);
+            cajaBusqueda.setBackground(tarjeta(0x0BFFFFFF, 0x1AFFFFFF, 12, 1));
+            LinearLayout.LayoutParams lpBusq = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+            lpBusq.topMargin = dp(24);
+            lpBusq.bottomMargin = dp(24);
+            contenido.addView(cajaBusqueda, lpBusq);
+
+            ImageView lupa = new ImageView(MainActivity.this);
+            Drawable dl = iconoColor(drawableId("fa_magnifying_glass"), 0xFF8C8C96);
+            if (dl != null) dl.setBounds(0, 0, dp(15), dp(15));
+            lupa.setImageDrawable(dl);
+            lupa.setScaleType(ImageView.ScaleType.CENTER);
+            FrameLayout.LayoutParams lpLupa = new FrameLayout.LayoutParams(dp(15), dp(15));
+            lpLupa.leftMargin = dp(16);
+            lpLupa.gravity = Gravity.CENTER_VERTICAL;
+            cajaBusqueda.addView(lupa, lpLupa);
+
+            buscador = new EditText(MainActivity.this);
+            buscador.setBackground(null);
+            buscador.setHint("Buscar ayuda, funciones o preguntas...");
+            buscador.setHintTextColor(0xFF81818B);
+            buscador.setTextColor(Color.WHITE);
+            buscador.setTextSize(14);
+            buscador.setSingleLine(true);
+            buscador.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            buscador.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+            buscador.setPadding(dp(45), 0, dp(45), 0);
+            cajaBusqueda.addView(buscador, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            if (!compacto) {
+                TextView atajo = new TextView(MainActivity.this);
+                atajo.setText("ESC");
+                atajo.setTextSize(11);
+                atajo.setTextColor(0xFF81818B);
+                atajo.setBackground(tarjeta(Color.TRANSPARENT, AY_BORDE, 5, 1));
+                atajo.setPadding(dp(7), dp(4), dp(7), dp(4));
+                FrameLayout.LayoutParams lpAtajo = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpAtajo.rightMargin = dp(12);
+                lpAtajo.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+                cajaBusqueda.addView(atajo, lpAtajo);
+            }
+
+            buscador.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override public void onFocusChange(View v, boolean hasFocus) {
+                    cajaBusqueda.setBackground(tarjeta(
+                            hasFocus ? 0x0B60A5FA : 0x0BFFFFFF,
+                            hasFocus ? AY_ACENTO : 0x1AFFFFFF, 12, 1));
+                }
+            });
+            buscador.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
+                @Override public void onTextChanged(CharSequence s, int st, int b, int c) { filtrar(s.toString()); }
+                @Override public void afterTextChanged(android.text.Editable s) { }
+            });
+
+            // Tarjetas rapidas
+            LinearLayout rejilla = new LinearLayout(MainActivity.this);
+            rejilla.setOrientation(compacto ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams lpRej = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpRej.bottomMargin = dp(28);
+            contenido.addView(rejilla, lpRej);
+
+            View c1 = tarjetaRapida("fa_book_open", "Guía de uso", "Aprende a utilizar el sistema.", 1);
+            View c2 = tarjetaRapida("fa_bolt", "Funciones", "Descubre herramientas y opciones.", 2);
+            View c3 = tarjetaRapida("fa_circle_exclamation", "Soluciones", "Resuelve problemas frecuentes.", 3);
+            if (compacto) {
+                rejilla.addView(c1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                rejilla.addView(c2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                rejilla.addView(c3, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                rejilla.addView(c1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                rejilla.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                rejilla.addView(c3, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            }
+
+            // Titulo de seccion + contador
+            LinearLayout tituloSeccion = new LinearLayout(MainActivity.this);
+            tituloSeccion.setOrientation(LinearLayout.HORIZONTAL);
+            tituloSeccion.setGravity(Gravity.CENTER_VERTICAL);
+            tituloSeccion.setPadding(0, 0, 0, dp(14));
+            contenido.addView(tituloSeccion, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            tituloFaq = new TextView(MainActivity.this);
+            tituloFaq.setTextSize(16);
+            tituloFaq.setTypeface(null, android.graphics.Typeface.BOLD);
+            tituloFaq.setTextColor(AY_TEXTO);
+            tituloSeccion.addView(tituloFaq, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            contador = new TextView(MainActivity.this);
+            contador.setTextSize(12);
+            contador.setTextColor(AY_SUAVE);
+            tituloSeccion.addView(contador, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            listaFaq = new LinearLayout(MainActivity.this);
+            listaFaq.setOrientation(LinearLayout.VERTICAL);
+            contenido.addView(listaFaq, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            sinResultados = new LinearLayout(MainActivity.this);
+            sinResultados.setOrientation(LinearLayout.VERTICAL);
+            sinResultados.setGravity(Gravity.CENTER);
+            sinResultados.setPadding(dp(30), dp(30), dp(30), dp(30));
+            sinResultados.setVisibility(View.GONE);
+            ImageView lupaVacia = new ImageView(MainActivity.this);
+            Drawable dv = iconoColor(drawableId("fa_magnifying_glass"), AY_SUAVE);
+            if (dv != null) dv.setBounds(0, 0, dp(25), dp(25));
+            lupaVacia.setImageDrawable(dv);
+            lupaVacia.setScaleType(ImageView.ScaleType.CENTER);
+            LinearLayout.LayoutParams lpLv = new LinearLayout.LayoutParams(dp(25), dp(25));
+            lpLv.bottomMargin = dp(12);
+            lpLv.gravity = Gravity.CENTER_HORIZONTAL;
+            sinResultados.addView(lupaVacia, lpLv);
+            TextView textoVacio = new TextView(MainActivity.this);
+            textoVacio.setText("No se encontraron resultados.");
+            textoVacio.setTextSize(14);
+            textoVacio.setTextColor(AY_SUAVE);
+            textoVacio.setGravity(Gravity.CENTER);
+            sinResultados.addView(textoVacio, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView subVacio = new TextView(MainActivity.this);
+            subVacio.setText("Prueba con otros términos de búsqueda.");
+            subVacio.setTextSize(12);
+            subVacio.setTextColor(AY_SUAVE);
+            subVacio.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lpSv = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpSv.topMargin = dp(4);
+            sinResultados.addView(subVacio, lpSv);
+            contenido.addView(sinResultados, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // Pie
+            View lineaPie = new View(MainActivity.this);
+            lineaPie.setBackgroundColor(AY_BORDE);
+            modal.addView(lineaPie, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+            LinearLayout pie = new LinearLayout(MainActivity.this);
+            pie.setOrientation(LinearLayout.HORIZONTAL);
+            pie.setGravity(Gravity.CENTER_VERTICAL);
+            pie.setPadding(dp(compacto ? 12 : 24), dp(8), dp(compacto ? 12 : 24), dp(8));
+            modal.addView(pie, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout estado = new LinearLayout(MainActivity.this);
+            estado.setOrientation(LinearLayout.HORIZONTAL);
+            estado.setGravity(Gravity.CENTER_VERTICAL);
+            pie.addView(estado, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            FrameLayout punto = new FrameLayout(MainActivity.this);
+            GradientDrawable aroPunto = new GradientDrawable();
+            aroPunto.setShape(GradientDrawable.OVAL);
+            aroPunto.setColor(0x404ADE80);
+            punto.setBackground(aroPunto);
+            punto.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+            punto.setElevation(dp(0));
+            View puntoInterior = new View(MainActivity.this);
+            GradientDrawable interior = new GradientDrawable();
+            interior.setShape(GradientDrawable.OVAL);
+            interior.setColor(0xFF4ADE80);
+            puntoInterior.setBackground(interior);
+            FrameLayout.LayoutParams lpPi = new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.CENTER);
+            punto.addView(puntoInterior, lpPi);
+            estado.addView(punto, new LinearLayout.LayoutParams(dp(11), dp(11)));
+
+            TextView textoEstado = new TextView(MainActivity.this);
+            textoEstado.setText("Sistema de ayuda disponible");
+            textoEstado.setTextSize(12);
+            textoEstado.setTextColor(AY_SUAVE);
+            LinearLayout.LayoutParams lpTe = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpTe.leftMargin = dp(8);
+            estado.addView(textoEstado, lpTe);
+
+            LinearLayout accionesPie = new LinearLayout(MainActivity.this);
+            accionesPie.setOrientation(LinearLayout.HORIZONTAL);
+            pie.addView(accionesPie, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            if (!muyCompacto) {
+                TextView btnInicio = botonPie("Inicio");
+                btnInicio.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { mostrar(0); }
+                });
+                LinearLayout.LayoutParams lpBi = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpBi.rightMargin = dp(8);
+                accionesPie.addView(btnInicio, lpBi);
+            }
+            TextView btnCerrarPie = botonPie("Cerrar");
+            btnCerrarPie.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialogo.dismiss(); }
+            });
+            accionesPie.addView(btnCerrarPie, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            mostrar(0);
+            return overlay;
+        }
+
+        private int alturaBarraSistema(String nombre) {
+            int id = getResources().getIdentifier(nombre, "dimen", "android");
+            return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
+        }
+
+        private ImageButton botonCabecera(String icono, boolean cerrar) {
+            ImageButton b = new ImageButton(MainActivity.this);
+            Drawable d = iconoColor(drawableId(icono), 0xFFB7B7C1);
+            if (d != null) d.setBounds(0, 0, dp(16), dp(16));
+            b.setImageDrawable(d);
+            b.setScaleType(ImageView.ScaleType.CENTER);
+            b.setPadding(dp(9), dp(9), dp(9), dp(9));
+            StateListDrawable estados = new StateListDrawable();
+            int colorPresionado = cerrar ? 0x40E5484D : 0x17FFFFFF;
+            estados.addState(new int[]{android.R.attr.state_pressed},
+                    tarjeta(colorPresionado, 0, 10, 0));
+            estados.addState(new int[]{}, tarjeta(Color.TRANSPARENT, 0, 10, 0));
+            b.setBackground(estados);
+            return b;
+        }
+
+        private View tarjetaRapida(String icono, String titulo, String texto, final int destino) {
+            LinearLayout tarjeta = new LinearLayout(MainActivity.this);
+            tarjeta.setOrientation(compacto ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            tarjeta.setGravity(compacto ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+            tarjeta.setPadding(dp(17), dp(17), dp(17), dp(17));
+            tarjeta.setBackground(tarjeta(0x09FFFFFF, AY_BORDE, 14, 1));
+            tarjeta.setClickable(true);
+            LinearLayout.LayoutParams lpT = new LinearLayout.LayoutParams(
+                    compacto ? ViewGroup.LayoutParams.MATCH_PARENT : 0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    compacto ? 0f : 1f);
+            if (compacto) lpT.bottomMargin = dp(12);
+            else lpT.rightMargin = dp(12);
+
+            FrameLayout cajaIcono = new FrameLayout(MainActivity.this);
+            cajaIcono.setBackground(tarjeta(0x1F60A5FA, 0, 10, 0));
+            ImageView i = new ImageView(MainActivity.this);
+            Drawable di = iconoColor(drawableId(icono), AY_ACENTO);
+            if (di != null) di.setBounds(0, 0, dp(16), dp(16));
+            i.setImageDrawable(di);
+            i.setScaleType(ImageView.ScaleType.CENTER);
+            cajaIcono.addView(i, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+            LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(35), dp(35));
+            if (compacto) lpIcono.rightMargin = dp(13);
+            else lpIcono.bottomMargin = dp(13);
+            tarjeta.addView(cajaIcono, lpIcono);
+
+            LinearLayout textos = new LinearLayout(MainActivity.this);
+            textos.setOrientation(LinearLayout.VERTICAL);
+            TextView h = new TextView(MainActivity.this);
+            h.setText(titulo);
+            h.setTextSize(13);
+            h.setTypeface(null, android.graphics.Typeface.BOLD);
+            h.setTextColor(AY_TEXTO);
+            textos.addView(h, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView p = new TextView(MainActivity.this);
+            p.setText(texto);
+            p.setTextSize(12);
+            p.setTextColor(AY_SUAVE);
+            p.setLineSpacing(0, 1.5f);
+            LinearLayout.LayoutParams lpP = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpP.topMargin = dp(7);
+            textos.addView(p, lpP);
+            tarjeta.addView(textos, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            tarjeta.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { mostrar(destino); }
+            });
+            efectoNavPresionado(tarjeta);
+            tarjeta.setLayoutParams(lpT);
+            return tarjeta;
+        }
+
+        private TextView botonPie(String texto) {
+            TextView b = new TextView(MainActivity.this);
+            b.setText(texto);
+            b.setTextSize(12);
+            b.setTextColor(0xFFC5C5CE);
+            b.setPadding(dp(12), dp(8), dp(12), dp(8));
+            StateListDrawable estados = new StateListDrawable();
+            estados.addState(new int[]{android.R.attr.state_pressed},
+                    tarjeta(0x12FFFFFF, AY_BORDE, 8, 1));
+            estados.addState(new int[]{}, tarjeta(Color.TRANSPARENT, AY_BORDE, 8, 1));
+            b.setBackground(estados);
+            b.setClickable(true);
+            efectoNavPresionado(b);
+            return b;
+        }
+
+        private void mostrar(int indice) {
+            seccion = indice;
+            SeccionAyuda s = SECCIONES_AYUDA[indice];
+            tituloPagina.setText(s.titulo);
+            descripcionPagina.setText(s.descripcion);
+            tituloFaq.setText(s.tituloFaq);
+            if (buscador != null) buscador.setText("");
+            listaFaq.removeAllViews();
+            articulos.clear();
+            textosArticulos.clear();
+            for (ArticuloAyuda a : s.articulos) {
+                listaFaq.addView(filaFaq(a));
+            }
+            for (int i = 0; i < navs.size(); i++) {
+                boolean activo = i == indice;
+                navs.get(i).setActivated(activo);
+                navs.get(i).setBackground(ayudaFondoNav(activo));
+                int color = activo ? AY_ACENTO : AY_NAV;
+                Drawable di = iconoColor(drawableId(SECCIONES_AYUDA[i].icono), color);
+                if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+                navIconos.get(i).setImageDrawable(di);
+                if (navEtiquetas.get(i).getVisibility() != View.GONE) {
+                    navEtiquetas.get(i).setTextColor(activo ? Color.WHITE : AY_NAV);
+                    navEtiquetas.get(i).setTypeface(null,
+                            activo ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                }
+            }
+            filtrar("");
+        }
+
+        private Drawable ayudaFondoNav(boolean activo) {
+            GradientDrawable d = new GradientDrawable();
+            d.setCornerRadius(dp(10));
+            d.setColor(activo ? 0x2160A5FA : Color.TRANSPARENT);
+            d.setStroke(dp(1), activo ? 0x2E60A5FA : Color.TRANSPARENT);
+            return d;
+        }
+
+        private LinearLayout filaFaq(ArticuloAyuda a) {
+            final LinearLayout item = new LinearLayout(MainActivity.this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setBackground(tarjeta(0x06FFFFFF, AY_BORDE, 12, 1));
+            LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpItem.bottomMargin = dp(9);
+            item.setLayoutParams(lpItem);
+
+            final LinearLayout pregunta = new LinearLayout(MainActivity.this);
+            pregunta.setOrientation(LinearLayout.HORIZONTAL);
+            pregunta.setGravity(Gravity.CENTER_VERTICAL);
+            pregunta.setPadding(dp(16), dp(16), dp(16), dp(16));
+            pregunta.setClickable(true);
+            item.addView(pregunta, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView t = new TextView(MainActivity.this);
+            t.setText(a.pregunta);
+            t.setTextSize(13);
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setTextColor(AY_TEXTO);
+            t.setLineSpacing(0, 1.4f);
+            pregunta.addView(t, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            final ImageView flecha = new ImageView(MainActivity.this);
+            Drawable df = iconoColor(drawableId("fa_chevron_down"), AY_ICONO);
+            if (df != null) df.setBounds(0, 0, dp(12), dp(12));
+            flecha.setImageDrawable(df);
+            flecha.setScaleType(ImageView.ScaleType.CENTER);
+            LinearLayout.LayoutParams lpFlecha = new LinearLayout.LayoutParams(dp(12), dp(12));
+            lpFlecha.leftMargin = dp(15);
+            pregunta.addView(flecha, lpFlecha);
+
+            final TextView respuesta = new TextView(MainActivity.this);
+            respuesta.setText(a.respuesta);
+            respuesta.setTextSize(13);
+            respuesta.setTextColor(0xFFA8A8B2);
+            respuesta.setLineSpacing(0, 1.75f);
+            respuesta.setPadding(dp(16), 0, dp(16), dp(16));
+            respuesta.setVisibility(View.GONE);
+            item.addView(respuesta, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            item.setTag(new View[]{flecha, respuesta});
+            pregunta.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    boolean abierto = respuesta.getVisibility() == View.VISIBLE;
+                    for (int i = 0; i < articulos.size(); i++) {
+                        cerrarFaq(articulos.get(i));
+                    }
+                    if (!abierto) {
+                        respuesta.setVisibility(View.VISIBLE);
+                        respuesta.setAlpha(0f);
+                        respuesta.animate().alpha(1f).setDuration(200).start();
+                        flecha.animate().rotation(180f).setDuration(200).start();
+                        flecha.setColorFilter(AY_ACENTO, PorterDuff.Mode.SRC_IN);
+                    }
+                }
+            });
+
+            articulos.add(item);
+            textosArticulos.add(a.pregunta + " " + a.respuesta);
+            return item;
+        }
+
+        private void cerrarFaq(LinearLayout item) {
+            Object etiqueta = item.getTag();
+            if (!(etiqueta instanceof View[])) return;
+            View[] partes = (View[]) etiqueta;
+            partes[1].setVisibility(View.GONE);
+            partes[0].animate().rotation(0f).setDuration(200).start();
+            ((ImageView) partes[0]).setColorFilter(AY_ICONO, PorterDuff.Mode.SRC_IN);
+        }
+
+        private void filtrar(String consulta) {
+            String q = normalizar(consulta);
+            int visibles = 0;
+            for (int i = 0; i < articulos.size(); i++) {
+                boolean coincide = q.isEmpty() || normalizar(textosArticulos.get(i)).contains(q);
+                articulos.get(i).setVisibility(coincide ? View.VISIBLE : View.GONE);
+                if (coincide) visibles++;
+            }
+            sinResultados.setVisibility(visibles == 0 ? View.VISIBLE : View.GONE);
+            contador.setText(visibles + (visibles == 1 ? " resultado" : " resultados"));
+        }
+
+        private String normalizar(String t) {
+            String base = java.text.Normalizer.normalize(t == null ? "" : t,
+                    java.text.Normalizer.Form.NFD);
+            return base.replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                    .toLowerCase(java.util.Locale.ROOT);
+        }
+
+        private Drawable ayudaFondoLateral() {
+            return new Drawable() {
+                private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+                @Override public void draw(Canvas canvas) {
+                    Rect b = getBounds();
+                    pintura.setColor(0x05FFFFFF);
+                    canvas.drawRect(b.left, b.top, b.right, b.bottom, pintura);
+                    pintura.setColor(AY_BORDE);
+                    canvas.drawRect(b.right - 1, b.top, b.right, b.bottom, pintura);
+                }
+                @Override public void setAlpha(int alpha) { pintura.setAlpha(alpha); invalidateSelf(); }
+                @Override public void setColorFilter(ColorFilter cf) {
+                    pintura.setColorFilter(cf); invalidateSelf();
+                }
+                @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+            };
+        }
+
+        void animarEntrada() {
+            if (modal == null) return;
+            modal.setAlpha(0f);
+            modal.setScaleX(0.96f);
+            modal.setScaleY(0.96f);
+            modal.setTranslationY(dp(15));
+            modal.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(300).setInterpolator(new DecelerateInterpolator()).start();
+        }
     }
 
     /** Abre el selector sin filtrar por extensión: el formato se detecta por el contenido. */

@@ -1,3 +1,11 @@
+## BancoAcred 1.0.5 (b9)
+
+El número **b9** indica la novena compilación dentro de la versión 1.0.5.
+
+- **Centro de ayuda**: el menú lateral estrena la opción **AYUDA**, que abre un modal con guía general, funciones, solución de problemas y seguridad, buscador y preguntas frecuentes.
+- Explica cómo usar **Trabajadores**, **Acreditaciones**, **EXPORTAR**, **IMPORTAR DATOS** y **ELIMINAR DATOS**, además de consejos para guardar archivos en Android 9 o anterior y para hacer copias de seguridad.
+- Incluye todo lo de **b8**: deslizamiento entre pestañas en bucle y el nombre del trabajador en el PDF de acreditación.
+
 ## BancoAcred 1.0.5 (b8)
 
 Esta es la versión más reciente. El número **b8** indica la octava compilación dentro de la versión 1.0.5.
