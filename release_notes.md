@@ -1,6 +1,15 @@
+## BancoAcred 1.0.5 (b8)
+
+Esta es la versión más reciente. El número **b8** indica la octava compilación dentro de la versión 1.0.5.
+
+- **Desliza para cambiar de pestaña**: desliza el dedo a la izquierda o a la derecha en cualquier parte de la pantalla y pasa por **Trabajadores → Acreditaciones → Exportar → Trabajadores**, en bucle.
+- El gesto no cambia de pestaña mientras estás en **Acreditar todos los trabajadores** ni con el menú lateral abierto.
+- El **PDF de acreditación** ya trae el **nombre y apellidos** de cada trabajador, buscado por carné de identidad y, si no aparece, por número de cuenta.
+- Incluye todo lo de **b7**: **MARCAR TODO** con color distinto a **COMPARTIR** y el subtítulo **OPERACIONES** del menú lateral.
+
 ## BancoAcred 1.0.5 (b7)
 
-Esta es la versión más reciente. El número **b7** indica la séptima compilación dentro de la versión 1.0.5.
+El número **b7** indica la séptima compilación dentro de la versión 1.0.5.
 
 - **MARCAR TODO** y **COMPARTIR** ya no se ven del mismo color en la barra de selección de **EXPORTAR**: **MARCAR TODO** toma el acento del tema contrario (verde en **AZUL**, azul en **OSCURO**).
 - El **menú lateral** tiene el subtítulo **OPERACIONES** sobre **Trabajadores** y **Acreditaciones**.

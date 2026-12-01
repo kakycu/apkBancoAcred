@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 8 (v1.0.5-b8)
+
+- **Cambiar de pestaña deslizando**: un deslizamiento horizontal en cualquier parte de la pantalla pasa de **Trabajadores** a **Acreditaciones**, de ahí a **Exportar** y de **Exportar** vuelve a **Trabajadores**, en bucle y en los dos sentidos (a la izquierda avanza, a la derecha retrocede).
+- El gesto se ignora en **Acreditar todos los trabajadores** y con el menú lateral abierto, para no perder lo que se está escribiendo; los desplazamientos verticales de las listas siguen funcionando igual.
+- El **PDF del listado de acreditación** incluye ahora el **nombre y apellidos** del trabajador de cada fila, buscado por el **carné de identidad** y, si no coincide, por el **número de cuenta**; si no hay trabajador asociado muestra `—`. También sale así en `nomina_listado.pdf` dentro del ZIP.
+- Incluye todo lo de **b7**: **MARCAR TODO** con el acento contrario a **COMPARTIR** y el subtítulo **OPERACIONES** del menú lateral.
+
 ## 1.0.5 — compilación 7 (v1.0.5-b7)
 
 - En la barra de **acciones rápidas** de la selección de archivos en **EXPORTAR**, **MARCAR TODO** deja de tener el mismo color que **COMPARTIR**: usa el acento del tema contrario (verde en el tema **AZUL** y azul en el tema **OSCURO**), así los dos botones se distinguen a simple vista.

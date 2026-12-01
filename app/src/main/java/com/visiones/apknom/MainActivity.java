@@ -60,6 +60,7 @@ import android.text.style.StyleSpan;
 import android.text.method.DigitsKeyListener;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -124,6 +125,8 @@ public class MainActivity extends Activity {
     // Tema activo: la cabecera del menú lateral cambia de tono con él.
     private boolean temaAzul = true;
     private int pantalla = 0;
+    /** Detector de los deslizamientos horizontales que cambian de pestaña. */
+    private GestureDetector gestosDeslizar;
     private boolean acreditacionRapida = false;
     // Se ejecuta cuando cambia el alto ocupado por el teclado (acreditación rápida).
     private Runnable alCambiarInsetTeclado;
@@ -5040,6 +5043,60 @@ public class MainActivity extends Activity {
                 getSystemService(INPUT_METHOD_SERVICE);
         if (teclado != null) {
             teclado.hideSoftInputFromWindow(foco.getWindowToken(), 0);
+        }
+    }
+
+    /**
+     * Detecta los deslizamientos horizontales de toda la pantalla para pasar de
+     * pestaña. Se engancha aquí, en la actividad, porque los toques llegan a los
+     * hijos (listas, botones) y un OnTouchListener en la raíz nunca los vería; así
+     * solo se observa el gesto y no se roba el toque a los controles.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent evento) {
+        if (gestosDeslizar == null) {
+            gestosDeslizar = new GestureDetector(this,
+                    new GestureDetector.SimpleOnGestureListener() {
+                        @Override
+                        public boolean onFling(MotionEvent desde, MotionEvent hasta,
+                                               float velocidadX, float velocidadY) {
+                            return cambiarTabConDeslizamiento(desde, hasta,
+                                    velocidadX, velocidadY);
+                        }
+                    });
+        }
+        if (contenido != null) gestosDeslizar.onTouchEvent(evento);
+        return super.dispatchTouchEvent(evento);
+    }
+
+    /**
+     * Pasa a la pestaña siguiente o anterior en bucle (Trabajadores →
+     * Acreditaciones → Exportar → Trabajadores). Devuelve si el gesto se usó.
+     */
+    private boolean cambiarTabConDeslizamiento(MotionEvent desde, MotionEvent hasta,
+                                               float velocidadX, float velocidadY) {
+        if (desde == null || hasta == null) return false;
+        // En Acreditar todos se está editando: el deslizamiento no cambia de pestaña.
+        if (acreditacionRapida || menuDialog != null) return false;
+        float dx = hasta.getX() - desde.getX();
+        float dy = hasta.getY() - desde.getY();
+        // Debe ser un gesto claramente horizontal y con recorrido suficiente.
+        if (Math.abs(dx) < dp(64)) return false;
+        if (Math.abs(dx) < Math.abs(dy) * 1.5f) return false;
+        if (Math.abs(velocidadX) < 200) return false;
+        abrirTabEnBucle(dx < 0 ? 1 : -1);
+        return true;
+    }
+
+    /** Abre la pestaña anterior (-1) o siguiente (+1) dando la vuelta a la lista. */
+    private void abrirTabEnBucle(int paso) {
+        int destino = ((pantalla + paso) % 3 + 3) % 3;
+        if (destino == 1) {
+            mostrarAcreditaciones();
+        } else if (destino == 2) {
+            mostrarExportar();
+        } else {
+            mostrarTrabajadores();
         }
     }
 

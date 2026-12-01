@@ -482,6 +482,10 @@ public final class Exporters {
 
         Rect barra = new Rect(margen, 0, ancho - margen, 0);
 
+        // El nombre no viene en la acreditación: se busca en los trabajadores por
+        // el carné de identidad y, si no coincide, por el número de cuenta.
+        Map<String, String> nombres = nombresTrabajadores(ctx);
+
         int numPagina = 1;
         PdfDocument.Page pagina = doc.startPage(new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
         Canvas c = pagina.getCanvas();
@@ -525,8 +529,10 @@ public final class Exporters {
             }
             Acreditacion a = rows.get(i);
             c.drawText(String.valueOf(i + 1), margen, y, cuerpoPaint);
-            c.drawText(nulo(a.ci), margen + 90, y, cuerpoPaint);
-            c.drawText(nulo(a.cuenta), margen + 330, y, cuerpoPaint);
+            c.drawText(recortarTexto(nombreAcreditacion(nombres, a), 390, cuerpoPaint),
+                    margen + 60, y, cuerpoPaint);
+            c.drawText(nulo(a.ci), margen + 470, y, cuerpoPaint);
+            c.drawText(nulo(a.cuenta), margen + 660, y, cuerpoPaint);
             String imp = importe2(a.importe);
             Paint derecha = new Paint(cuerpoPaint);
             derecha.setTextAlign(Paint.Align.RIGHT);
@@ -699,11 +705,45 @@ public final class Exporters {
         fondo.setColor(Color.rgb(25, 55, 85));
         c.drawRect(barra, fondo);
         c.drawText("No.", margen + 6, y + 4, p);
-        c.drawText("NID (CI)", margen + 90, y + 4, p);
-        c.drawText("CUENTA", margen + 330, y + 4, p);
+        c.drawText("NOMBRE Y APELLIDOS", margen + 60, y + 4, p);
+        c.drawText("NID (CI)", margen + 470, y + 4, p);
+        c.drawText("CUENTA", margen + 660, y + 4, p);
         Paint derecha = new Paint(p);
         derecha.setTextAlign(Paint.Align.RIGHT);
         c.drawText("IMPORTE", ancho - margen - 4, y + 4, derecha);
+    }
+
+    /**
+     * Nombres de los trabajadores indexados por carné («ci:…») y por número de
+     * cuenta («cuenta:…»), para poner el nombre en el PDF de acreditación.
+     */
+    private static Map<String, String> nombresTrabajadores(Context ctx) {
+        Map<String, String> nombres = new LinkedHashMap<String, String>();
+        DbHelper db = new DbHelper(ctx);
+        try {
+            for (Trabajador t : db.listaTrabajadores("")) {
+                String nombre = t.nombreCompleto().trim();
+                if (nombre.isEmpty()) continue;
+                String ci = clave(t.ci);
+                if (!ci.isEmpty()) nombres.put("ci:" + ci, nombre);
+                String cuenta = clave(t.cuenta);
+                if (!cuenta.isEmpty()) nombres.put("cuenta:" + cuenta, nombre);
+            }
+        } finally {
+            db.close();
+        }
+        return nombres;
+    }
+
+    /** Nombre del trabajador de una acreditación: primero por carné, luego por cuenta. */
+    private static String nombreAcreditacion(Map<String, String> nombres, Acreditacion a) {
+        String nombre = nombres.get("ci:" + clave(a.ci));
+        if (nombre == null) nombre = nombres.get("cuenta:" + clave(a.cuenta));
+        return nombre == null || nombre.isEmpty() ? "—" : nombre;
+    }
+
+    private static String clave(String valor) {
+        return valor == null ? "" : valor.trim();
     }
 
     // ------------------------------------------------------------------
