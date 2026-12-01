@@ -6855,9 +6855,21 @@ public class MainActivity extends Activity {
         List<File> lista = new ArrayList<File>();
         for (String ruta : seleccionArchivos) {
             File f = new File(ruta);
-            if (f.exists()) lista.add(f);
+            if (archivoDisponible(f)) lista.add(f);
         }
         return lista;
+    }
+
+    /**
+     * Un archivo exportado puede existir solo como documento de MediaStore (sin
+     * ruta de archivo visible). Se comprueba el registro para no descartarlo al
+     * marcarlo, compartirlo o contar su tamaño.
+     */
+    private boolean archivoDisponible(File archivo) {
+        if (archivo.exists()) return true;
+        String uriTexto = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
+                .getString(archivo.getName(), null);
+        return uriTexto != null && documentoExiste(uriTexto);
     }
 
     /** Borra todas las copias de trabajo de files/exports al reiniciar la base. */
@@ -7239,10 +7251,15 @@ public class MainActivity extends Activity {
             salida.write(pendienteDatos);
             salida.flush();
             String rutaGuardada = rutaDeArbol(arbol);
-            registrarExportado(pendienteNombre, documento, rutaGuardada,
+            // Se registra únicamente el nombre con el que quedó el documento. Antes
+            // se guardaba también el nombre pedido y, cuando el proveedor numeraba
+            // el archivo (nomina_1.zip), ese registro extra aparecía luego en la
+            // lista como un «archivo fantasma» que no existía en la carpeta.
+            String nombreReal = nombreDocumento(documento);
+            if (nombreReal == null || nombreReal.isEmpty()) nombreReal = nombre;
+            registrarExportado(nombreReal, documento, rutaGuardada,
                     pendienteDatos.length);
-            registrarExportado(nombre, documento, rutaGuardada, pendienteDatos.length);
-            modalGuardado(nombre, rutaGuardada, documento);
+            modalGuardado(nombreReal, rutaGuardada, documento);
         } catch (Exception e) {
             aviso("Error al guardar: " + e.getMessage());
         } finally {
@@ -7354,9 +7371,12 @@ public class MainActivity extends Activity {
                 getContentResolver().update(documento, listo, null, null);
             }
             Uri uriGuardado = documento == null ? Uri.EMPTY : documento;
-            registrarExportado(nombre, uriGuardado, ruta, pendienteDatos.length);
-            registrarExportado(nombreReal, uriGuardado, ruta, pendienteDatos.length);
-            modalGuardado(nombreReal, ruta, uriGuardado);
+            // Solo el nombre real: un alias con el nombre pedido quedaría como
+            // fila fantasma si el sistema renombró el archivo (_1, _2...).
+            String nombreFinal = nombreReal == null || nombreReal.isEmpty()
+                    ? nombre : nombreReal;
+            registrarExportado(nombreFinal, uriGuardado, ruta, pendienteDatos.length);
+            modalGuardado(nombreFinal, ruta, uriGuardado);
         } catch (Exception e) {
             aviso("No se pudo guardar en " + CARPETA_EXPORTACION + ": " + e.getMessage());
         } finally {
@@ -7454,56 +7474,158 @@ public class MainActivity extends Activity {
         return nombreEnumerado(nombre, existentes);
     }
 
+    /**
+     * Registra un archivo guardado. Un mismo documento nunca debe quedar anotado
+     * con dos nombres distintos: eso producía filas «fantasma» en EXPORTAR, con
+     * el nombre que se pidió al guardar en vez del nombre real del archivo.
+     */
     private void registrarExportado(String nombreInterno, Uri documento, String ruta,
                                     long tamaño) {
-        getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE)
-                .edit()
-                .putString(nombreInterno, documento.toString())
+        if (nombreInterno == null || nombreInterno.isEmpty()) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
+        String uriTexto = documento == null ? "" : documento.toString();
+        SharedPreferences.Editor editor = prefs.edit();
+        if (!uriTexto.isEmpty()) {
+            Map<String, ?> registros = new HashMap<String, Object>(prefs.getAll());
+            for (Map.Entry<String, ?> entrada : registros.entrySet()) {
+                String clave = entrada.getKey();
+                if (clave.endsWith("_ruta") || clave.endsWith("_size")) continue;
+                if (clave.equals(nombreInterno)) continue;
+                if (uriTexto.equals(entrada.getValue())) {
+                    // El mismo documento ya estaba anotado con otro nombre: se quita
+                    // ese registro viejo para que no genere una segunda fila.
+                    editor.remove(clave).remove(clave + "_ruta").remove(clave + "_size");
+                }
+            }
+        }
+        editor.putString(nombreInterno, uriTexto)
                 .putString(nombreInterno + "_ruta", ruta)
                 .putLong(nombreInterno + "_size", tamaño)
                 .apply();
     }
 
-    /** Borra el documento guardado y su registro. Devuelve si se eliminó algo. */
+    /**
+     * Borra el documento guardado y su registro. Devuelve si se eliminó algo.
+     * También limpia los registros antiguos que apuntaban al mismo documento con
+     * otro nombre (los alias que antes se creaban al guardar).
+     */
     private boolean eliminarRegistroExportado(String nombreInterno) {
         SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
         String valor = prefs.getString(nombreInterno, null);
         boolean borrado = false;
-        if (valor != null) {
+        if (valor != null && !valor.isEmpty()) {
+            Uri uri = Uri.parse(valor);
             try {
-                DocumentsContract.deleteDocument(getContentResolver(), Uri.parse(valor));
-                borrado = true;
+                if ("media".equals(uri.getAuthority())) {
+                    // Los archivos de MediaStore (Documents/BancoAcred) no se borran
+                    // con DocumentsContract; hay que usar el proveedor de medios.
+                    borrado = getContentResolver().delete(uri, null, null) > 0;
+                } else {
+                    borrado = DocumentsContract.deleteDocument(getContentResolver(), uri);
+                }
             } catch (Exception ignorado) {
                 // Si el archivo ya no existe o el permiso caducó, solo se quita el registro.
             }
+            SharedPreferences.Editor editor = prefs.edit();
+            Map<String, ?> registros = new HashMap<String, Object>(prefs.getAll());
+            for (Map.Entry<String, ?> entrada : registros.entrySet()) {
+                String clave = entrada.getKey();
+                if (clave.endsWith("_ruta") || clave.endsWith("_size")) continue;
+                if (clave.equals(nombreInterno) || valor.equals(entrada.getValue())) {
+                    editor.remove(clave).remove(clave + "_ruta").remove(clave + "_size");
+                }
+            }
+            editor.apply();
+        } else {
+            prefs.edit().remove(nombreInterno).remove(nombreInterno + "_ruta")
+                    .remove(nombreInterno + "_size").apply();
         }
-        prefs.edit().remove(nombreInterno).remove(nombreInterno + "_ruta")
-                .remove(nombreInterno + "_size").apply();
         return borrado;
     }
 
-    /** Todos los archivos guardados en el teléfono, según el registro de exportaciones. */
+    /**
+     * Todos los archivos guardados en el teléfono, según el registro de exportaciones.
+     *
+     * Se validan los registros antiguos antes de mostrarlos: si la app pidió guardar
+     * «nomina.zip» pero el sistema creó «nomina_1.zip», el registro se corrige al
+     * nombre real (o se descarta si ya existe) para que la lista de EXPORTAR nunca
+     * muestre un archivo que no está en la carpeta. De paso se eliminan los registros
+     * de archivos borrados y los duplicados del mismo documento.
+     */
     private List<File> archivosGuardados() {
         List<File> resultado = new ArrayList<File>();
         SharedPreferences prefs = getSharedPreferences(PREFS_EXPORTADOS, Context.MODE_PRIVATE);
         // Se recorre una copia porque los registros de archivos ya borrados se limpian.
         Map<String, ?> registros = new HashMap<String, Object>(prefs.getAll());
         SharedPreferences.Editor limpieza = null;
+        Set<String> documentosVistos = new HashSet<String>();
+
+        // Primero, restos de registros borrados antes (_ruta / _size sin archivo base).
+        for (String clave : new ArrayList<String>(registros.keySet())) {
+            if (!clave.endsWith("_ruta") && !clave.endsWith("_size")) continue;
+            String base = clave.substring(0, clave.length() - 5);
+            if (registros.containsKey(base)) continue;
+            if (limpieza == null) limpieza = prefs.edit();
+            limpieza.remove(clave);
+        }
+
         for (Map.Entry<String, ?> entrada : registros.entrySet()) {
             String nombre = entrada.getKey();
             if (nombre.endsWith("_ruta") || nombre.endsWith("_size")) continue;
             if (!(entrada.getValue() instanceof String)) continue;
             String valor = (String) entrada.getValue();
-            String nombreDoc = nombreDocumento(Uri.parse(valor));
-            // Si al guardar el sistema renombró el archivo (nomina_1.zip, ...),
-            // este registro apunta al mismo documento con otro nombre: no es una fila real.
-            if (nombreDoc != null && !nombreDoc.equals(nombre)) continue;
+            if (valor.isEmpty()) {
+                if (limpieza == null) limpieza = prefs.edit();
+                limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                continue;
+            }
             String carpeta = prefs.getString(nombre + "_ruta", null);
             if (carpeta == null || carpeta.isEmpty()) continue;
+
+            String nombreDoc = nombreDocumento(Uri.parse(valor));
+            if (nombreDoc != null && !nombreDoc.isEmpty() && !nombreDoc.equals(nombre)) {
+                // El nombre anotado no es el del documento: es un registro antiguo
+                // creado con el nombre que se pidió al guardar. Nunca se muestra así.
+                if (registros.containsKey(nombreDoc)) {
+                    // Ya hay un registro con el nombre real: este alias sobra.
+                    if (limpieza == null) limpieza = prefs.edit();
+                    limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                    continue;
+                }
+                if (!documentosVistos.contains(valor)) {
+                    // Se conserva el archivo corrigiendo su nombre, sin fila falsa.
+                    if (limpieza == null) limpieza = prefs.edit();
+                    limpieza.putString(nombreDoc, valor)
+                            .putString(nombreDoc + "_ruta", carpeta)
+                            .putLong(nombreDoc + "_size",
+                                    prefs.getLong(nombre + "_size", 0))
+                            .remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                    nombre = nombreDoc;
+                } else {
+                    if (limpieza == null) limpieza = prefs.edit();
+                    limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                    continue;
+                }
+            }
+
             File archivo = new File(carpeta, nombre);
-            // Si el archivo fue borrado desde el administrador de archivos, se
-            // descarta y se elimina su registro para que no reaparezca al abrir.
-            if (!archivo.exists() && !documentoExiste(valor)) {
+            boolean existeArchivo = archivo.exists();
+            boolean existeDocumento = existeArchivo || documentoExiste(valor);
+            if (!existeDocumento) {
+                // Si el archivo fue borrado desde el administrador de archivos, se
+                // descarta y se elimina su registro para que no reaparezca al abrir.
+                if (limpieza == null) limpieza = prefs.edit();
+                limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
+                continue;
+            }
+            if (nombreDoc == null && !existeArchivo) {
+                // No se pudo confirmar el nombre del documento ni verlo como archivo:
+                // no se muestra una fila que podría ser fantasma (el registro se
+                // conserva por si el proveedor vuelve a estar disponible).
+                continue;
+            }
+            if (!documentosVistos.add(valor)) {
+                // El mismo documento ya está listado con otro nombre.
                 if (limpieza == null) limpieza = prefs.edit();
                 limpieza.remove(nombre).remove(nombre + "_ruta").remove(nombre + "_size");
                 continue;
@@ -7565,12 +7687,12 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Clave de deduplicación de la lista de archivos. Un mismo archivo puede aparecer
-     * como copia interna y como guardado en Documentos: comparte nombre y es el mismo
-     * archivo lógico, así que solo se muestra una fila.
+     * Clave de deduplicación de la lista de archivos. Se usa la ruta completa:
+     * dos exportaciones pueden llamarse igual (nomina.zip) en carpetas distintas
+     * y son archivos diferentes; antes se colapsaban en una sola fila.
      */
     private String claveArchivo(File archivo) {
-        return archivo.getName();
+        return archivo.getAbsolutePath();
     }
 
     /** Texto de la segunda línea de cada archivo generado: dónde quedó guardado. */

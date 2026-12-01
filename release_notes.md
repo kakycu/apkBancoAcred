@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b6)
+
+Esta es la versión más reciente. El número **b6** indica la sexta compilación dentro de la versión 1.0.5.
+
+- **Sin archivos fantasma**: la lista de **archivos generados** de **EXPORTAR** ya solo muestra archivos que existen y con su nombre real. Si el sistema guardaba `nomina_1.zip`, ya no aparece una fila falsa con `nomina.zip`.
+- Los registros antiguos se **corrigen solos** al abrir la pestaña, y **Borrar** elimina de verdad el archivo guardado en el teléfono y sus registros repetidos.
+- Dos archivos con el **mismo nombre en carpetas distintas** ya se ven como filas separadas.
+- Incluye todo lo de **b5**: lupa arrastrable, sin teclado automático y pie del menú lateral con comparación de versiones.
+
 ## BancoAcred 1.0.5 (b5)
 
 Esta es la versión más reciente. El número **b5** indica la quinta compilación dentro de la versión 1.0.5.

@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 6 (v1.0.5-b6)
+
+- La lista de **archivos generados** de la pestaña **EXPORTAR** ya no muestra **archivos fantasma**: cada fila corresponde a un archivo que existe de verdad y con su nombre real. Antes, al guardar dos veces el mismo nombre, el sistema renombraba el segundo (`nomina_1.zip`) pero quedaba anotado el nombre pedido (`nomina.zip`) y aparecía una fila que no existía en la carpeta.
+- Al guardar se registra **solo el nombre real** del documento (el que el sistema creó), tanto en la ubicación implícita como en la carpeta elegida.
+- Los **registros antiguos** se corrigen solos al abrir **EXPORTAR**: los alias se renombran al nombre real, los archivos borrados desaparecen y los registros repetidos del mismo documento se limpian.
+- **Borrar** un archivo ahora elimina de verdad los guardados en **Documents/BancoAcred** (MediaStore) y quita todos sus registros duplicados.
+- Dos archivos con el **mismo nombre en carpetas distintas** se muestran como filas separadas (antes se colapsaban en una).
+- Incluye todo lo de **b5**: lupa arrastrable, sin teclado automático y pie del menú lateral con comparación de versiones.
+
 ## 1.0.5 — compilación 5 (v1.0.5-b5)
 
 - La **lupa flotante** de **Acreditar todos los trabajadores** se puede **arrastrar hacia arriba o hacia abajo** para apartarla de la fila que se está revisando. Un toque corto (sin moverla) sigue abriendo y cerrando el buscador.
