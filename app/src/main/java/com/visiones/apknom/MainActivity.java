@@ -2216,6 +2216,7 @@ public class MainActivity extends Activity {
         LinearLayout lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
 
+        lista.addView(seccionMenu("OPERACIONES"));
         agregarItemMenu(lista, cerrar, "Trabajadores", "fa_users", 0, new Runnable() {
             @Override public void run() { mostrarTrabajadores(); }
         }, pantalla == 0, String.valueOf(db.listaTrabajadores("").size()));
@@ -6640,7 +6641,9 @@ public class MainActivity extends Activity {
                 "Borrar archivos marcados", "Cerrar selección"};
         int[] iconosBarra = {drawableId("fa_check"), drawableId("fa_share"),
                 drawableId("fa_trash"), drawableId("fa_xmark")};
-        int[] fondosBarra = {ACENTO, ACENTO, PELIGRO, BARRA};
+        // MARCAR TODO usa el acento del tema contrario (verde en AZUL y azul en
+        // OSCURO) para no confundirse con COMPARTIR, que va con el acento del tema.
+        int[] fondosBarra = {ACENTO_INVERSO, ACENTO, PELIGRO, BARRA};
         View.OnClickListener[] listenersBarra = {
             new View.OnClickListener() {
                 @Override public void onClick(View view) {

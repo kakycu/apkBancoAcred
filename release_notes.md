@@ -1,6 +1,14 @@
+## BancoAcred 1.0.5 (b7)
+
+Esta es la versión más reciente. El número **b7** indica la séptima compilación dentro de la versión 1.0.5.
+
+- **MARCAR TODO** y **COMPARTIR** ya no se ven del mismo color en la barra de selección de **EXPORTAR**: **MARCAR TODO** toma el acento del tema contrario (verde en **AZUL**, azul en **OSCURO**).
+- El **menú lateral** tiene el subtítulo **OPERACIONES** sobre **Trabajadores** y **Acreditaciones**.
+- Incluye todo lo de **b6**: lista de archivos generados sin filas fantasma y borrado real de los archivos guardados.
+
 ## BancoAcred 1.0.5 (b6)
 
-Esta es la versión más reciente. El número **b6** indica la sexta compilación dentro de la versión 1.0.5.
+El número **b6** indica la sexta compilación dentro de la versión 1.0.5.
 
 - **Sin archivos fantasma**: la lista de **archivos generados** de **EXPORTAR** ya solo muestra archivos que existen y con su nombre real. Si el sistema guardaba `nomina_1.zip`, ya no aparece una fila falsa con `nomina.zip`.
 - Los registros antiguos se **corrigen solos** al abrir la pestaña, y **Borrar** elimina de verdad el archivo guardado en el teléfono y sus registros repetidos.

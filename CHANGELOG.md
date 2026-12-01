@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 7 (v1.0.5-b7)
+
+- En la barra de **acciones rápidas** de la selección de archivos en **EXPORTAR**, **MARCAR TODO** deja de tener el mismo color que **COMPARTIR**: usa el acento del tema contrario (verde en el tema **AZUL** y azul en el tema **OSCURO**), así los dos botones se distinguen a simple vista.
+- El **menú lateral** estrena el subtítulo de categoría **OPERACIONES** sobre **Trabajadores** y **Acreditaciones**, con el mismo estilo que **PROCESAMIENTO DE LOS DATOS**.
+- Incluye todo lo de **b6**: lista de archivos generados sin filas fantasma y borrado real de los archivos guardados en el teléfono.
+
 ## 1.0.5 — compilación 6 (v1.0.5-b6)
 
 - La lista de **archivos generados** de la pestaña **EXPORTAR** ya no muestra **archivos fantasma**: cada fila corresponde a un archivo que existe de verdad y con su nombre real. Antes, al guardar dos veces el mismo nombre, el sistema renombraba el segundo (`nomina_1.zip`) pero quedaba anotado el nombre pedido (`nomina.zip`) y aparecía una fila que no existía en la carpeta.
