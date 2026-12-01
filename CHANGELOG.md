@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 3 (v1.0.5-b3)
+
+- **Acreditar todos los trabajadores** deja de ser un modal: ahora es una pantalla completa con **Volver**, búsqueda, filtros y todos los importes en un único desplazamiento. El teclado ya no tapa los campos y se puede hacer scroll con comodidad, también en pantallas grandes como el Samsung S23.
+- En esa pantalla la cabecera (título, orden y estado, búsqueda y contador de trabajadores) queda **fija** y solo se desplaza la lista; **Volver** lleva la flecha del tema. Con el teclado abierto, **Guardar/Cancelar** permanecen visibles sobre el teclado, se ocultan los textos de apoyo y la fila que se está escribiendo se desplaza sola para verse completa.
+- La pantalla de acreditación rápida usa `adjustResize` y reserva el alto real del teclado como espacio inferior (inset de la IME), de modo que funciona también con edge-to-edge en Android 15/16; el botón **atrás** del teléfono vuelve a **ACREDITACIONES** cerrando antes el teclado.
+- El botón **X** para limpiar un importe solo se dibuja cuando el campo tiene texto, para que las listas largas no parezcan tener un botón de eliminar en cada fila.
+- Los botones **Entrar** y **Cerrar** del splash quedan **pegados a los bordes del contenedor**: el verde a la izquierda y el rojo a la derecha, con el lado exterior recto y el interior redondeado a media altura, como los botones de llamar y rechazar de un teléfono. El ancho de cada botón sale del contenedor, con el icono (entrar / X) hacia el centro y sin escalado en el pulso para no salirse del borde.
+- El botón **Entrar** tiene una animación propia: un brillo recorre su degradado verde de izquierda a derecha cada 2,6 s, el halo respira con curva suave (1,8 s) y la sombra del texto acompaña el pulso, sin escalar el botón para que no se recorte en el borde.
+
 ## 1.0.5 — compilación 2 (v1.0.5-b2)
 
 - Nueva versión **1.0.5-b2**, que reúne todos los cambios locales acumulados desde **v1.0.4-b1**: el splash, el menú lateral, las exportaciones, los datos de ejemplo y la importación de Excel.

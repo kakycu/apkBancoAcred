@@ -12,8 +12,11 @@ import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
+import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -26,9 +29,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -71,6 +79,8 @@ public class SplashActivity extends Activity {
     private FrameLayout raiz;
     private ValueAnimator brillo;
     private ValueAnimator pulso;
+    private ValueAnimator brilloBoton;
+    private FondoEntrar fondoEntrar;
     private BrilloLetras brilloTexto;
 
     @Override
@@ -98,6 +108,7 @@ public class SplashActivity extends Activity {
     private void cancelarAnimaciones() {
         if (brillo != null) brillo.cancel();
         if (pulso != null) pulso.cancel();
+        if (brilloBoton != null) brilloBoton.cancel();
         if (brilloTexto != null) brilloTexto.detener();
     }
 
@@ -312,43 +323,72 @@ public class SplashActivity extends Activity {
         botones.setGravity(Gravity.CENTER_VERTICAL);
         botones.setClipChildren(false);
 
+        // Botones como en el modelo: Entrar pegado al borde izquierdo del
+        // contenedor y Cerrar al derecho, con el lado exterior recto y el
+        // interior redondeado a media altura (mitad de píldora). El ancho sale
+        // del propio contenedor, así se ajusta a cualquier pantalla.
+        final int altoBoton = dp(horizontal ? 48 : 52);
+        final int radioBoton = altoBoton / 2;
+        final int separacion = dp(horizontal ? 16 : 24);
+
         FrameLayout marcoEntrar = new FrameLayout(this);
         marcoEntrar.setClipChildren(false);
         View halo = new View(this);
         GradientDrawable formaHalo = new GradientDrawable();
-        formaHalo.setCornerRadius(dp(28));
+        formaHalo.setShape(GradientDrawable.RECTANGLE);
+        float radioHalo = radioBoton + dp(6);
+        formaHalo.setCornerRadii(new float[]{0, 0, radioHalo, radioHalo,
+                radioHalo, radioHalo, 0, 0});
         formaHalo.setColor(VERDE_BRILLO);
         halo.setBackground(formaHalo);
         halo.setAlpha(0.10f);
         halo.setVisibility(View.INVISIBLE);   // no se ve hasta que termina la carga
         FrameLayout.LayoutParams lpHalo = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
-        lpHalo.setMargins(-dp(8), -dp(6), -dp(8), -dp(6));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lpHalo.setMargins(0, -dp(6), -dp(6), -dp(6));
         marcoEntrar.addView(halo, lpHalo);
 
-        final Button entrar = botonAccion("Entrar", VERDE, VERDE_OSCURO, "fa_enter");
+        final Button entrar = botonAccion("Entrar", VERDE, VERDE_OSCURO,
+                "fa_enter", radioBoton, true);
+        // Fondo propio: degradado verde con un brillo que lo recorre en bucle.
+        fondoEntrar = new FondoEntrar(VERDE, VERDE_OSCURO,
+                new float[]{0, 0, radioBoton, radioBoton, radioBoton, radioBoton, 0, 0});
+        entrar.setBackground(fondoEntrar);
+        // El fondo propio no aporta contorno: se lo damos para conservar la sombra.
+        entrar.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline contorno) {
+                contorno.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radioBoton);
+                contorno.setAlpha(1f);
+            }
+        });
         entrar.setVisibility(View.INVISIBLE);
         entrar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { entrarApp(); }
         });
         marcoEntrar.addView(entrar, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        final Button cerrar = botonAccion("Cerrar", ROJO, ROJO_OSCURO, "fa_xmark");
+        final Button cerrar = botonAccion("Cerrar", ROJO, ROJO_OSCURO,
+                "fa_xmark", radioBoton, false);
+        efectoBoton(entrar);
+        efectoBoton(cerrar);
         cerrar.setVisibility(View.INVISIBLE);
         cerrar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { AppInfo.salir(SplashActivity.this); }
         });
 
-        int anchoBoton = horizontal ? dp(132) : dp(145);
-        LinearLayout.LayoutParams lpEntrar = new LinearLayout.LayoutParams(anchoBoton, dp(46));
+        LinearLayout.LayoutParams lpEntrar = new LinearLayout.LayoutParams(0, altoBoton, 1f);
         botones.addView(marcoEntrar, lpEntrar);
-        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(anchoBoton, dp(46));
-        lpCerrar.leftMargin = dp(horizontal ? 10 : 14);
+        LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(0, altoBoton, 1f);
+        lpCerrar.leftMargin = separacion;
         botones.addView(cerrar, lpCerrar);
 
+        // Márgenes negativos: el ancho del renglón crece hasta el borde real del
+        // contenedor (descontando su relleno) para que ambos botones queden pegados.
         LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, altoBoton);
+        lpFila.leftMargin = horizontal ? 0 : -dp(12);
+        lpFila.rightMargin = -dp(horizontal ? 16 : 12);
         lpFila.topMargin = dp(horizontal ? 14 : 22);
         lpFila.gravity = Gravity.CENTER_HORIZONTAL;
         info.addView(botones, lpFila);
@@ -382,6 +422,19 @@ public class SplashActivity extends Activity {
             }
         });
         brillo.start();
+
+        // Brillo del botón Entrar: recorre el fondo y descansa antes de repetir.
+        brilloBoton = ValueAnimator.ofFloat(0f, 1f);
+        brilloBoton.setDuration(2600);
+        brilloBoton.setRepeatCount(ValueAnimator.INFINITE);
+        brilloBoton.setInterpolator(new LinearInterpolator());
+        brilloBoton.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                if (!activa || fondoEntrar == null) return;
+                fondoEntrar.setFase((Float) a.getAnimatedValue());
+            }
+        });
+        brilloBoton.start();
 
         // Al volver a crear la interfaz tras un giro se muestra el avance real.
         progreso.setProgress((int) avance);
@@ -533,17 +586,18 @@ public class SplashActivity extends Activity {
     /** Pulso continuo del botón Entrar: halo, escala y resplandor del texto. */
     private void pulsarEntrar(final Button entrar, final View halo) {
         pulso = ValueAnimator.ofFloat(0f, 1f);
-        pulso.setDuration(1500);
+        pulso.setDuration(1800);
         pulso.setRepeatCount(ValueAnimator.INFINITE);
         pulso.setRepeatMode(ValueAnimator.REVERSE);
+        // Curva suave: el brillo respira en lugar de parpadear.
+        pulso.setInterpolator(new AccelerateDecelerateInterpolator());
         pulso.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator a) {
                 if (!activa) return;
                 float t = (Float) a.getAnimatedValue();
                 halo.setAlpha(0.10f + 0.35f * t);
-                float escala = 1f + 0.03f * t;
-                entrar.setScaleX(escala);
-                entrar.setScaleY(escala);
+                // Sin escalar: el botón está pegado al borde del contenedor y
+                // cualquier crecimiento se recortaría. El pulso va en el halo.
                 entrar.setShadowLayer(dp(3) + dp(13) * t, 0, 0,
                         Color.argb((int) (70 + 150 * t), 29, 233, 182));
             }
@@ -551,17 +605,78 @@ public class SplashActivity extends Activity {
         pulso.start();
     }
 
-    /** Botón idéntico para Entrar y Cerrar; solo cambian los colores y el icono. */
-    private Button botonAccion(String texto, int colorInicio, int colorFin, String nombreIcono) {
+    /**
+     * Respuesta al toque: el botón se hunde al presionar y vuelve con un rebote
+     * corto al soltar. Con ratón o lápiz (los únicos que envían hover en Android)
+     * se ilumina ligeramente al pasar por encima.
+     */
+    private void efectoBoton(final Button b) {
+        b.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent evento) {
+                switch (evento.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        hundirBoton(v, true);
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        hundirBoton(v, false);
+                        break;
+                    default:
+                        break;
+                }
+                return false;   // no consume el toque: el clic sigue funcionando
+            }
+        });
+        b.setOnHoverListener(new View.OnHoverListener() {
+            @Override public boolean onHover(View v, MotionEvent evento) {
+                int accion = evento.getActionMasked();
+                if (accion == MotionEvent.ACTION_HOVER_ENTER) {
+                    v.animate().cancel();
+                    v.animate().scaleX(1.015f).scaleY(1.015f).setDuration(120)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                } else if (accion == MotionEvent.ACTION_HOVER_EXIT) {
+                    v.animate().cancel();
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(160)
+                            .setInterpolator(new DecelerateInterpolator()).start();
+                }
+                return false;
+            }
+        });
+    }
+
+    /** Hundimiento al presionar y vuelta con rebote al soltar. */
+    private void hundirBoton(View v, boolean presionado) {
+        v.animate().cancel();
+        if (presionado) {
+            v.animate().scaleX(0.975f).scaleY(0.975f).alpha(0.88f).setDuration(90)
+                    .setInterpolator(new DecelerateInterpolator()).start();
+        } else {
+            v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220)
+                    .setInterpolator(new OvershootInterpolator(2.5f)).start();
+        }
+    }
+
+    /**
+     * Botón idéntico para Entrar y Cerrar. Solo cambian los colores y el icono.
+     * Con haciaDerecha = true el lado recto es el izquierdo y el redondeado el
+     * derecho (Entrar, pegado al borde izquierdo); con false, al revés (Cerrar).
+     * El icono se coloca hacia el centro de la pantalla.
+     */
+    private Button botonAccion(String texto, int colorInicio, int colorFin,
+                               String nombreIcono, int radio, boolean haciaDerecha) {
         Button b = new Button(this);
         b.setText(texto);
-        b.setTextSize(13);
+        b.setTextSize(14);
         b.setAllCaps(true);
         b.setTypeface(null, android.graphics.Typeface.BOLD);
         b.setTextColor(Color.WHITE);
         GradientDrawable fondo = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, new int[]{colorInicio, colorFin});
-        fondo.setCornerRadius(dp(26));
+        fondo.setShape(GradientDrawable.RECTANGLE);
+        float r = radio;
+        fondo.setCornerRadii(haciaDerecha
+                ? new float[]{0, 0, r, r, r, r, 0, 0}
+                : new float[]{r, r, 0, 0, 0, 0, r, r});
         b.setBackground(fondo);
         b.setElevation(dp(5));
         b.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
@@ -569,16 +684,81 @@ public class SplashActivity extends Activity {
         if (id != 0) {
             Drawable icono = getDrawable(id).mutate();
             icono.setColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN);
-            icono.setBounds(0, 0, dp(16), dp(16));
-            b.setCompoundDrawables(icono, null, null, null);
-            b.setCompoundDrawablePadding(dp(6));
+            icono.setBounds(0, 0, dp(18), dp(18));
+            if (haciaDerecha) b.setCompoundDrawables(null, null, icono, null);
+            else b.setCompoundDrawables(icono, null, null, null);
+            b.setCompoundDrawablePadding(dp(8));
         }
-        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setPadding(dp(12), 0, dp(12), 0);
         return b;
     }
 
     private int dp(int valor) {
         return (int) (valor * getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * Fondo del botón Entrar: degradado verde con el lado interior redondeado
+     * y una franja de luz que lo recorre de izquierda a derecha y luego descansa.
+     */
+    private static class FondoEntrar extends Drawable {
+        private final int colorInicio;
+        private final int colorFin;
+        private final float[] radios;
+        private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint luzPintura = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF area = new RectF();
+        private final Path forma = new Path();
+        private final Matrix matriz = new Matrix();
+        private LinearGradient base;
+        private LinearGradient luz;
+        private int ancho;
+        private float fase = 1f;
+
+        FondoEntrar(int colorInicio, int colorFin, float[] radios) {
+            this.colorInicio = colorInicio;
+            this.colorFin = colorFin;
+            this.radios = radios;
+        }
+
+        /** fase 0..1: la franja cruza durante el primer 70 % y luego se apaga. */
+        void setFase(float valor) {
+            fase = valor;
+            if (luz == null) return;
+            float t = Math.min(1f, Math.max(0f, valor / 0.7f));
+            matriz.setTranslate((t * 2f - 1f) * ancho, 0);
+            luz.setLocalMatrix(matriz);
+            luzPintura.setAlpha(valor <= 0.7f ? 255 : 0);
+            invalidateSelf();
+        }
+
+        @Override protected void onBoundsChange(Rect limites) {
+            ancho = Math.max(1, limites.width());
+            area.set(limites);
+            forma.reset();
+            forma.addRoundRect(area, radios, Path.Direction.CW);
+            base = new LinearGradient(limites.left, limites.top, limites.right,
+                    limites.bottom, colorInicio, colorFin, Shader.TileMode.CLAMP);
+            luz = new LinearGradient(0, 0, limites.width(), 0,
+                    new int[]{0x00FFFFFF, 0x00FFFFFF, 0x5CFFFFFF, 0x00FFFFFF, 0x00FFFFFF},
+                    new float[]{0f, 0.34f, 0.5f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+        }
+
+        @Override public void draw(Canvas c) {
+            if (base == null) return;
+            pintura.setShader(base);
+            c.drawPath(forma, pintura);
+            if (luz == null || luzPintura.getAlpha() == 0) return;
+            c.save();
+            c.clipPath(forma);
+            luzPintura.setShader(luz);
+            c.drawRect(area, luzPintura);
+            c.restore();
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** Relleno de la barra: degradado de 5 paradas + brillo que se desplaza. */

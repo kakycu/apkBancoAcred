@@ -67,7 +67,9 @@ import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
@@ -119,6 +121,10 @@ public class MainActivity extends Activity {
     private Button navAcreditaciones;
     private Button navExportar;
     private int pantalla = 0;
+    private boolean acreditacionRapida = false;
+    // Se ejecuta cuando cambia el alto ocupado por el teclado (acreditación rápida).
+    private Runnable alCambiarInsetTeclado;
+    private int altoTecladoActual = 0;
 
     // Estado de búsquedas y filtros (se conserva al volver de editar)
     private String busquedaTrabajadores = "";
@@ -3766,27 +3772,31 @@ public class MainActivity extends Activity {
 
     /**
      * Deja visible la fila del importe que tiene el cursor cuando aparece el teclado.
-     * Se ejecuta al enfocar y otra vez después de que el teclado haya cambiado el área visible.
+     * Se ejecuta al enfocar, otra vez al cambiar el alto del teclado y una última vez
+     * después de que el sistema haya recolocado la ventana.
      */
     private void mantenerFilaVisible(final ScrollView scroller, final View fila) {
         final Runnable ajustar = new Runnable() {
             @Override public void run() {
-                Rect rect = new Rect();
-                fila.getDrawingRect(rect);
-                scroller.offsetDescendantRectToMyCoords(fila, rect);
-                int[] pos = new int[2];
-                scroller.getLocationOnScreen(pos);
                 Rect visible = new Rect();
                 scroller.getWindowVisibleDisplayFrame(visible);
-                int fondo = Math.min(scroller.getHeight(), visible.bottom - pos[1]);
-                if (fondo <= 0) return;
-                int exceso = rect.bottom + dp(16) - fondo;
-                if (exceso > 0) scroller.scrollBy(0, exceso);
-                else if (rect.top < dp(8)) scroller.scrollBy(0, rect.top - dp(8));
+                int[] posScroll = new int[2];
+                scroller.getLocationOnScreen(posScroll);
+                int[] posFila = new int[2];
+                fila.getLocationOnScreen(posFila);
+                // Alto realmente visible: lo que queda de lista por encima del teclado.
+                int alto = Math.min(scroller.getHeight() - scroller.getPaddingBottom(),
+                        visible.bottom - posScroll[1] - scroller.getPaddingBottom());
+                if (alto <= 0) return;
+                int arriba = posFila[1] - posScroll[1];
+                int abajo = arriba + fila.getHeight();
+                if (abajo + dp(16) > alto) scroller.scrollBy(0, abajo + dp(16) - alto);
+                else if (arriba < dp(8)) scroller.scrollBy(0, arriba - dp(8));
             }
         };
         scroller.post(ajustar);
         scroller.postDelayed(ajustar, 350);
+        scroller.postDelayed(ajustar, 600);
     }
 
     /**
@@ -4127,6 +4137,37 @@ public class MainActivity extends Activity {
                 return false;
             }
         });
+    }
+
+    /**
+     * El botón de limpiar (X) solo se dibuja cuando el campo tiene texto. En
+     * listas largas evita que cada fila parezca tener un botón de eliminar.
+     */
+    private void limpiarSoloConTexto(final EditText campo) {
+        final Drawable derecha = campo.getCompoundDrawables()[2];
+        if (derecha == null) return;
+        final Drawable izquierda = campo.getCompoundDrawables()[0];
+        final int separacion = campo.getCompoundDrawablePadding();
+        final int padIzq = campo.getPaddingLeft();
+        final int padArr = campo.getPaddingTop();
+        final int padDer = campo.getPaddingRight();
+        final int padAba = campo.getPaddingBottom();
+        final Runnable refrescar = new Runnable() {
+            @Override public void run() {
+                boolean hayTexto = campo.getText().length() > 0;
+                campo.setCompoundDrawables(izquierda, null, hayTexto ? derecha : null, null);
+                campo.setCompoundDrawablePadding(separacion);
+                campo.setPadding(padIzq, padArr, hayTexto ? padDer : dp(12), padAba);
+            }
+        };
+        campo.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                refrescar.run();
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        refrescar.run();
     }
 
     private EditText campo(String hint, int maxLongitud, String digitos, String valor) {
@@ -4715,12 +4756,79 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * El teclado encoge la ventana solo en la acreditación rápida, donde todo el
+     * contenido es desplazable. En el resto de pantallas se mantiene el
+     * desplazamiento de ventana (adjustPan).
+     */
+    private void ajustarTeclado(boolean encoger) {
+        if (!encoger) alCambiarInsetTeclado = null;
+        getWindow().setSoftInputMode(encoger
+                ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+                : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+    }
+
+    /**
+     * Reserva como espacio inferior el alto real del teclado. Android 15/16 puede
+     * ignorar adjustResize (edge-to-edge), así que la ventana no se encoge y los
+     * botones quedarían debajo del teclado; con el inset de la IME se mantienen
+     * visibles y la lista se desplaza en el espacio que queda.
+     */
+    private void aplicarInsetTeclado(final View vista) {
+        final int izquierda = vista.getPaddingLeft();
+        final int arriba = vista.getPaddingTop();
+        final int derecha = vista.getPaddingRight();
+        final int abajo = vista.getPaddingBottom();
+        vista.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int teclado = 0;
+                if (acreditacionRapida) {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        teclado = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                    } else {
+                        teclado = Math.max(0, insets.getSystemWindowInsetBottom()
+                                - insets.getStableInsetBottom());
+                    }
+                }
+                altoTecladoActual = teclado;
+                v.setPadding(izquierda, arriba, derecha, abajo + teclado);
+                if (alCambiarInsetTeclado != null) v.post(alCambiarInsetTeclado);
+                return insets;
+            }
+        });
+        vista.requestApplyInsets();
+    }
+
+    /** Cierra el teclado si hay un campo con el foco. */
+    private void ocultarTeclado() {
+        View foco = getCurrentFocus();
+        if (foco == null) return;
+        InputMethodManager teclado = (InputMethodManager)
+                getSystemService(INPUT_METHOD_SERVICE);
+        if (teclado != null) {
+            teclado.hideSoftInputFromWindow(foco.getWindowToken(), 0);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (acreditacionRapida) {
+            ocultarTeclado();
+            mostrarAcreditaciones();
+            return;
+        }
+        super.onBackPressed();
+    }
+
     // ==================================================================
     // PANTALLA 1: TRABAJADORES
     // ==================================================================
 
     private void mostrarTrabajadores() {
         pantalla = 0;
+        acreditacionRapida = false;
+        ajustarTeclado(false);
         seleccionandoTrabajadores = false;
         seleccionTrabajadores.clear();
         paginaTrabajadores = 0;
@@ -5094,6 +5202,8 @@ public class MainActivity extends Activity {
 
     private void mostrarAcreditaciones() {
         pantalla = 1;
+        acreditacionRapida = false;
+        ajustarTeclado(false);
         seleccionandoAcreditaciones = false;
         seleccionAcreditaciones.clear();
         paginaAcreditaciones = 0;
@@ -5255,7 +5365,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View view) { modalExportar(); }
         });
         Button autoTodos = boton("+ Acreditar todos los trabajadores", new View.OnClickListener() {
-            @Override public void onClick(View view) { modalAcreditarTodos(); }
+            @Override public void onClick(View view) { mostrarAcreditarTodos(); }
         });
 
         final LinearLayout accionesAcreditaciones = new LinearLayout(this);
@@ -5574,37 +5684,64 @@ public class MainActivity extends Activity {
         enfocarCampo(ci.isEnabled() ? ci : importe);
     }
 
-    /** Acredita todos los trabajadores de una vez; aquí se les asigna el importe a cada uno. */
-    private void modalAcreditarTodos() {
+    /** Pantalla completa para asignar importes a todos los trabajadores. */
+    private void mostrarAcreditarTodos() {
         final List<Trabajador> trabajadores = db.listaTrabajadores("");
         if (trabajadores.isEmpty()) {
+            acreditacionRapida = false;
             aviso("No hay trabajadores registrados para acreditar");
             return;
         }
-        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
-        dialog.setCancelable(true);
 
-        LinearLayout caja = new LinearLayout(this);
-        caja.setOrientation(LinearLayout.VERTICAL);
-        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+        acreditacionRapida = true;
+        pantalla = 1;
+        actualizarNav();
+        // El teclado encoge la ventana en lugar de desplazarla: la cabecera fija
+        // sigue visible y la lista se desplaza en el espacio que queda.
+        ajustarTeclado(true);
+        campoBusqueda = null;
+        contenido.removeAllViews();
 
-        LinearLayout cabecera = cajaOpciones("ACREDITACIÓN RÁPIDA", "Acreditar todos los trabajadores",
-                "Se han cargado todos los trabajadores de la ficha. Escriba el importe de cada uno "
-                        + "y guarde: los que tengan importe se añadirán o actualizarán.",
-                BS_SUCCESS, "fa_users");
-        caja.addView(cabecera, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Cabecera fija: título, filtros, búsqueda y contador.
+        final LinearLayout v = columna();
+        v.setPadding(dp(16), dp(14), dp(16), dp(10));
+        // Solo la lista de importes se desplaza.
+        final ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
 
-        LinearLayout lista = new LinearLayout(this);
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        Button volver = boton("Volver", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                ocultarTeclado();
+                mostrarAcreditaciones();
+            }
+        });
+        volver.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        volver.setTextColor(TEXTO);
+        volver.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_arrow_left"), TEXTO), null, null, null);
+        volver.setCompoundDrawablePadding(dp(8));
+        cabecera.addView(volver, new LinearLayout.LayoutParams(dp(110), dp(44)));
+        TextView titulo = etiqueta("ACREDITACIÓN RÁPIDA", 20, true);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTitulo.leftMargin = dp(12);
+        cabecera.addView(titulo, lpTitulo);
+        v.addView(cabecera);
+        final TextView ayuda = etiqueta("Escriba el importe de cada trabajador. Los que "
+                + "tengan importe se añadirán o actualizarán.", 14, false);
+        v.addView(ayuda);
+
+        final LinearLayout lista = new LinearLayout(this);
         lista.setOrientation(LinearLayout.VERTICAL);
         final List<EditText> importes = new ArrayList<EditText>();
         final List<LinearLayout> filas = new ArrayList<LinearLayout>();
-        // Se declara antes de las filas para que su focus listener pueda desplazarla.
-        final ScrollView scrollerLista = new ScrollView(this);
 
         for (int i = 0; i < trabajadores.size(); i++) {
             Trabajador t = trabajadores.get(i);
-            LinearLayout fila = new LinearLayout(this);
+            final LinearLayout fila = new LinearLayout(this);
             fila.setOrientation(LinearLayout.HORIZONTAL);
             fila.setGravity(Gravity.CENTER_VERTICAL);
             fila.setBackground(tarjeta(BARRA, BORDE, 8, 1));
@@ -5630,25 +5767,31 @@ public class MainActivity extends Activity {
             final EditText importe = campo("Importe", 20, "0123456789.",
                     ya.isEmpty() ? "" : ya.get(0).importe);
             importe.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            // La fila cambia de color mientras su campo de importe tiene el cursor.
+            // La tecla del teclado pasa al importe siguiente en lugar de cerrarlo.
+            importe.setImeOptions(i == trabajadores.size() - 1
+                    ? EditorInfo.IME_ACTION_DONE : EditorInfo.IME_ACTION_NEXT);
+            limpiarSoloConTexto(importe);
             importe.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                @Override public void onFocusChange(View v, boolean tieneFoco) {
+                @Override public void onFocusChange(View campo, boolean tieneFoco) {
                     fila.setBackground(tieneFoco
                             ? tarjeta(mezclarConFondo(ACENTO, 0.24f),
                                     ACENTO, 8, 2)
                             : tarjeta(BARRA, BORDE, 8, 1));
-                    if (tieneFoco) mantenerFilaVisible(scrollerLista, fila);
+                    if (tieneFoco) mantenerFilaVisible(scroll, fila);
                 }
             });
             fila.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { importe.requestFocus(); }
+                @Override public void onClick(View view) { importe.requestFocus(); }
             });
             importes.add(importe);
-            fila.addView(importe, new LinearLayout.LayoutParams(dp(120),
+            // 150 dp dejan ver importes de hasta 8 caracteres (65250.00) con la X
+            // de limpiar dentro del campo, sin recortar los decimales.
+            fila.addView(importe, new LinearLayout.LayoutParams(dp(150),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
             lista.addView(conMargen(fila, i == 0 ? 0 : 6));
             filas.add(fila);
         }
+
         Button guardar = boton("Guardar", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 int guardados = 0;
@@ -5692,28 +5835,25 @@ public class MainActivity extends Activity {
                     primerInvalido.requestFocus();
                     return;
                 }
-                dialog.dismiss();
+                ocultarTeclado();
                 mostrarAcreditaciones();
                 aviso(guardados + " acreditación(es) guardada(s)");
             }
         });
         Button cancelar = boton("Cancelar", new View.OnClickListener() {
-            @Override public void onClick(View view) { dialog.dismiss(); }
+            @Override public void onClick(View view) {
+                ocultarTeclado();
+                mostrarAcreditaciones();
+            }
         });
         igualarBotones(guardar, cancelar);
 
-        // Solo esta lista se desplaza; cabecera, filtro y botones quedan fijos.
-        scrollerLista.setBackgroundColor(Color.TRANSPARENT);
-        lista.setPadding(0, 0, 0, dp(8));
-        scrollerLista.addView(lista, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         final EditText buscar = campoConIcono("Buscar trabajador, CI o cuenta…", "",
                 drawableId("fa_users"));
-
         final int[] ordenSeleccionado = {0};
         final int[] estadoSeleccionado = {0};
         final List<Integer> visibles = new ArrayList<Integer>();
+        final TextView contador = etiqueta("", 13, false);
         final Runnable aplicarOrdenFiltro = new Runnable() {
             @Override public void run() {
                 String q = buscar.getText().toString().trim().toLowerCase(Locale.getDefault());
@@ -5748,7 +5888,8 @@ public class MainActivity extends Activity {
                 });
                 lista.removeAllViews();
                 for (Integer i : visibles) lista.addView(filas.get(i));
-                scrollerLista.scrollTo(0, 0);
+                contador.setText(visibles.size() + " de " + trabajadores.size()
+                        + " trabajadores · toque un importe para escribirlo");
             }
         };
         buscar.addTextChangedListener(new TextWatcher() {
@@ -5783,48 +5924,54 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         controles.addView(estado, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        caja.addView(conMargen(etiqueta("Orden y estado de la lista", 13, false), 10));
-        caja.addView(conMargen(controles, 2));
+
+        final TextView tituloOrden = etiqueta("Orden y estado de la lista", 13, false);
+        v.addView(conMargen(tituloOrden, 10));
+        v.addView(conMargen(controles, 2));
         LinearLayout.LayoutParams lpBuscar = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpBuscar.topMargin = dp(10);
-        caja.addView(buscar, lpBuscar);
-        int altoLista = Math.min(dp(420),
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.42));
+        v.addView(buscar, lpBuscar);
+        v.addView(contador);
+
+        // La lista ocupa el espacio libre entre la cabecera y los botones.
+        LinearLayout cuerpoLista = new LinearLayout(this);
+        cuerpoLista.setOrientation(LinearLayout.VERTICAL);
+        cuerpoLista.setPadding(dp(2), dp(10), dp(2), dp(16));
+        cuerpoLista.addView(lista);
+        scroll.addView(cuerpoLista, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout.LayoutParams lpLista = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, altoLista);
-        lpLista.topMargin = dp(10);
-        caja.addView(scrollerLista, lpLista);
-        caja.addView(conMargen(fila(guardar, cancelar), 20), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        v.addView(scroll, lpLista);
+        v.addView(conMargen(fila(guardar, cancelar), 14));
 
-        // Todo el modal puede desplazarse: con el teclado, Android desplaza la
-        // ventana (adjustPan) y el padding inferior deja sitio para el último importe.
-        ScrollView scrollGeneral = new ScrollView(this);
-        scrollGeneral.setBackgroundColor(Color.TRANSPARENT);
-        LinearLayout envoltorio = new LinearLayout(this);
-        envoltorio.setOrientation(LinearLayout.VERTICAL);
-        envoltorio.setPadding(0, 0, 0, dp(300));
-        envoltorio.addView(caja, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scrollGeneral.addView(envoltorio, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contenido.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        dialog.setContentView(scrollGeneral);
-        final Window ventana = dialog.getWindow();
-        if (ventana != null) {
-            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            ventana.setGravity(Gravity.CENTER);
-            ventana.setDimAmount(0.65f);
-            ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
-            int ancho = Math.min(dp(460),
-                    getResources().getDisplayMetrics().widthPixels - dp(24));
-            int alto = (int) (getResources().getDisplayMetrics().heightPixels * 0.88);
-            ventana.setLayout(ancho, alto);
-        }
-        dialog.show();
+        // Al abrirse o cerrarse el teclado se reserva su altura y se recoloca la
+        // fila que está escribiendo el usuario, para que nunca quede tapada.
+        alCambiarInsetTeclado = new Runnable() {
+            @Override public void run() {
+                // Con el teclado abierto se ocultan los textos de apoyo para que la
+                // lista conserve altura suficiente y la fila enfocada se vea entera.
+                boolean conTeclado = altoTecladoActual > 0;
+                ayuda.setVisibility(conTeclado ? View.GONE : View.VISIBLE);
+                tituloOrden.setVisibility(conTeclado ? View.GONE : View.VISIBLE);
+                View foco = getCurrentFocus();
+                if (foco == null) return;
+                for (int i = 0; i < importes.size(); i++) {
+                    if (importes.get(i) == foco) {
+                        mantenerFilaVisible(scroll, filas.get(i));
+                        return;
+                    }
+                }
+            }
+        };
+        aplicarInsetTeclado(v);
+
         aplicarOrdenFiltro.run();
-        if (!visibles.isEmpty()) enfocarCampo(importes.get(visibles.get(0)));
     }
 
     // ==================================================================
@@ -5833,6 +5980,8 @@ public class MainActivity extends Activity {
 
     private void mostrarExportar() {
         pantalla = 2;
+        acreditacionRapida = false;
+        ajustarTeclado(false);
         actualizarNav();
         campoBusqueda = null;
         contenido.removeAllViews();
