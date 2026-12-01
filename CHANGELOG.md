@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 12 (v1.0.5-b12)
+
+- **El pie del menú lateral queda siempre al final de la pantalla**, en cualquier dispositivo y en las dos orientaciones. Antes se le sumaba un margen calculado con una altura fija del sistema (`navigation_bar_height` o `status_bar_height`) y el resultado variaba: en unos teléfonos flotaba separado del borde y en otros quedaba tapado por la barra de gestos.
+- Ahora el menú se dibuja **de borde a borde** y la cabecera y el pie usan los **insets reales** que informa el sistema (barra de estado, barra de navegación y recorte de cámara/notch): el fondo del pie llega hasta el borde inferior exacto y el nombre de la app y la pastilla de versión quedan por encima de los gestos.
+- El cálculo se repite al girar el teléfono y al cambiar el tamaño de la pantalla; en horizontal el panel se separa del notch para que el contenido no quede recortado.
+- **El centro de ayuda se rediseña para el teléfono**: ocupa toda la pantalla, cambia el riel lateral de escritorio por **pestañas deslizables** (Inicio, Guía, Funciones, Problemas, Seguridad y Copias), usa textos y botones más cómodos y aprovecha todo el ancho.
+- **Más contenido de ayuda**: nuevas preguntas sobre el funcionamiento sin Internet, los avisos, la paginación, la lupa flotante, los formatos de exportación, las actualizaciones, el teclado, la pérdida del teléfono y una sección completa de **datos y copias de seguridad** (crear, restaurar, fusionar y mover la información).
+- La tarjeta de **soporte** ahora también aparece al final de la ayuda en el teléfono, no solo en el riel de escritorio.
+- Incluye todo lo de **b9**: centro de ayuda en el menú lateral, deslizamiento entre pestañas, nombre del trabajador en el PDF y corrección de archivos fantasma en **EXPORTAR**.
+
 ## 1.0.5 — compilación 9 (v1.0.5-b9)
 
 - **Centro de ayuda en el menú lateral**: nueva opción **AYUDA** (icono de círculo con signo de interrogación) que abre un modal con el mismo diseño que el centro de ayuda de referencia: encabezado con marca, barra lateral con **Inicio, Guía general, Funciones, Solución de problemas y Seguridad**, buscador, tarjetas de acceso rápido y preguntas frecuentes desplegables.

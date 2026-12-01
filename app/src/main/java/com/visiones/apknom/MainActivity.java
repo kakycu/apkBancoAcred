@@ -79,6 +79,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -2198,7 +2199,8 @@ public class MainActivity extends Activity {
         };
 
         // Cabecera con degradado, montañas, sol, estrellas y X de cierre.
-        panel.addView(sidebarCabecera(cerrar), new LinearLayout.LayoutParams(
+        final View cabeceraLateral = sidebarCabecera(cerrar);
+        panel.addView(cabeceraLateral, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(100)));
 
         View separadorSuperior = new View(this);
@@ -2255,16 +2257,74 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         panel.addView(nav, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        final View pieLateral = sidebarStatus();
         LinearLayout.LayoutParams lpStatus = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        // La barra de navegación del sistema tapa la franja inferior; se eleva el status.
-        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android"); lpStatus.bottomMargin = id > 0 ? dp(getResources().getDimensionPixelSize(id)) + dp(4) : dp(4);
-        panel.addView(sidebarStatus(), lpStatus);
+        panel.addView(pieLateral, lpStatus);
 
         FrameLayout.LayoutParams paramsPanel = new FrameLayout.LayoutParams(
                 dp(280), ViewGroup.LayoutParams.MATCH_PARENT);
         paramsPanel.gravity = Gravity.START;
         marco.addView(panel, paramsPanel);
+
+        // La ventana del menú ocupa toda la pantalla (Android 15 fuerza edge-to-edge),
+        // así que la cabecera y el pie se calculan con las barras reales de cada
+        // dispositivo. Antes se sumaba un valor fijo (navigation_bar_height) y el pie
+        // quedaba tapado por la barra de gestos o flotando en pantallas grandes.
+        marco.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            private int ultimoArriba = -1;
+            private int ultimoAbajo = -1;
+            private int ultimoIzquierda = -1;
+
+            @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int arriba;
+                int abajo;
+                int izquierda;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.graphics.Insets barras = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    arriba = barras.top;
+                    abajo = barras.bottom;
+                    izquierda = barras.left;
+                } else {
+                    arriba = insets.getSystemWindowInsetTop();
+                    abajo = insets.getSystemWindowInsetBottom();
+                    izquierda = insets.getSystemWindowInsetLeft();
+                }
+                if (arriba == ultimoArriba && abajo == ultimoAbajo
+                        && izquierda == ultimoIzquierda) return insets;
+                ultimoArriba = arriba;
+                ultimoAbajo = abajo;
+                ultimoIzquierda = izquierda;
+
+                // En horizontal el panel queda junto al notch/cámara; se separa
+                // lo justo para que el contenido no quede recortado.
+                paramsPanel.leftMargin = izquierda;
+                panel.setLayoutParams(paramsPanel);
+                lpSombra.leftMargin = dp(280) + izquierda;
+                sombra.setLayoutParams(lpSombra);
+
+                // Cabecera: el degradado sigue llegando al borde superior, pero el
+                // logo, el título y la X bajan para no quedar bajo la barra de estado.
+                LinearLayout.LayoutParams lpCab = (LinearLayout.LayoutParams)
+                        cabeceraLateral.getLayoutParams();
+                lpCab.height = dp(100) + arriba;
+                cabeceraLateral.setLayoutParams(lpCab);
+                cabeceraLateral.setPadding(0, arriba, 0, 0);
+
+                // Pie: ocupa también la franja de la barra de navegación, con el texto
+                // y la pastilla por encima de los gestos, y queda siempre al final.
+                LinearLayout.LayoutParams lpPie = (LinearLayout.LayoutParams)
+                        pieLateral.getLayoutParams();
+                lpPie.height = dp(44) + abajo;
+                pieLateral.setLayoutParams(lpPie);
+                pieLateral.setPadding(0, 0, 0, abajo);
+                return insets;
+            }
+        });
+        marco.post(new Runnable() {
+            @Override public void run() { marco.requestApplyInsets(); }
+        });
         marco.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { cerrar.run(); }
         });
@@ -2278,6 +2338,11 @@ public class MainActivity extends Activity {
             // El tema del diálogo trae su propia animación de ventana; sin esto
             // el panel se ve aparecer una vez por la ventana y otra por el slide.
             dialog.getWindow().setWindowAnimations(0);
+            // Edge-to-edge: así llegan los insets reales y el pie puede pintar
+            // hasta el borde inferior en pantallas con gestos o con botones.
+            if (Build.VERSION.SDK_INT >= 30) {
+                dialog.getWindow().setDecorFitsSystemWindows(false);
+            }
         }
         dialog.setOnKeyListener(new DialogInterface.OnKeyListener() {
             @Override public boolean onKey(DialogInterface d, int tecla, KeyEvent evento) {
@@ -3684,13 +3749,15 @@ public class MainActivity extends Activity {
     private static final class SeccionAyuda {
         final String icono;
         final String titulo;
+        final String corto;
         final String descripcion;
         final String tituloFaq;
         final ArticuloAyuda[] articulos;
-        SeccionAyuda(String icono, String titulo, String descripcion,
+        SeccionAyuda(String icono, String titulo, String corto, String descripcion,
                     String tituloFaq, ArticuloAyuda[] articulos) {
             this.icono = icono;
             this.titulo = titulo;
+            this.corto = corto;
             this.descripcion = descripcion;
             this.tituloFaq = tituloFaq;
             this.articulos = articulos;
@@ -3698,9 +3765,13 @@ public class MainActivity extends Activity {
     }
 
     private static final SeccionAyuda[] SECCIONES_AYUDA = new SeccionAyuda[]{
-        new SeccionAyuda("fa_house", "¿Cómo podemos ayudarte?",
-                "Encuentra respuestas, guías y soluciones para utilizar todas las funcionalidades.",
+        new SeccionAyuda("fa_house", "¿Cómo podemos ayudarte?", "Inicio",
+                "Respuestas, guías y soluciones para sacar partido a BancoAcred.",
                 "Preguntas frecuentes", new ArticuloAyuda[]{
+            new ArticuloAyuda("¿Qué es BancoAcred?",
+                    "Es una aplicación de trabajo sin conexión para registrar trabajadores y sus "
+                            + "acreditaciones. Toda la información se guarda en el propio teléfono y "
+                            + "puede exportarse en varios formatos para compartirla o respaldarla."),
             new ArticuloAyuda("¿Cómo comenzar a utilizar la aplicación?",
                     "Abra BancoAcred desde el teléfono. Al entrar verá la pestaña TRABAJADORES "
                             + "con el listado y el buscador listos. Desde el botón ☰ del encabezado "
@@ -3709,16 +3780,24 @@ public class MainActivity extends Activity {
                     "Las tres pestañas superiores (TRABAJADORES, ACREDITACIONES y EXPORTAR) "
                             + "agrupan el trabajo diario. En el menú lateral están además IMPORTAR DATOS, "
                             + "ELIMINAR DATOS, el selector de tema, ACTUALIZACIONES, AYUDA y SALIR."),
+            new ArticuloAyuda("¿La aplicación necesita conexión a Internet?",
+                    "No para trabajar: puede crear, editar, importar y exportar sin red. Solo la "
+                            + "opción ACTUALIZACIONES usa Internet para comprobar si existe una versión "
+                            + "nueva. Si no hay conexión, el resto sigue funcionando con normalidad."),
             new ArticuloAyuda("¿Cómo puedo encontrar rápidamente una opción?",
                     "Use el buscador de este centro de ayuda: escriba una palabra (por ejemplo "
                             + "«exportar», «PDF» o «cuenta») y la lista se filtra al instante. "
-                            + "También puede tocar las tarjetas de acceso rápido."),
+                            + "También puede tocar las pestañas de sección."),
+            new ArticuloAyuda("¿Cómo interpreto los avisos de la aplicación?",
+                    "Los mensajes verdes confirman que la operación terminó bien; los rojos indican "
+                            + "un error que conviene corregir; y los ámbar piden una confirmación o "
+                            + "avisan de algo importante antes de continuar."),
             new ArticuloAyuda("¿Cómo puedo contactar con soporte?",
-                    "Abra la tarjeta «¿Necesitas ayuda?» del panel lateral de esta ayuda y pulse "
+                    "Toque la tarjeta «¿Necesitas ayuda?» al final de esta sección y pulse "
                             + "CONTACTAR. Tenga a mano la versión instalada, que aparece en el pie "
                             + "del menú principal.")
         }),
-        new SeccionAyuda("fa_book_open", "Guía general",
+        new SeccionAyuda("fa_book_open", "Guía general", "Guía",
                 "Información básica para conocer y utilizar correctamente la aplicación.",
                 "Guía de uso", new ArticuloAyuda[]{
             new ArticuloAyuda("¿Cómo navegar entre las pestañas?",
@@ -3726,6 +3805,23 @@ public class MainActivity extends Activity {
                             + "hacia la izquierda o la derecha sobre el contenido: el cambio es en bucle "
                             + "entre las tres pestañas. En horizontal los botones se ocultan para ganar "
                             + "espacio."),
+            new ArticuloAyuda("¿Cómo buscar, filtrar y ordenar?",
+                    "Use el buscador de la parte superior para localizar por nombre, NID o cuenta. "
+                            + "En ACREDITACIONES puede filtrar por tipo de cuenta y por rango de importe, "
+                            + "y tocar el encabezado de una columna para ordenar. Los filtros se "
+                            + "conservan al cambiar de pestaña."),
+            new ArticuloAyuda("¿Cómo cambio de página en los listados?",
+                    "Cuando hay muchos registros aparecen controles de página al final de la lista. "
+                            + "Cambie de página sin perder el texto del buscador ni los filtros; al "
+                            + "volver a la pestaña se mantiene la última posición."),
+            new ArticuloAyuda("¿Cómo seleccionar varios registros?",
+                    "Toque las casillas de las filas que necesite o use MARCAR TODO para seleccionar "
+                            + "las filas visibles de la página actual. El contador indica cuántos "
+                            + "registros están marcados antes de exportar o acreditar."),
+            new ArticuloAyuda("¿Para qué sirve la lupa flotante?",
+                    "Es un ampliador que puede arrastrar con el dedo a cualquier parte de la "
+                            + "pantalla para leer mejor números de cuenta e importes. Suéltela cerca "
+                            + "del borde y se queda donde la dejó."),
             new ArticuloAyuda("¿Cómo cambiar el tema de la aplicación?",
                     "En el menú lateral, bajo el separador, use el selector OSCURO / AZUL. El tema "
                             + "se guarda y la aplicación se vuelve a abrir conservando el menú desplegado."),
@@ -3738,7 +3834,7 @@ public class MainActivity extends Activity {
                             + "exportación pendiente de elegir carpeta, termine antes ese paso para no "
                             + "perder el archivo.")
         }),
-        new SeccionAyuda("fa_layer_group", "Funciones del sistema",
+        new SeccionAyuda("fa_layer_group", "Funciones del sistema", "Funciones",
                 "Consulta las herramientas, módulos y opciones disponibles.",
                 "Funciones y herramientas", new ArticuloAyuda[]{
             new ArticuloAyuda("Trabajadores: ¿cómo crear o editar una ficha?",
@@ -3752,18 +3848,36 @@ public class MainActivity extends Activity {
                             + "cuenta y por rango de importe, ordenar por columna y usar MARCAR TODO "
                             + "para seleccionar las filas visibles. + ACREDITAR TODOS LOS TRABAJADORES "
                             + "genera una fila por cada ficha."),
+            new ArticuloAyuda("¿Qué hace + ACREDITAR TODOS LOS TRABAJADORES?",
+                    "Genera una fila de acreditación por cada ficha de trabajador usando su cuenta. "
+                            + "Antes de confirmar, revise el listado completo con el dedo: el botón "
+                            + "trabaja sobre todos los registros, no solo sobre los visibles."),
             new ArticuloAyuda("¿Cómo exportar los datos?",
                     "En EXPORTAR elija el formato (DBF v1 de 3 columnas, DBF v2 de 5 columnas, XML, "
                             + "CSV, XLSX o la base SQLite .db3) y pulse el botón de exportación. Puede "
                             + "guardar en la carpeta del teléfono o compartir por correo, WhatsApp, Zapya "
                             + "o Bluetooth. También hay ficha en PDF y listados imprimibles."),
+            new ArticuloAyuda("¿Qué formato de exportación elijo?",
+                    "DBF v1 y v2 son los más compatibles con sistemas antiguos (3 y 5 columnas). "
+                            + "CSV y XLSX abren en hojas de cálculo; XML sirve para intercambio entre "
+                            + "programas; la base SQLite .db3 es la copia completa; y el PDF es una "
+                            + "ficha imprimible."),
+            new ArticuloAyuda("¿Cómo comparto o imprimo una exportación?",
+                    "Al terminar de exportar puede guardar el archivo en la carpeta del teléfono o "
+                            + "compartirlo por correo, WhatsApp, Zapya o Bluetooth. Los listados y la "
+                            + "ficha en PDF también pueden enviarse a una impresora desde el menú de "
+                            + "compartir de Android."),
             new ArticuloAyuda("¿Cómo importar datos?",
                     "Desde IMPORTAR DATOS seleccione un archivo CSV, XML, DBF, XLS, XLSX o DB3 "
                             + "(no ZIP). El formato se detecta por el contenido, no por la extensión, "
                             + "y al terminar se muestra cuántos registros se importaron y cuántos se "
-                            + "omitieron.")
+                            + "omitieron."),
+            new ArticuloAyuda("¿Cómo funcionan las actualizaciones?",
+                    "Abra ACTUALIZACIONES desde el menú o toque el pie del menú lateral. Con "
+                            + "Internet, la aplicación consulta la versión publicada; si hay una nueva, "
+                            + "muestra el aviso y permite descargarla e instalarla.")
         }),
-        new SeccionAyuda("fa_wrench", "Solución de problemas",
+        new SeccionAyuda("fa_wrench", "Solución de problemas", "Problemas",
                 "Soluciones para los inconvenientes más comunes.",
                 "Problemas frecuentes", new ArticuloAyuda[]{
             new ArticuloAyuda("No aparecen los datos",
@@ -3775,6 +3889,11 @@ public class MainActivity extends Activity {
                             + "almacenamiento del teléfono. Verifique que la app tenga permiso de "
                             + "almacenamiento y que quede espacio libre; el aviso final indica la ruta "
                             + "exacta donde quedó el archivo."),
+            new ArticuloAyuda("No encuentro el archivo que exporté",
+                    "Revise el aviso final de la exportación: muestra la carpeta elegida o la ruta "
+                            + "donde se guardó. En Android moderno el archivo queda en la carpeta que "
+                            + "seleccione en el selector de documentos; en versiones antiguas, dentro "
+                            + "de BancoAcred."),
             new ArticuloAyuda("El archivo no se importa",
                     "Confirme que no es un ZIP y que el archivo tiene datos. Revise el resumen de la "
                             + "importación: las filas sin NID o sin cuenta válida se omiten y se listan "
@@ -3788,15 +3907,27 @@ public class MainActivity extends Activity {
             new ArticuloAyuda("No se detectan actualizaciones",
                     "La consulta necesita conexión a Internet. Si el teléfono no tiene red se muestra "
                             + "el aviso de sin conexión; vuelva a intentarlo desde ACTUALIZACIONES o "
-                            + "tocando el pie del menú lateral.")
+                            + "tocando el pie del menú lateral."),
+            new ArticuloAyuda("La aplicación va lenta o se cierra",
+                    "Cierre otras aplicaciones y libere espacio de almacenamiento. Vuelva a abrir "
+                            + "BancoAcred; si el problema continúa, reinicie el teléfono y compruebe "
+                            + "que tiene instalada la última versión."),
+            new ArticuloAyuda("El teclado tapa el formulario",
+                    "Toque el campo que quiera editar para que aparezca el teclado y desplace el "
+                            + "formulario hacia arriba. Al terminar, use la flecha de ocultar del "
+                            + "teclado para ver de nuevo todos los campos y el botón GUARDAR.")
         }),
-        new SeccionAyuda("fa_shield_halved", "Seguridad y privacidad",
+        new SeccionAyuda("fa_shield_halved", "Seguridad y privacidad", "Seguridad",
                 "Recomendaciones para proteger tu cuenta y la información.",
                 "Buenas prácticas", new ArticuloAyuda[]{
             new ArticuloAyuda("¿Dónde se guardan los datos?",
                     "Toda la información se guarda en una base SQLite dentro del teléfono. La "
                             + "aplicación no envía trabajadores ni acreditaciones a ningún servidor; "
                             + "solo consulta Internet para buscar versiones nuevas."),
+            new ArticuloAyuda("¿Se comparten mis datos con terceros?",
+                    "No. Los datos solo salen del teléfono cuando usted exporta un archivo y decide "
+                            + "compartirlo. Los archivos exportados contienen NID, cuentas e importes, "
+                            + "así que trátelos como información confidencial."),
             new ArticuloAyuda("¿Cómo protejo la información?",
                     "Use el bloqueo del teléfono, no deje la aplicación abierta en equipos ajenos y "
                             + "trate los archivos exportados como información confidencial: contienen "
@@ -3805,10 +3936,42 @@ public class MainActivity extends Activity {
                     "Exporte la base SQLite (.db3) desde EXPORTAR y guarde el archivo en un lugar "
                             + "seguro. Para restaurarla, use IMPORTAR DATOS con ese mismo archivo; se "
                             + "añaden los registros que falten."),
+            new ArticuloAyuda("¿Qué hago si pierdo o me roban el teléfono?",
+                    "Bloquee el dispositivo desde su cuenta de Google y cambie las contraseñas que "
+                            + "puedan estar asociadas. Si tenía una copia .db3 reciente, podrá "
+                            + "restaurarla en un teléfono nuevo con IMPORTAR DATOS."),
             new ArticuloAyuda("¿Por qué debo cerrar la sesión?",
                     "Al SALIR se cierra la base de datos y se descartan las listas temporales. Si el "
                             + "teléfono es compartido, cierre la aplicación al terminar y use ELIMINAR "
                             + "DATOS solo cuando realmente quiera borrar la información.")
+        }),
+        new SeccionAyuda("fa_database", "Datos y copias de seguridad", "Copias",
+                "Aprende a respaldar, restaurar y mover la información del sistema.",
+                "Copias y restauración", new ArticuloAyuda[]{
+            new ArticuloAyuda("¿Cómo hago una copia completa?",
+                    "Abra EXPORTAR y elija la base SQLite (.db3). Ese archivo contiene trabajadores y "
+                            + "acreditaciones. Guárdelo en una carpeta segura o envíelo a otro "
+                            + "dispositivo; el aviso final confirma la ruta."),
+            new ArticuloAyuda("¿Cómo restauro los datos en un teléfono nuevo?",
+                    "Instale BancoAcred, abra IMPORTAR DATOS y seleccione la copia .db3. La "
+                            + "aplicación la detecta por el contenido y añade los registros que falten "
+                            + "sin pedir la extensión exacta."),
+            new ArticuloAyuda("¿Cada cuánto debo respaldar?",
+                    "Haga una copia al terminar cada jornada o después de una importación importante. "
+                            + "Conserve más de una copia y, si es posible, guárdela fuera del teléfono: "
+                            + "tarjeta, correo o equipo de la oficina."),
+            new ArticuloAyuda("¿Puedo llevar los datos a la computadora?",
+                    "Sí. Exporte XLSX o CSV para abrirlos en una hoja de cálculo, DBF para sistemas "
+                            + "antiguos, XML para intercambio o .db3 para conservar la base completa. "
+                            + "Puede compartirlos por correo o Bluetooth."),
+            new ArticuloAyuda("¿Qué pasa si desinstalo la aplicación?",
+                    "Android borra los datos locales al desinstalar. Antes de hacerlo, exporte una "
+                            + "copia .db3 y guárdela fuera del teléfono; después podrá restaurarla con "
+                            + "IMPORTAR DATOS."),
+            new ArticuloAyuda("¿Puedo fusionar dos bases de datos?",
+                    "Sí. Importe la segunda base con IMPORTAR DATOS: los registros que ya existan se "
+                            + "respetan y se añaden los que falten. Revise el resumen de importación "
+                            + "para comprobar cuántos se añadieron y cuántos se omitieron.")
         })
     };
 
@@ -3824,6 +3987,9 @@ public class MainActivity extends Activity {
             ventana.setDimAmount(0f);
             ventana.setWindowAnimations(0);
             ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            if (Build.VERSION.SDK_INT >= 30) {
+                ventana.setDecorFitsSystemWindows(false);
+            }
         }
         dialog.show();
         if (ventana != null) {
@@ -3850,23 +4016,26 @@ public class MainActivity extends Activity {
         private EditText buscador;
         private LinearLayout sinResultados;
         private LinearLayout modal;
+        private HorizontalScrollView tabsScroll;
+        private LinearLayout tabsLista;
         private int seccion = 0;
 
         PanelAyuda(Dialog dialogo) {
             this.dialogo = dialogo;
             float densidad = getResources().getDisplayMetrics().density;
             int anchoDp = (int) (getResources().getDisplayMetrics().widthPixels / densidad);
-            compacto = anchoDp < 750;
+            int menorAnchoDp = getResources().getConfiguration().smallestScreenWidthDp;
+            // Un teléfono sigue siendo teléfono al girar: usamos el ancho menor para
+            // no mostrar el riel de escritorio en horizontal.
+            compacto = menorAnchoDp > 0 ? menorAnchoDp < 600 : anchoDp < 750;
             muyCompacto = anchoDp < 480;
         }
 
         View construir() {
-            FrameLayout overlay = new FrameLayout(MainActivity.this);
-            int margen = compacto ? 8 : 24;
-            int arriba = dp(margen) + alturaBarraSistema("status_bar_height");
-            int abajo = dp(margen) + alturaBarraSistema("navigation_bar_height");
-            overlay.setPadding(dp(margen), arriba, dp(margen), abajo);
-            overlay.setBackgroundColor(0x94000000);
+            final FrameLayout overlay = new FrameLayout(MainActivity.this);
+            final int margen = compacto ? 0 : 24;
+            overlay.setPadding(dp(margen), dp(margen), dp(margen), dp(margen));
+            overlay.setBackgroundColor(compacto ? 0xF2000000 : 0x94000000);
             overlay.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { dialogo.dismiss(); }
             });
@@ -3874,19 +4043,65 @@ public class MainActivity extends Activity {
             modal = new LinearLayout(MainActivity.this);
             modal.setOrientation(LinearLayout.VERTICAL);
             modal.setClickable(true);
-            modal.setBackground(tarjeta(0xF01D1D22, AY_BORDE, 22, 1));
-            modal.setElevation(dp(30));
+            // En el teléfono la ayuda ocupa toda la pantalla; en tablet o escritorio
+            // se mantiene como ventana flotante redondeada.
+            modal.setBackground(tarjeta(0xF01D1D22, compacto ? 0 : AY_BORDE,
+                    compacto ? 0 : 22, compacto ? 0 : 1));
+            modal.setElevation(compacto ? 0 : dp(30));
 
             overlay.addView(modal, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            // Barras reales del dispositivo (estado, gestos, notch). Así la cabecera
+            // y el pie nunca quedan tapados ni flotando.
+            overlay.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                private int ultimoArriba = -1;
+                private int ultimoAbajo = -1;
+                private int ultimoIzquierda = -1;
+                private int ultimoDerecha = -1;
+
+                @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    int arriba;
+                    int abajo;
+                    int izquierda;
+                    int derecha;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        android.graphics.Insets barras = insets.getInsets(
+                                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                        arriba = barras.top;
+                        abajo = barras.bottom;
+                        izquierda = barras.left;
+                        derecha = barras.right;
+                    } else {
+                        arriba = insets.getSystemWindowInsetTop();
+                        abajo = insets.getSystemWindowInsetBottom();
+                        izquierda = insets.getSystemWindowInsetLeft();
+                        derecha = insets.getSystemWindowInsetRight();
+                    }
+                    if (arriba == ultimoArriba && abajo == ultimoAbajo
+                            && izquierda == ultimoIzquierda && derecha == ultimoDerecha) {
+                        return insets;
+                    }
+                    ultimoArriba = arriba;
+                    ultimoAbajo = abajo;
+                    ultimoIzquierda = izquierda;
+                    ultimoDerecha = derecha;
+                    overlay.setPadding(dp(margen) + izquierda, dp(margen) + arriba,
+                            dp(margen) + derecha, dp(margen) + abajo);
+                    return insets;
+                }
+            });
+            overlay.post(new Runnable() {
+                @Override public void run() { overlay.requestApplyInsets(); }
+            });
 
             // Cabecera
             LinearLayout cabecera = new LinearLayout(MainActivity.this);
             cabecera.setOrientation(LinearLayout.HORIZONTAL);
             cabecera.setGravity(Gravity.CENTER_VERTICAL);
-            cabecera.setPadding(dp(compacto ? 12 : 24), 0, dp(compacto ? 12 : 24), 0);
+            cabecera.setPadding(dp(compacto ? 16 : 24), 0, dp(compacto ? 12 : 24), 0);
             modal.addView(cabecera, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(70)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(compacto ? 60 : 70)));
 
             FrameLayout marcaIcono = new FrameLayout(MainActivity.this);
             GradientDrawable gradienteMarca = new GradientDrawable(
@@ -3899,7 +4114,8 @@ public class MainActivity extends Activity {
             glifoMarca.setImageDrawable(dMarca);
             glifoMarca.setScaleType(ImageView.ScaleType.CENTER);
             marcaIcono.addView(glifoMarca, new FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER));
-            cabecera.addView(marcaIcono, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            cabecera.addView(marcaIcono, new LinearLayout.LayoutParams(
+                    dp(compacto ? 36 : 40), dp(compacto ? 36 : 40)));
 
             LinearLayout marcaTextos = new LinearLayout(MainActivity.this);
             marcaTextos.setOrientation(LinearLayout.VERTICAL);
@@ -3910,7 +4126,7 @@ public class MainActivity extends Activity {
 
             TextView tituloMarca = new TextView(MainActivity.this);
             tituloMarca.setText("Centro de ayuda");
-            tituloMarca.setTextSize(16);
+            tituloMarca.setTextSize(compacto ? 17 : 16);
             tituloMarca.setTypeface(null, android.graphics.Typeface.BOLD);
             tituloMarca.setTextColor(Color.WHITE);
             tituloMarca.setSingleLine(true);
@@ -3933,38 +4149,62 @@ public class MainActivity extends Activity {
             cabecera.addView(acciones, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            ImageButton btnMin = botonCabecera("fa_minus", false);
             ImageButton btnCerrar = botonCabecera("fa_xmark", true);
-            btnMin.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { dialogo.dismiss(); }
-            });
             btnCerrar.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { dialogo.dismiss(); }
             });
-            acciones.addView(btnMin, new LinearLayout.LayoutParams(dp(38), dp(38)));
-            acciones.addView(btnCerrar, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            if (!compacto) {
+                ImageButton btnMin = botonCabecera("fa_minus", false);
+                btnMin.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { dialogo.dismiss(); }
+                });
+                acciones.addView(btnMin, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            }
+            acciones.addView(btnCerrar, new LinearLayout.LayoutParams(
+                    dp(compacto ? 42 : 38), dp(compacto ? 42 : 38)));
 
             View lineaCabecera = new View(MainActivity.this);
             lineaCabecera.setBackgroundColor(AY_BORDE);
             modal.addView(lineaCabecera, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
+            // En el teléfono las secciones son pestañas deslizables bajo la cabecera.
+            if (compacto) {
+                tabsScroll = new HorizontalScrollView(MainActivity.this);
+                tabsScroll.setHorizontalScrollBarEnabled(false);
+                tabsScroll.setFillViewport(false);
+                tabsScroll.setClipToPadding(false);
+                tabsScroll.setPadding(dp(14), dp(8), dp(14), dp(10));
+                tabsScroll.setBackgroundColor(0x05FFFFFF);
+                modal.addView(tabsScroll, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                tabsLista = new LinearLayout(MainActivity.this);
+                tabsLista.setOrientation(LinearLayout.HORIZONTAL);
+                tabsScroll.addView(tabsLista, new HorizontalScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                View lineaTabs = new View(MainActivity.this);
+                lineaTabs.setBackgroundColor(AY_BORDE);
+                modal.addView(lineaTabs, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            }
+
             // Cuerpo
             LinearLayout cuerpo = new LinearLayout(MainActivity.this);
-            cuerpo.setOrientation(LinearLayout.HORIZONTAL);
+            cuerpo.setOrientation(compacto ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             modal.addView(cuerpo, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-            // Sidebar
-            LinearLayout lateral = new LinearLayout(MainActivity.this);
-            lateral.setOrientation(LinearLayout.VERTICAL);
-            lateral.setBackground(ayudaFondoLateral());
-            lateral.setPadding(dp(compacto ? 7 : 14), dp(compacto ? 15 : 20),
-                    dp(compacto ? 7 : 14), dp(compacto ? 15 : 20));
-            cuerpo.addView(lateral, new LinearLayout.LayoutParams(
-                    dp(compacto ? 65 : 240), ViewGroup.LayoutParams.MATCH_PARENT));
-
+            // Riel lateral: solo en tablet y escritorio. En el teléfono ocupa
+            // toda la anchura el contenido.
+            LinearLayout lateral = null;
             if (!compacto) {
+                lateral = new LinearLayout(MainActivity.this);
+                lateral.setOrientation(LinearLayout.VERTICAL);
+                lateral.setBackground(ayudaFondoLateral());
+                lateral.setPadding(dp(14), dp(20), dp(14), dp(20));
+                cuerpo.addView(lateral, new LinearLayout.LayoutParams(
+                        dp(240), ViewGroup.LayoutParams.MATCH_PARENT));
+
                 TextView etiquetaExplorar = new TextView(MainActivity.this);
                 etiquetaExplorar.setText("EXPLORAR");
                 etiquetaExplorar.setTextSize(11);
@@ -3984,38 +4224,52 @@ public class MainActivity extends Activity {
                 LinearLayout item = new LinearLayout(MainActivity.this);
                 item.setOrientation(LinearLayout.HORIZONTAL);
                 item.setGravity(Gravity.CENTER_VERTICAL);
-                item.setPadding(dp(compacto ? 5 : 12), dp(compacto ? 13 : 12),
-                        dp(compacto ? 5 : 12), dp(compacto ? 13 : 12));
                 item.setClickable(true);
-                item.setBackground(ayudaFondoNav(false));
                 item.setContentDescription(s.titulo);
-                LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lpItem.bottomMargin = dp(4);
-                lateral.addView(item, lpItem);
 
                 ImageView icono = new ImageView(MainActivity.this);
                 Drawable di = iconoColor(drawableId(s.icono), AY_NAV);
-                if (di != null) di.setBounds(0, 0, dp(15), dp(15));
                 icono.setImageDrawable(di);
                 icono.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                LinearLayout.LayoutParams lpIcono = new LinearLayout.LayoutParams(dp(20), dp(15));
-                item.addView(icono, lpIcono);
 
                 TextView etiqueta = new TextView(MainActivity.this);
-                if (!compacto) {
-                    etiqueta.setText(s.titulo);
+                etiqueta.setText(compacto ? s.corto : s.titulo);
+                etiqueta.setSingleLine(true);
+                etiqueta.setTextColor(AY_NAV);
+                etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
+                if (compacto) {
+                    item.setPadding(dp(12), dp(9), dp(14), dp(9));
+                    item.setBackground(ayudaFondoChip(false));
+                    LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
+                    lpItem.rightMargin = dp(8);
+                    tabsLista.addView(item, lpItem);
+
+                    if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+                    item.addView(icono, new LinearLayout.LayoutParams(dp(15), dp(15)));
+
+                    etiqueta.setTextSize(13);
+                    LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lpEt.leftMargin = dp(7);
+                    item.addView(etiqueta, lpEt);
+                } else {
+                    item.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    item.setBackground(ayudaFondoNav(false));
+                    LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lpItem.bottomMargin = dp(4);
+                    lateral.addView(item, lpItem);
+
+                    if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+                    item.addView(icono, new LinearLayout.LayoutParams(dp(20), dp(15)));
+
                     etiqueta.setTextSize(14);
-                    etiqueta.setTextColor(AY_NAV);
-                    etiqueta.setSingleLine(true);
-                    etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(0,
                             ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                     lpEt.leftMargin = dp(12);
                     item.addView(etiqueta, lpEt);
-                } else {
-                    etiqueta.setVisibility(View.GONE);
-                    item.addView(etiqueta, new LinearLayout.LayoutParams(0, 0));
                 }
 
                 item.setOnClickListener(new View.OnClickListener() {
@@ -4027,82 +4281,12 @@ public class MainActivity extends Activity {
                 navEtiquetas.add(etiqueta);
             }
 
-            // Espacio flexible + tarjeta de soporte
-            lateral.addView(new View(MainActivity.this),
-                    new LinearLayout.LayoutParams(1, 0, 1f));
-
+            // Espacio flexible + tarjeta de soporte (solo en el riel de escritorio)
             if (!compacto) {
-                LinearLayout soporte = new LinearLayout(MainActivity.this);
-                soporte.setOrientation(LinearLayout.VERTICAL);
-                soporte.setPadding(dp(14), dp(14), dp(14), dp(14));
-                GradientDrawable fondoSoporte = new GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        new int[]{0x213B82F6, 0x176366F1});
-                fondoSoporte.setCornerRadius(dp(14));
-                fondoSoporte.setStroke(dp(1), 0x2660A5FA);
-                soporte.setBackground(fondoSoporte);
-                lateral.addView(soporte, new LinearLayout.LayoutParams(
+                lateral.addView(new View(MainActivity.this),
+                        new LinearLayout.LayoutParams(1, 0, 1f));
+                lateral.addView(tarjetaSoporte(), new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-                ImageView iconoSoporte = new ImageView(MainActivity.this);
-                Drawable ds = iconoColor(drawableId("fa_headset"), AY_ACENTO);
-                if (ds != null) ds.setBounds(0, 0, dp(15), dp(15));
-                iconoSoporte.setImageDrawable(ds);
-                iconoSoporte.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                LinearLayout.LayoutParams lpIS = new LinearLayout.LayoutParams(dp(20), dp(15));
-                lpIS.bottomMargin = dp(10);
-                soporte.addView(iconoSoporte, lpIS);
-
-                TextView tituloSoporte = new TextView(MainActivity.this);
-                tituloSoporte.setText("¿Necesitas ayuda?");
-                tituloSoporte.setTextSize(13);
-                tituloSoporte.setTypeface(null, android.graphics.Typeface.BOLD);
-                tituloSoporte.setTextColor(Color.WHITE);
-                LinearLayout.LayoutParams lpTS = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lpTS.bottomMargin = dp(7);
-                soporte.addView(tituloSoporte, lpTS);
-
-                TextView textoSoporte = new TextView(MainActivity.this);
-                textoSoporte.setText("Contacta con nuestro equipo de soporte.");
-                textoSoporte.setTextSize(12);
-                textoSoporte.setTextColor(AY_SUAVE);
-                textoSoporte.setLineSpacing(0, 1.5f);
-                LinearLayout.LayoutParams lpXs = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lpXs.bottomMargin = dp(12);
-                soporte.addView(textoSoporte, lpXs);
-
-                LinearLayout enlace = new LinearLayout(MainActivity.this);
-                enlace.setOrientation(LinearLayout.HORIZONTAL);
-                enlace.setGravity(Gravity.CENTER_VERTICAL);
-                enlace.setClickable(true);
-                TextView textoEnlace = new TextView(MainActivity.this);
-                textoEnlace.setText("Contactar");
-                textoEnlace.setTextSize(12);
-                textoEnlace.setTextColor(0xFF93C5FD);
-                enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                ImageView flechaEnlace = new ImageView(MainActivity.this);
-                Drawable de = iconoColor(drawableId("fa_arrow_right"), 0xFF93C5FD);
-                if (de != null) de.setBounds(0, 0, dp(12), dp(12));
-                flechaEnlace.setImageDrawable(de);
-                flechaEnlace.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                LinearLayout.LayoutParams lpFe = new LinearLayout.LayoutParams(dp(12), dp(12));
-                lpFe.leftMargin = dp(5);
-                enlace.addView(flechaEnlace, lpFe);
-                enlace.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        dialogo.dismiss();
-                        avisoModal("SOPORTE", "Unicornio Software Cuba®",
-                                "Franklin Ramos Lamadrid (Kaky°)\nCEO Unicornio Software Cuba®\n\n"
-                                        + "Para soporte técnico contacte con el proveedor de su instalación "
-                                        + "y adjunte la versión " + AppInfo.versionCompleta(MainActivity.this)
-                                        + ".");
-                    }
-                });
-                soporte.addView(enlace, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
 
             // Contenido
@@ -4114,8 +4298,8 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 scroll.setVerticalScrollbarThumbDrawable(tarjeta(0x26FFFFFF, 0, 3, 0));
             }
-            scroll.setPadding(dp(compacto ? 18 : 32), dp(compacto ? 22 : 28),
-                    dp(compacto ? 18 : 32), dp(compacto ? 18 : 32));
+            scroll.setPadding(dp(compacto ? 16 : 32), dp(compacto ? 14 : 28),
+                    dp(compacto ? 16 : 32), dp(compacto ? 22 : 32));
             scroll.setClipToPadding(false);
             cuerpo.addView(scroll, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -4130,11 +4314,11 @@ public class MainActivity extends Activity {
             bienvenida.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams lpBien = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpBien.bottomMargin = dp(26);
+            lpBien.bottomMargin = dp(compacto ? 18 : 26);
             contenido.addView(bienvenida, lpBien);
 
             tituloPagina = new TextView(MainActivity.this);
-            tituloPagina.setTextSize(compacto ? 22 : 27);
+            tituloPagina.setTextSize(compacto ? 21 : 27);
             tituloPagina.setTypeface(null, android.graphics.Typeface.BOLD);
             tituloPagina.setTextColor(AY_TEXTO);
             tituloPagina.setLetterSpacing(-0.02f);
@@ -4147,16 +4331,16 @@ public class MainActivity extends Activity {
             descripcionPagina.setLineSpacing(0, 1.6f);
             LinearLayout.LayoutParams lpDesc = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpDesc.topMargin = dp(10);
+            lpDesc.topMargin = dp(compacto ? 8 : 10);
             bienvenida.addView(descripcionPagina, lpDesc);
 
             // Buscador
             FrameLayout cajaBusqueda = new FrameLayout(MainActivity.this);
             cajaBusqueda.setBackground(tarjeta(0x0BFFFFFF, 0x1AFFFFFF, 12, 1));
             LinearLayout.LayoutParams lpBusq = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-            lpBusq.topMargin = dp(24);
-            lpBusq.bottomMargin = dp(24);
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(compacto ? 46 : 48));
+            lpBusq.topMargin = dp(compacto ? 16 : 24);
+            lpBusq.bottomMargin = dp(compacto ? 18 : 24);
             contenido.addView(cajaBusqueda, lpBusq);
 
             ImageView lupa = new ImageView(MainActivity.this);
@@ -4209,22 +4393,19 @@ public class MainActivity extends Activity {
                 @Override public void afterTextChanged(android.text.Editable s) { }
             });
 
-            // Tarjetas rapidas
-            LinearLayout rejilla = new LinearLayout(MainActivity.this);
-            rejilla.setOrientation(compacto ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams lpRej = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpRej.bottomMargin = dp(28);
-            contenido.addView(rejilla, lpRej);
+            // Tarjetas rápidas: solo en tablet/escritorio. En el teléfono las
+            // pestañas de sección ya cumplen esa función.
+            if (!compacto) {
+                LinearLayout rejilla = new LinearLayout(MainActivity.this);
+                rejilla.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams lpRej = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpRej.bottomMargin = dp(28);
+                contenido.addView(rejilla, lpRej);
 
-            View c1 = tarjetaRapida("fa_book_open", "Guía de uso", "Aprende a utilizar el sistema.", 1);
-            View c2 = tarjetaRapida("fa_bolt", "Funciones", "Descubre herramientas y opciones.", 2);
-            View c3 = tarjetaRapida("fa_circle_exclamation", "Soluciones", "Resuelve problemas frecuentes.", 3);
-            if (compacto) {
-                rejilla.addView(c1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                rejilla.addView(c2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                rejilla.addView(c3, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            } else {
+                View c1 = tarjetaRapida("fa_book_open", "Guía de uso", "Aprende a utilizar el sistema.", 1);
+                View c2 = tarjetaRapida("fa_bolt", "Funciones", "Descubre herramientas y opciones.", 2);
+                View c3 = tarjetaRapida("fa_circle_exclamation", "Soluciones", "Resuelve problemas frecuentes.", 3);
                 rejilla.addView(c1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 rejilla.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 rejilla.addView(c3, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -4289,6 +4470,14 @@ public class MainActivity extends Activity {
             contenido.addView(sinResultados, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            // En el teléfono el contacto de soporte viaja al final del contenido.
+            if (compacto) {
+                LinearLayout.LayoutParams lpSop = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpSop.topMargin = dp(18);
+                contenido.addView(tarjetaSoporte(), lpSop);
+            }
+
             // Pie
             View lineaPie = new View(MainActivity.this);
             lineaPie.setBackgroundColor(AY_BORDE);
@@ -4325,7 +4514,7 @@ public class MainActivity extends Activity {
             estado.addView(punto, new LinearLayout.LayoutParams(dp(11), dp(11)));
 
             TextView textoEstado = new TextView(MainActivity.this);
-            textoEstado.setText("Sistema de ayuda disponible");
+            textoEstado.setText(compacto ? "Ayuda disponible" : "Sistema de ayuda disponible");
             textoEstado.setTextSize(12);
             textoEstado.setTextColor(AY_SUAVE);
             LinearLayout.LayoutParams lpTe = new LinearLayout.LayoutParams(
@@ -4338,7 +4527,7 @@ public class MainActivity extends Activity {
             pie.addView(accionesPie, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            if (!muyCompacto) {
+            if (!compacto) {
                 TextView btnInicio = botonPie("Inicio");
                 btnInicio.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) { mostrar(0); }
@@ -4359,11 +4548,6 @@ public class MainActivity extends Activity {
             return overlay;
         }
 
-        private int alturaBarraSistema(String nombre) {
-            int id = getResources().getIdentifier(nombre, "dimen", "android");
-            return id > 0 ? getResources().getDimensionPixelSize(id) : 0;
-        }
-
         private ImageButton botonCabecera(String icono, boolean cerrar) {
             ImageButton b = new ImageButton(MainActivity.this);
             Drawable d = iconoColor(drawableId(icono), 0xFFB7B7C1);
@@ -4378,6 +4562,83 @@ public class MainActivity extends Activity {
             estados.addState(new int[]{}, tarjeta(Color.TRANSPARENT, 0, 10, 0));
             b.setBackground(estados);
             return b;
+        }
+
+        private View tarjetaSoporte() {
+            LinearLayout soporte = new LinearLayout(MainActivity.this);
+            soporte.setOrientation(LinearLayout.VERTICAL);
+            soporte.setPadding(dp(16), dp(15), dp(16), dp(15));
+            GradientDrawable fondoSoporte = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, new int[]{0x213B82F6, 0x176366F1});
+            fondoSoporte.setCornerRadius(dp(14));
+            fondoSoporte.setStroke(dp(1), 0x2660A5FA);
+            soporte.setBackground(fondoSoporte);
+
+            LinearLayout filaTitulo = new LinearLayout(MainActivity.this);
+            filaTitulo.setOrientation(LinearLayout.HORIZONTAL);
+            filaTitulo.setGravity(Gravity.CENTER_VERTICAL);
+
+            ImageView iconoSoporte = new ImageView(MainActivity.this);
+            Drawable ds = iconoColor(drawableId("fa_headset"), AY_ACENTO);
+            if (ds != null) ds.setBounds(0, 0, dp(16), dp(16));
+            iconoSoporte.setImageDrawable(ds);
+            iconoSoporte.setScaleType(ImageView.ScaleType.CENTER);
+            filaTitulo.addView(iconoSoporte, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+            TextView tituloSoporte = new TextView(MainActivity.this);
+            tituloSoporte.setText("¿Necesitas ayuda?");
+            tituloSoporte.setTextSize(14);
+            tituloSoporte.setTypeface(null, android.graphics.Typeface.BOLD);
+            tituloSoporte.setTextColor(Color.WHITE);
+            LinearLayout.LayoutParams lpTS = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpTS.leftMargin = dp(9);
+            filaTitulo.addView(tituloSoporte, lpTS);
+            soporte.addView(filaTitulo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView textoSoporte = new TextView(MainActivity.this);
+            textoSoporte.setText("Contacta con nuestro equipo de soporte técnico.");
+            textoSoporte.setTextSize(12);
+            textoSoporte.setTextColor(AY_SUAVE);
+            textoSoporte.setLineSpacing(0, 1.5f);
+            LinearLayout.LayoutParams lpXs = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpXs.topMargin = dp(8);
+            soporte.addView(textoSoporte, lpXs);
+
+            LinearLayout enlace = new LinearLayout(MainActivity.this);
+            enlace.setOrientation(LinearLayout.HORIZONTAL);
+            enlace.setGravity(Gravity.CENTER_VERTICAL);
+            enlace.setClickable(true);
+            enlace.setPadding(0, dp(10), 0, 0);
+            TextView textoEnlace = new TextView(MainActivity.this);
+            textoEnlace.setText("Contactar");
+            textoEnlace.setTextSize(13);
+            textoEnlace.setTextColor(0xFF93C5FD);
+            enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ImageView flechaEnlace = new ImageView(MainActivity.this);
+            Drawable de = iconoColor(drawableId("fa_arrow_right"), 0xFF93C5FD);
+            if (de != null) de.setBounds(0, 0, dp(12), dp(12));
+            flechaEnlace.setImageDrawable(de);
+            flechaEnlace.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams lpFe = new LinearLayout.LayoutParams(dp(12), dp(12));
+            lpFe.leftMargin = dp(5);
+            enlace.addView(flechaEnlace, lpFe);
+            enlace.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    dialogo.dismiss();
+                    avisoModal("SOPORTE", "Unicornio Software Cuba®",
+                            "Franklin Ramos Lamadrid (Kaky°)\nCEO Unicornio Software Cuba®\n\n"
+                                    + "Para soporte técnico contacte con el proveedor de su instalación "
+                                    + "y adjunte la versión " + AppInfo.versionCompleta(MainActivity.this)
+                                    + ".");
+                }
+            });
+            soporte.addView(enlace, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return soporte;
         }
 
         private View tarjetaRapida(String icono, String titulo, String texto, final int destino) {
@@ -4441,7 +4702,8 @@ public class MainActivity extends Activity {
             b.setText(texto);
             b.setTextSize(12);
             b.setTextColor(0xFFC5C5CE);
-            b.setPadding(dp(12), dp(8), dp(12), dp(8));
+            b.setPadding(dp(compacto ? 16 : 12), dp(compacto ? 11 : 8),
+                    dp(compacto ? 16 : 12), dp(compacto ? 11 : 8));
             StateListDrawable estados = new StateListDrawable();
             estados.addState(new int[]{android.R.attr.state_pressed},
                     tarjeta(0x12FFFFFF, AY_BORDE, 8, 1));
@@ -4468,7 +4730,7 @@ public class MainActivity extends Activity {
             for (int i = 0; i < navs.size(); i++) {
                 boolean activo = i == indice;
                 navs.get(i).setActivated(activo);
-                navs.get(i).setBackground(ayudaFondoNav(activo));
+                navs.get(i).setBackground(compacto ? ayudaFondoChip(activo) : ayudaFondoNav(activo));
                 int color = activo ? AY_ACENTO : AY_NAV;
                 Drawable di = iconoColor(drawableId(SECCIONES_AYUDA[i].icono), color);
                 if (di != null) di.setBounds(0, 0, dp(15), dp(15));
@@ -4479,7 +4741,24 @@ public class MainActivity extends Activity {
                             activo ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                 }
             }
+            if (compacto && tabsScroll != null && indice < navs.size()) {
+                final View chip = navs.get(indice);
+                tabsScroll.post(new Runnable() {
+                    @Override public void run() {
+                        int destino = chip.getLeft() - dp(14);
+                        tabsScroll.smoothScrollTo(destino < 0 ? 0 : destino, 0);
+                    }
+                });
+            }
             filtrar("");
+        }
+
+        private Drawable ayudaFondoChip(boolean activo) {
+            GradientDrawable d = new GradientDrawable();
+            d.setCornerRadius(dp(21));
+            d.setColor(activo ? 0x3360A5FA : 0x0AFFFFFF);
+            d.setStroke(dp(1), activo ? 0x6660A5FA : AY_BORDE);
+            return d;
         }
 
         private Drawable ayudaFondoNav(boolean activo) {
@@ -4493,23 +4772,24 @@ public class MainActivity extends Activity {
         private LinearLayout filaFaq(ArticuloAyuda a) {
             final LinearLayout item = new LinearLayout(MainActivity.this);
             item.setOrientation(LinearLayout.VERTICAL);
-            item.setBackground(tarjeta(0x06FFFFFF, AY_BORDE, 12, 1));
+            item.setBackground(tarjeta(0x06FFFFFF, AY_BORDE, 14, 1));
             LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lpItem.bottomMargin = dp(9);
+            lpItem.bottomMargin = dp(10);
             item.setLayoutParams(lpItem);
 
             final LinearLayout pregunta = new LinearLayout(MainActivity.this);
             pregunta.setOrientation(LinearLayout.HORIZONTAL);
             pregunta.setGravity(Gravity.CENTER_VERTICAL);
-            pregunta.setPadding(dp(16), dp(16), dp(16), dp(16));
+            pregunta.setPadding(dp(16), dp(compacto ? 15 : 16), dp(16), dp(compacto ? 15 : 16));
+            pregunta.setMinimumHeight(dp(52));
             pregunta.setClickable(true);
             item.addView(pregunta, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView t = new TextView(MainActivity.this);
             t.setText(a.pregunta);
-            t.setTextSize(13);
+            t.setTextSize(compacto ? 14 : 13);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
             t.setTextColor(AY_TEXTO);
             t.setLineSpacing(0, 1.4f);
@@ -4527,9 +4807,9 @@ public class MainActivity extends Activity {
 
             final TextView respuesta = new TextView(MainActivity.this);
             respuesta.setText(a.respuesta);
-            respuesta.setTextSize(13);
+            respuesta.setTextSize(compacto ? 14 : 13);
             respuesta.setTextColor(0xFFA8A8B2);
-            respuesta.setLineSpacing(0, 1.75f);
+            respuesta.setLineSpacing(0, compacto ? 1.6f : 1.75f);
             respuesta.setPadding(dp(16), 0, dp(16), dp(16));
             respuesta.setVisibility(View.GONE);
             item.addView(respuesta, new LinearLayout.LayoutParams(

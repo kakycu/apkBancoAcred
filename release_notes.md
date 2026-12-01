@@ -1,3 +1,14 @@
+## BancoAcred 1.0.5 (b12)
+
+El número **b12** indica la duodécima compilación dentro de la versión 1.0.5.
+
+- **Pie del menú lateral siempre al final**: el nombre de la app y la pastilla de versión quedan pegados al borde inferior real de la pantalla, con el fondo llegando hasta el final y el texto por encima de la barra de gestos.
+- La posición se recalcula con las barras reales de cada teléfono (**estado, navegación y notch**) y al girar la pantalla, en lugar de usar una altura fija del sistema que dejaba el pie flotando o tapado según el dispositivo.
+- En horizontal el panel se separa del notch para que el contenido no quede recortado.
+- **Centro de ayuda pensado para el teléfono**: pantalla completa, pestañas deslizables en lugar del riel de escritorio, botones y textos más cómodos y todo el ancho aprovechado.
+- **Nuevas respuestas y sección de copias**: uso sin Internet, avisos, paginación, lupa flotante, formatos de exportación, actualizaciones, teclado, pérdida del teléfono y cómo crear, restaurar, fusionar y mover una copia de seguridad.
+- Incluye todo lo de **b9**: centro de ayuda, deslizamiento entre pestañas, nombre del trabajador en el PDF y **EXPORTAR** sin archivos fantasma.
+
 ## BancoAcred 1.0.5 (b9)
 
 El número **b9** indica la novena compilación dentro de la versión 1.0.5.
