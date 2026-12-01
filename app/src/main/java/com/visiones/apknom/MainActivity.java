@@ -2258,7 +2258,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lpStatus = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         // La barra de navegación del sistema tapa la franja inferior; se eleva el status.
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android"); lpStatus.bottomMargin = id > 0 ? dp(getResources().getDimensionPixelSize(id)) + dp(4) : dp(4);
+        int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android"); lpStatus.bottomMargin = id > 0 ? dp(getResources().getDimensionPixelSize(id)) + dp(4) : dp(4);
         panel.addView(sidebarStatus(), lpStatus);
 
         FrameLayout.LayoutParams paramsPanel = new FrameLayout.LayoutParams(
