@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 24 (v1.0.5-b24)
+
+- **Tarjeta de soporte con acciones directas**: `tarjetaSoporte()` añade bajo las filas de contacto una fila de dos botones planos dibujados con `botonSoporte(icono, texto, color, acción)`: **Llamar** (`fa_phone`, color de acento, reutiliza `marcarTelefono("+53 59860773")` con `ACTION_DIAL`) y **WhatsApp** (`fa_whatsapp`, verde `0xFF25D366`).
+- **WhatsApp con los datos técnicos del correo**: `whatsappSoporte()` arma el mismo cuerpo que `correoSoporte()` con el nuevo `datosTecnicosSoporte()` (versión, compilación, dispositivo y fecha) y abre `https://wa.me/5359860773?text=...` con `Uri.encode`, primero con `setPackage("com.whatsapp")`, luego el enlace universal y, si nada responde, un `avisoModal` con el número.
+- **Una sola fuente de datos técnicos**: `correoSoporte()` deja de calcular la fecha y el dispositivo por su cuenta y usa `datosTecnicosSoporte()`, así el correo y WhatsApp muestran exactamente los mismos datos.
+- **Textos**: el detalle del móvil pasa a **Móvil Personal y WhatsApp**; la fila del correo y el enlace inferior de la tarjeta dicen **Escribir un correo al autor**. El artículo «¿Cómo puedo contactar con soporte?» del centro de ayuda menciona los botones nuevos.
+- **Icono nuevo** `res/drawable/fa_phone.xml` (teléfono Material) para el botón de llamada.
+- **Lupa del buscador de ayuda**: el vector mide 24 dp y se dibujaba con `ScaleType.CENTER` dentro de un recuadro de 15 dp, así que sobresalía del campo. Ahora usa `FIT_CENTER` en un recuadro de 16 dp y queda contenida.
+- Incluye todo lo de **b23**: borrado directo de filas vacías en la acreditación temporal.
+
 ## 1.0.5 — compilación 23 (v1.0.5-b23)
 
 - **Borrado directo de filas vacías**: el cubo comprueba con `filaTemporalVacia(a)` si el Carné, la Cuenta y el Importe están en blanco; si lo están, quita la fila sin modal (es la que se acaba de agregar).

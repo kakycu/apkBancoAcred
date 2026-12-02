@@ -1,3 +1,13 @@
+## BancoAcred 1.0.5 (b24)
+
+El número **b24** indica la vigésima cuarta compilación dentro de la versión 1.0.5.
+
+- **Botones directos en «¿Necesitas ayuda?»**: dentro de la tarjeta hay ahora dos botones planos, **Llamar** con el icono de teléfono y **WhatsApp** con su icono en verde, para llamar al móvil personal del autor o escribirle por WhatsApp sin salir del centro de ayuda.
+- **WhatsApp con los datos técnicos**: el botón de WhatsApp abre el chat del **+53 59860773** con el mensaje ya redactado, igual que el correo: versión, compilación (versionCode), dispositivo y fecha del mensaje.
+- **Textos de contacto más claros**: la fila del móvil pasa a **Móvil Personal y WhatsApp** y el correo, junto con el enlace inferior de la tarjeta, dice **Escribir un correo al autor**.
+- **Lupa del buscador de ayuda corregida**: el icono ya no sobresale del campo; se ajusta al recuadro del buscador.
+- Incluye todo lo de **b23**: borrado directo de las filas vacías en la acreditación temporal.
+
 ## BancoAcred 1.0.5 (b23)
 
 El número **b23** indica la vigésima tercera compilación dentro de la versión 1.0.5.

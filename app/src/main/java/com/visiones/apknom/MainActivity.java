@@ -3897,9 +3897,10 @@ public class MainActivity extends Activity {
                             + "avisan de algo importante antes de continuar."),
             new ArticuloAyuda("¿Cómo puedo contactar con soporte?",
                     "Al final de esta sección está la tarjeta «¿Necesitas ayuda?» con el correo "
-                            + "kakycu@gmail.com y los teléfonos +53 59860773 (personal móvil y "
-                            + "WhatsApp) y +53 32 415418 (hogar). Toque el correo para escribir un "
-                            + "mensaje que ya incluye la versión y la compilación instaladas.")
+                            + "kakycu@gmail.com y los teléfonos +53 59860773 (Móvil Personal y "
+                            + "WhatsApp) y +53 32 415418 (hogar). Toque el correo para escribir al "
+                            + "autor con la versión y la compilación, o use los botones Llamar y "
+                            + "WhatsApp: el de WhatsApp abre el chat con esos mismos datos técnicos.")
         }),
         new SeccionAyuda("fa_book_open", "Guía general", "Guía",
                 "Información básica para conocer y utilizar correctamente la aplicación.",
@@ -4539,10 +4540,12 @@ public class MainActivity extends Activity {
 
             ImageView lupa = new ImageView(MainActivity.this);
             Drawable dl = iconoColor(drawableId("fa_magnifying_glass"), AY_ICONO);
-            if (dl != null) dl.setBounds(0, 0, dp(15), dp(15));
+            if (dl != null) dl.setBounds(0, 0, dp(16), dp(16));
             lupa.setImageDrawable(dl);
-            lupa.setScaleType(ImageView.ScaleType.CENTER);
-            FrameLayout.LayoutParams lpLupa = new FrameLayout.LayoutParams(dp(15), dp(15));
+            // El vector mide 24 dp de origen: FIT_CENTER lo ajusta al recuadro de
+            // 16 dp para que no se salga del buscador.
+            lupa.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            FrameLayout.LayoutParams lpLupa = new FrameLayout.LayoutParams(dp(16), dp(16));
             lpLupa.leftMargin = dp(16);
             lpLupa.gravity = Gravity.CENTER_VERTICAL;
             cajaBusqueda.addView(lupa, lpLupa);
@@ -4812,12 +4815,12 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lpFila.topMargin = dp(6);
             soporte.addView(filaContacto("fa_gmail", "kakycu@gmail.com",
-                    "Escribir un correo con la versión y la compilación",
+                    "Escribir un correo al autor",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { correoSoporte(); }
                     }), lpFila);
             soporte.addView(filaContacto("fa_whatsapp", "+53 59860773",
-                    "Personal móvil y WhatsApp",
+                    "Móvil Personal y WhatsApp",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) { marcarTelefono("+53 59860773"); }
                     }), lpFila);
@@ -4827,13 +4830,37 @@ public class MainActivity extends Activity {
                         @Override public void onClick(View v) { marcarTelefono("+53 32 415418"); }
                     }), lpFila);
 
+            // Dos botones planos: llamar al móvil o escribir por WhatsApp con los datos técnicos.
+            LinearLayout accionesSoporte = new LinearLayout(MainActivity.this);
+            accionesSoporte.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams lpAcciones = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpAcciones.topMargin = dp(8);
+
+            LinearLayout botonLlamar = botonSoporte("fa_phone", "Llamar", AY_ACENTO,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { marcarTelefono("+53 59860773"); }
+                    });
+            LinearLayout.LayoutParams lpLlamar = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpLlamar.rightMargin = dp(8);
+            accionesSoporte.addView(botonLlamar, lpLlamar);
+
+            LinearLayout botonWhatsApp = botonSoporte("fa_whatsapp", "WhatsApp",
+                    0xFF25D366, new View.OnClickListener() {
+                        @Override public void onClick(View v) { whatsappSoporte(); }
+                    });
+            accionesSoporte.addView(botonWhatsApp, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            soporte.addView(accionesSoporte, lpAcciones);
+
             LinearLayout enlace = new LinearLayout(MainActivity.this);
             enlace.setOrientation(LinearLayout.HORIZONTAL);
             enlace.setGravity(Gravity.CENTER_VERTICAL);
             enlace.setClickable(true);
             enlace.setPadding(0, dp(12), 0, 0);
             TextView textoEnlace = new TextView(MainActivity.this);
-            textoEnlace.setText("Escribir un correo");
+            textoEnlace.setText("Escribir un correo al autor");
             textoEnlace.setTextSize(13);
             textoEnlace.setTextColor(AY_ACENTO);
             enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
@@ -5028,6 +5055,45 @@ public class MainActivity extends Activity {
                     "Copie este enlace y compártalo con su amigo:\n" + URL_DESCARGA_APK);
         }
 
+        /**
+         * Botón plano de la tarjeta de ayuda: icono y texto en una sola línea, con borde
+         * suave y estado presionado. El alto supera los 40 dp para que el toque sea cómodo.
+         */
+        private LinearLayout botonSoporte(String icono, String texto, int color,
+                                          View.OnClickListener accion) {
+            LinearLayout b = new LinearLayout(MainActivity.this);
+            b.setOrientation(LinearLayout.HORIZONTAL);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(12), dp(11), dp(12), dp(11));
+            b.setClickable(true);
+            b.setFocusable(true);
+            StateListDrawable estados = new StateListDrawable();
+            estados.addState(new int[]{android.R.attr.state_pressed},
+                    tarjeta(0x26FFFFFF, (color & 0x00FFFFFF) | 0x73000000, 10, 1));
+            estados.addState(new int[]{},
+                    tarjeta(0x0DFFFFFF, (color & 0x00FFFFFF) | 0x40000000, 10, 1));
+            b.setBackground(estados);
+
+            ImageView i = new ImageView(MainActivity.this);
+            Drawable di = iconoColor(drawableId(icono), color);
+            if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+            i.setImageDrawable(di);
+            i.setScaleType(ImageView.ScaleType.CENTER);
+            b.addView(i, new LinearLayout.LayoutParams(dp(16), dp(16)));
+
+            TextView t = new TextView(MainActivity.this);
+            t.setText(texto);
+            t.setTextSize(12);
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setTextColor(color);
+            LinearLayout.LayoutParams lpTexto = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpTexto.leftMargin = dp(7);
+            b.addView(t, lpTexto);
+            b.setOnClickListener(accion);
+            return b;
+        }
+
         /** Fila de contacto con icono, dato principal y detalle; toda la fila es pulsable. */
         private View filaContacto(String icono, String valor, String detalle,
                                   View.OnClickListener accion) {
@@ -5077,14 +5143,23 @@ public class MainActivity extends Activity {
             return fila;
         }
 
-        /** Abre la app de correo con destinatario, asunto y cuerpo ya redactados. */
-        private void correoSoporte() {
-            String version = AppInfo.versionCompleta(MainActivity.this);
-            int compilacion = AppInfo.compilacion(MainActivity.this);
+        /** Datos técnicos que acompañan al correo y al mensaje de WhatsApp. */
+        private String datosTecnicosSoporte() {
             String fecha = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",
                     Locale.getDefault()).format(new java.util.Date());
             String dispositivo = Build.MANUFACTURER + " " + Build.MODEL
                     + " · Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
+            return "· Aplicación: Visiones BancoAcred\n"
+                    + "· Versión: " + AppInfo.versionCompleta(MainActivity.this) + "\n"
+                    + "· Compilación (versionCode): " + AppInfo.compilacion(MainActivity.this) + "\n"
+                    + "· Dispositivo: " + dispositivo + "\n"
+                    + "· Fecha del mensaje: " + fecha + "\n";
+        }
+
+        /** Abre la app de correo con destinatario, asunto y cuerpo ya redactados. */
+        private void correoSoporte() {
+            String version = AppInfo.versionCompleta(MainActivity.this);
+            int compilacion = AppInfo.compilacion(MainActivity.this);
             String asunto = "Soporte BancoAcred · " + version
                     + " (compilación " + compilacion + ")";
             String cuerpo = "Hola Franklin Ramos Lamadrid (Unicornio Software Cuba®):\n\n"
@@ -5096,17 +5171,47 @@ public class MainActivity extends Activity {
                     + "(Explique aquí lo que ocurre, paso a paso. Si es un error, indique qué "
                     + "estaba haciendo antes de que apareciera y adjunte una captura si puede.)\n\n"
                     + "Datos técnicos incluidos automáticamente:\n"
-                    + "· Aplicación: Visiones BancoAcred\n"
-                    + "· Versión: " + version + "\n"
-                    + "· Compilación (versionCode): " + compilacion + "\n"
-                    + "· Dispositivo: " + dispositivo + "\n"
-                    + "· Fecha del mensaje: " + fecha + "\n\n"
-                    + "Gracias por su tiempo.\n"
+                    + datosTecnicosSoporte()
+                    + "\nGracias por su tiempo.\n"
                     + "— Mensaje creado desde el Centro de ayuda de BancoAcred.\n";
             abrirCorreo("kakycu@gmail.com", asunto, cuerpo, "Enviar correo a soporte",
                     "Escriba a kakycu@gmail.com\n\n"
                             + "Versión instalada: " + version
                             + " (compilación " + compilacion + ").");
+        }
+
+        /**
+         * Abre WhatsApp con el chat del autor y el mismo mensaje técnico que el correo.
+         * Si WhatsApp no está instalado se intenta el enlace wa.me y, si tampoco hay
+         * navegador, se muestra el número para escribir a mano.
+         */
+        private void whatsappSoporte() {
+            String texto = "Hola Franklin Ramos Lamadrid (Unicornio Software Cuba®):\n\n"
+                    + "Necesito contactar con usted sobre su APK Visiones BancoAcred.\n\n"
+                    + "Mi nombre: \n"
+                    + "Tipo de consulta (error, sugerencia, duda de uso, licencia...): \n\n"
+                    + "Descripción:\n"
+                    + "(Explique aquí lo que ocurre, paso a paso. Si es un error, indique qué "
+                    + "estaba haciendo antes de que apareciera y adjunte una captura si puede.)\n\n"
+                    + "Datos técnicos incluidos automáticamente:\n"
+                    + datosTecnicosSoporte()
+                    + "\nGracias por su tiempo.\n"
+                    + "— Mensaje creado desde el Centro de ayuda de BancoAcred.";
+            Uri enlace = Uri.parse("https://wa.me/5359860773?text=" + Uri.encode(texto));
+            Intent directo = new Intent(Intent.ACTION_VIEW, enlace);
+            directo.setPackage("com.whatsapp");
+            try {
+                startActivity(directo);
+                return;
+            } catch (Exception e) {
+                // Sin WhatsApp instalado: se prueba el enlace universal, que abre la web.
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, enlace));
+            } catch (Exception e) {
+                avisoModal("WHATSAPP", "Unicornio Software Cuba®",
+                        "No se pudo abrir WhatsApp.\n\nEscriba al +53 59860773");
+            }
         }
 
         /** Abre el marcador con el número indicado, sin llamar automáticamente. */
