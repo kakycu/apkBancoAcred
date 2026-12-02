@@ -1,3 +1,10 @@
+## BancoAcred 1.0.5 (b15)
+
+El número **b15** indica la decimoquinta compilación dentro de la versión 1.0.5.
+
+- **Corregido el correo sin cuerpo**: al elegir Gmail (Email: Google) desde la tarjeta de soporte o al recomendar a un amigo, el mensaje aparece ahora completo, con asunto, saludo, datos técnicos y enlace de descarga. Antes solo se abría el destinatario.
+- Incluye todo lo de **b14**: sidebar compacto, cursor en el correo al recomendar y modal de descarga reutilizable.
+
 ## BancoAcred 1.0.5 (b14)
 
 El número **b14** indica la decimocuarta compilación dentro de la versión 1.0.5.

@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 15 (v1.0.5-b15)
+
+- **Corregido el cuerpo del correo**: al tocar el correo de soporte o enviar una invitación, Gmail y otras apps muestran ahora el asunto y el mensaje completo ya redactado, con la versión, compilación, dispositivo y fecha.
+
 ## 1.0.5 — compilación 14 (v1.0.5-b14)
 
 - **Recomendar a un amigo**: la ayuda incluye una tarjeta que pide el correo del amigo y abre un mensaje ya redactado con el enlace de descarga de GitHub y los pasos de instalación.

@@ -4893,6 +4893,35 @@ public class MainActivity extends Activity {
         }
 
         /** Abre la app de correo con la invitación y el enlace público del APK. */
+        /**
+         * Abre un correo ya redactado. Se usa ACTION_SEND porque Gmail y otras apps
+         * ignoran el cuerpo al enviar con ACTION_SENDTO: solo mostraban el destinatario.
+         */
+        private void abrirCorreo(String destino, String asunto, String cuerpo,
+                                 String tituloChooser, String mensajeAlterno) {
+            Intent correo = new Intent(Intent.ACTION_SEND);
+            correo.setType("message/rfc822");
+            correo.putExtra(Intent.EXTRA_EMAIL, new String[]{destino});
+            correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
+            correo.putExtra(Intent.EXTRA_TEXT, cuerpo);
+            Intent envio;
+            if (correo.resolveActivity(getPackageManager()) != null) {
+                envio = Intent.createChooser(correo, tituloChooser);
+            } else {
+                // Respaldo para apps que solo entienden mailto.
+                Intent alterno = new Intent(Intent.ACTION_SENDTO,
+                        Uri.fromParts("mailto", destino, null));
+                alterno.putExtra(Intent.EXTRA_SUBJECT, asunto);
+                alterno.putExtra(Intent.EXTRA_TEXT, cuerpo);
+                envio = Intent.createChooser(alterno, tituloChooser);
+            }
+            try {
+                startActivity(envio);
+            } catch (Exception e) {
+                avisoModal("CORREO", "Unicornio Software Cuba®", mensajeAlterno);
+            }
+        }
+
         private void enviarInvitacion(String destino) {
             String version = AppInfo.versionCompleta(MainActivity.this);
             String asunto = "Te recomiendo Visiones BancoAcred (descarga gratis)";
@@ -4910,24 +4939,8 @@ public class MainActivity extends Activity {
                     + "Versión recomendada: " + version + "\n\n"
                     + "Un saludo,\n"
                     + "— Enviado desde Visiones BancoAcred.\n";
-            Intent correo = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", destino, null));
-            correo.putExtra(Intent.EXTRA_EMAIL, new String[]{destino});
-            correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
-            correo.putExtra(Intent.EXTRA_TEXT, cuerpo);
-            if (correo.resolveActivity(getPackageManager()) == null) {
-                avisoModal("RECOMENDAR", "Sin aplicación de correo",
-                        "Este dispositivo no tiene una aplicación de correo instalada.\n\n"
-                                + "Copie este enlace y compártalo con su amigo:\n"
-                                + URL_DESCARGA_APK, ACENTO, "fa_share");
-                return;
-            }
-            try {
-                startActivity(Intent.createChooser(correo, "Enviar invitación"));
-            } catch (Exception e) {
-                avisoModal("RECOMENDAR", "No se pudo abrir el correo",
-                        "Copie este enlace y compártalo con su amigo:\n"
-                                + URL_DESCARGA_APK, ACENTO, "fa_share");
-            }
+            abrirCorreo(destino, asunto, cuerpo, "Enviar invitación",
+                    "Copie este enlace y compártalo con su amigo:\n" + URL_DESCARGA_APK);
         }
 
         /** Fila de contacto con icono, dato principal y detalle; toda la fila es pulsable. */
@@ -5005,26 +5018,10 @@ public class MainActivity extends Activity {
                     + "· Fecha del mensaje: " + fecha + "\n\n"
                     + "Gracias por su tiempo.\n"
                     + "— Mensaje creado desde el Centro de ayuda de BancoAcred.\n";
-            Intent correo = new Intent(Intent.ACTION_SENDTO,
-                    Uri.parse("mailto:kakycu@gmail.com"));
-            correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
-            correo.putExtra(Intent.EXTRA_TEXT, cuerpo);
-            if (correo.resolveActivity(getPackageManager()) == null) {
-                avisoModal("CORREO DE SOPORTE", "Unicornio Software Cuba®",
-                        "Este dispositivo no tiene una aplicación de correo instalada.\n\n"
-                                + "Escriba a kakycu@gmail.com\n\n"
-                                + "Versión instalada: " + version
-                                + " (compilación " + compilacion + ").");
-                return;
-            }
-            try {
-                startActivity(Intent.createChooser(correo, "Enviar correo a soporte"));
-            } catch (Exception e) {
-                avisoModal("CORREO DE SOPORTE", "Unicornio Software Cuba®",
-                        "Escriba a kakycu@gmail.com\n\n"
-                                + "Versión instalada: " + version
-                                + " (compilación " + compilacion + ").");
-            }
+            abrirCorreo("kakycu@gmail.com", asunto, cuerpo, "Enviar correo a soporte",
+                    "Escriba a kakycu@gmail.com\n\n"
+                            + "Versión instalada: " + version
+                            + " (compilación " + compilacion + ").");
         }
 
         /** Abre el marcador con el número indicado, sin llamar automáticamente. */
