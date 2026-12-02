@@ -79,11 +79,11 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupWindow;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -151,6 +151,11 @@ public class MainActivity extends Activity {
     private static final String[] RANGO_IMPORTE = {
             "Todos los importes", "Hasta 1000.00", "1000.01 a 3000.00", "Más de 3000.00"
     };
+
+    /** Enlaces públicos del proyecto, usados al recomendar y en «Todo actualizado». */
+    private static final String URL_DESCARGA_APK =
+            "https://github.com/kakycu/apkBancoAcred/releases/latest/download/Visiones-BancoAcred.apk";
+    private static final String URL_PROYECTO = "https://github.com/kakycu/apkBancoAcred";
 
     // Paleta activa (se carga desde Tema antes de construir la interfaz).
     private int FONDO = 0xFF202020;
@@ -687,12 +692,42 @@ public class MainActivity extends Activity {
         lpPildora.topMargin = dp(10);
         cuerpo.addView(pildora, lpPildora);
 
-        // Pie: botón verde a todo el ancho con el mismo check del diseño.
+        // Pie: Descargar (contorno) y Aceptar (verde), lado a lado.
         LinearLayout pie = new LinearLayout(this);
         pie.setOrientation(LinearLayout.VERTICAL);
         pie.setPadding(dp(24), 0, dp(24), dp(24));
         tarjeta.addView(pie, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout filaBotones = new LinearLayout(this);
+        filaBotones.setOrientation(LinearLayout.HORIZONTAL);
+        pie.addView(filaBotones, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button descargar = new Button(this);
+        descargar.setText("Descargar");
+        descargar.setAllCaps(false);
+        descargar.setTextSize(15);
+        descargar.setTypeface(null, android.graphics.Typeface.BOLD);
+        descargar.setTextColor(0xFF2E7D32);
+        GradientDrawable fondoDescargar = new GradientDrawable();
+        fondoDescargar.setColor(0xFFF1F8E9);
+        fondoDescargar.setCornerRadius(dp(10));
+        fondoDescargar.setStroke(dp(2), 0xFF4CAF50);
+        descargar.setBackground(fondoDescargar);
+        descargar.setElevation(dp(2));
+        descargar.setPadding(dp(12), dp(13), dp(12), dp(13));
+        descargar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_download"), 0xFF2E7D32), null, null, null);
+        descargar.setCompoundDrawablePadding(dp(7));
+        descargar.setContentDescription("Descargar la última versión desde GitHub");
+        descargar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { abrirDescarga(); }
+        });
+        efectoPresionado(descargar);
+        LinearLayout.LayoutParams lpDescargar = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        lpDescargar.rightMargin = dp(10);
+        filaBotones.addView(descargar, lpDescargar);
 
         Button aceptar = new Button(this);
         aceptar.setText("Aceptar");
@@ -705,7 +740,7 @@ public class MainActivity extends Activity {
         fondoBoton.setCornerRadius(dp(10));
         aceptar.setBackground(fondoBoton);
         aceptar.setElevation(dp(4));
-        aceptar.setPadding(dp(16), dp(13), dp(16), dp(13));
+        aceptar.setPadding(dp(12), dp(13), dp(12), dp(13));
         aceptar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoColor(drawableId("ic_check_trazo"), Color.WHITE), null, null, null);
         aceptar.setCompoundDrawablePadding(dp(8));
@@ -718,8 +753,7 @@ public class MainActivity extends Activity {
             }
         });
         efectoPresionado(aceptar);
-        pie.addView(aceptar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
+        filaBotones.addView(aceptar, new LinearLayout.LayoutParams(0, dp(50), 1f));
 
         // Animaciones de entrada, check dibujado y latido del círculo.
         float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
@@ -825,6 +859,17 @@ public class MainActivity extends Activity {
         if (ventana != null) ventana.setLayout(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         confeti.iniciar();
+    }
+
+    /** Abre el enlace público del APK para descargarlo aunque ya esté actualizado. */
+    private void abrirDescarga() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(URL_DESCARGA_APK)));
+        } catch (Exception e) {
+            avisoModal("DESCARGA", "Visiones BancoAcred",
+                    "No se encontró un navegador. Copie este enlace en el teléfono:\n\n"
+                            + URL_DESCARGA_APK, ACENTO, "fa_download");
+        }
     }
 
     /** Check blanco trazado progresivamente, como el SVG del diseño original. */
@@ -3729,14 +3774,6 @@ public class MainActivity extends Activity {
     // Centro de ayuda: replica nativa del modal HTML de referencia.
     // ------------------------------------------------------------------
 
-    private static final int AY_ACENTO = 0xFF60A5FA;
-    private static final int AY_INDIGO = 0xFF6366F1;
-    private static final int AY_TEXTO = 0xFFF4F4F7;
-    private static final int AY_SUAVE = 0xFFA1A1AA;
-    private static final int AY_BORDE = 0x17FFFFFF;
-    private static final int AY_NAV = 0xFFC4C4CC;
-    private static final int AY_ICONO = 0xFF8E8E98;
-
     private static final class ArticuloAyuda {
         final String pregunta;
         final String respuesta;
@@ -3793,9 +3830,10 @@ public class MainActivity extends Activity {
                             + "un error que conviene corregir; y los ámbar piden una confirmación o "
                             + "avisan de algo importante antes de continuar."),
             new ArticuloAyuda("¿Cómo puedo contactar con soporte?",
-                    "Toque la tarjeta «¿Necesitas ayuda?» al final de esta sección y pulse "
-                            + "CONTACTAR. Tenga a mano la versión instalada, que aparece en el pie "
-                            + "del menú principal.")
+                    "Al final de esta sección está la tarjeta «¿Necesitas ayuda?» con el correo "
+                            + "kakycu@gmail.com y los teléfonos +53 59860773 (personal móvil y "
+                            + "WhatsApp) y +53 32 415418 (hogar). Toque el correo para escribir un "
+                            + "mensaje que ya incluye la versión y la compilación instaladas.")
         }),
         new SeccionAyuda("fa_book_open", "Guía general", "Guía",
                 "Información básica para conocer y utilizar correctamente la aplicación.",
@@ -3832,7 +3870,12 @@ public class MainActivity extends Activity {
             new ArticuloAyuda("¿Cómo salir de la aplicación?",
                     "Use SALIR en el menú lateral o la puerta roja del encabezado. Si hay una "
                             + "exportación pendiente de elegir carpeta, termine antes ese paso para no "
-                            + "perder el archivo.")
+                            + "perder el archivo."),
+            new ArticuloAyuda("¿Cómo recomendar la aplicación a un amigo?",
+                    "Al final de esta sección, en la tarjeta «Recomendar a un amigo», pulse ENVIAR "
+                            + "INVITACIÓN, escriba el correo de su amigo y confirme. Se abrirá un "
+                            + "mensaje ya redactado con el enlace de descarga de GitHub para que "
+                            + "instale gratis la última versión.")
         }),
         new SeccionAyuda("fa_layer_group", "Funciones del sistema", "Funciones",
                 "Consulta las herramientas, módulos y opciones disponibles.",
@@ -4003,6 +4046,16 @@ public class MainActivity extends Activity {
         private final Dialog dialogo;
         private final boolean compacto;
         private final boolean muyCompacto;
+        private final boolean azul;
+        private final int AY_ACENTO;
+        private final int AY_INDIGO;
+        private final int AY_TEXTO;
+        private final int AY_SUAVE;
+        private final int AY_BORDE;
+        private final int AY_NAV;
+        private final int AY_ICONO;
+        private final int AY_PANEL;
+        private final int AY_SELECCION;
         private final List<LinearLayout> navs = new ArrayList<LinearLayout>();
         private final List<ImageView> navIconos = new ArrayList<ImageView>();
         private final List<TextView> navEtiquetas = new ArrayList<TextView>();
@@ -4016,12 +4069,24 @@ public class MainActivity extends Activity {
         private EditText buscador;
         private LinearLayout sinResultados;
         private LinearLayout modal;
-        private HorizontalScrollView tabsScroll;
-        private LinearLayout tabsLista;
+        private TextView etiquetaSelector;
+        private PopupWindow selectorAbierto;
+        private boolean actualizandoSelector;
         private int seccion = 0;
 
         PanelAyuda(Dialog dialogo) {
             this.dialogo = dialogo;
+            azul = Tema.esAzul(MainActivity.this);
+            Tema.Paleta pal = Tema.paleta(MainActivity.this);
+            AY_ACENTO = pal.acento;
+            AY_INDIGO = pal.acentoSuave;
+            AY_TEXTO = pal.texto;
+            AY_SUAVE = pal.textoSuave;
+            AY_BORDE = azul ? 0x3887C4F5 : 0x24FFFFFF;
+            AY_NAV = azul ? 0xFFCBE0F7 : 0xFFC4C4CC;
+            AY_ICONO = azul ? 0xFF8FB4D9 : 0xFF8E8E98;
+            AY_PANEL = azul ? 0xFF0D2038 : 0xFF20202E;
+            AY_SELECCION = azul ? 0xFF12395E : 0xFF2B2B2B;
             float densidad = getResources().getDisplayMetrics().density;
             int anchoDp = (int) (getResources().getDisplayMetrics().widthPixels / densidad);
             int menorAnchoDp = getResources().getConfiguration().smallestScreenWidthDp;
@@ -4045,8 +4110,8 @@ public class MainActivity extends Activity {
             modal.setClickable(true);
             // En el teléfono la ayuda ocupa toda la pantalla; en tablet o escritorio
             // se mantiene como ventana flotante redondeada.
-            modal.setBackground(tarjeta(0xF01D1D22, compacto ? 0 : AY_BORDE,
-                    compacto ? 0 : 22, compacto ? 0 : 1));
+            modal.setBackground(tarjeta(azul ? 0xF00B1B2E : 0xF01D1D22,
+                    compacto ? 0 : AY_BORDE, compacto ? 0 : 22, compacto ? 0 : 1));
             modal.setElevation(compacto ? 0 : dp(30));
 
             overlay.addView(modal, new FrameLayout.LayoutParams(
@@ -4128,7 +4193,7 @@ public class MainActivity extends Activity {
             tituloMarca.setText("Centro de ayuda");
             tituloMarca.setTextSize(compacto ? 17 : 16);
             tituloMarca.setTypeface(null, android.graphics.Typeface.BOLD);
-            tituloMarca.setTextColor(Color.WHITE);
+            tituloMarca.setTextColor(AY_TEXTO);
             tituloMarca.setSingleLine(true);
             tituloMarca.setEllipsize(android.text.TextUtils.TruncateAt.END);
             marcaTextos.addView(tituloMarca);
@@ -4168,20 +4233,46 @@ public class MainActivity extends Activity {
             modal.addView(lineaCabecera, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
-            // En el teléfono las secciones son pestañas deslizables bajo la cabecera.
+            // En el teléfono la sección se elige desde un desplegable cómodo.
             if (compacto) {
-                tabsScroll = new HorizontalScrollView(MainActivity.this);
-                tabsScroll.setHorizontalScrollBarEnabled(false);
-                tabsScroll.setFillViewport(false);
-                tabsScroll.setClipToPadding(false);
-                tabsScroll.setPadding(dp(14), dp(8), dp(14), dp(10));
-                tabsScroll.setBackgroundColor(0x05FFFFFF);
-                modal.addView(tabsScroll, new LinearLayout.LayoutParams(
+                LinearLayout banda = new LinearLayout(MainActivity.this);
+                banda.setOrientation(LinearLayout.VERTICAL);
+                banda.setPadding(dp(16), dp(10), dp(16), dp(12));
+                banda.setBackgroundColor(azul ? 0x0A7FB4E8 : 0x05FFFFFF);
+                modal.addView(banda, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                tabsLista = new LinearLayout(MainActivity.this);
-                tabsLista.setOrientation(LinearLayout.HORIZONTAL);
-                tabsScroll.addView(tabsLista, new HorizontalScrollView.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                LinearLayout selector = new LinearLayout(MainActivity.this);
+                selector.setOrientation(LinearLayout.HORIZONTAL);
+                selector.setGravity(Gravity.CENTER_VERTICAL);
+                selector.setPadding(dp(14), 0, dp(12), 0);
+                selector.setBackground(tarjeta(AY_SELECCION, AY_BORDE, 12, 1));
+                selector.setClickable(true);
+                selector.setContentDescription("Seleccionar sección de la ayuda");
+                banda.addView(selector, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+
+                etiquetaSelector = new TextView(MainActivity.this);
+                etiquetaSelector.setTextSize(15);
+                etiquetaSelector.setTypeface(null, android.graphics.Typeface.BOLD);
+                etiquetaSelector.setTextColor(AY_TEXTO);
+                etiquetaSelector.setSingleLine(true);
+                etiquetaSelector.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                selector.addView(etiquetaSelector, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                ImageView flechaSelector = new ImageView(MainActivity.this);
+                Drawable dsel = iconoColor(drawableId("fa_chevron_down"), AY_SUAVE);
+                if (dsel != null) dsel.setBounds(0, 0, dp(14), dp(14));
+                flechaSelector.setImageDrawable(dsel);
+                flechaSelector.setScaleType(ImageView.ScaleType.CENTER);
+                LinearLayout.LayoutParams lpFsel = new LinearLayout.LayoutParams(dp(14), dp(14));
+                lpFsel.leftMargin = dp(10);
+                selector.addView(flechaSelector, lpFsel);
+                selector.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) { abrirSelectorSecciones(v); }
+                });
+
                 View lineaTabs = new View(MainActivity.this);
                 lineaTabs.setBackgroundColor(AY_BORDE);
                 modal.addView(lineaTabs, new LinearLayout.LayoutParams(
@@ -4209,7 +4300,7 @@ public class MainActivity extends Activity {
                 etiquetaExplorar.setText("EXPLORAR");
                 etiquetaExplorar.setTextSize(11);
                 etiquetaExplorar.setTypeface(null, android.graphics.Typeface.BOLD);
-                etiquetaExplorar.setTextColor(0xFF81818B);
+                etiquetaExplorar.setTextColor(AY_ICONO);
                 etiquetaExplorar.setLetterSpacing(0.1f);
                 LinearLayout.LayoutParams lpExpl = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -4218,7 +4309,9 @@ public class MainActivity extends Activity {
                 lateral.addView(etiquetaExplorar, lpExpl);
             }
 
-            for (int i = 0; i < SECCIONES_AYUDA.length; i++) {
+            // Riel de secciones solo en tablet y escritorio: en el teléfono se
+            // elige la sección desde el desplegable superior.
+            for (int i = 0; !compacto && i < SECCIONES_AYUDA.length; i++) {
                 final int indice = i;
                 SeccionAyuda s = SECCIONES_AYUDA[i];
                 LinearLayout item = new LinearLayout(MainActivity.this);
@@ -4238,39 +4331,21 @@ public class MainActivity extends Activity {
                 etiqueta.setTextColor(AY_NAV);
                 etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
 
-                if (compacto) {
-                    item.setPadding(dp(12), dp(9), dp(14), dp(9));
-                    item.setBackground(ayudaFondoChip(false));
-                    LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
-                    lpItem.rightMargin = dp(8);
-                    tabsLista.addView(item, lpItem);
+                item.setPadding(dp(12), dp(12), dp(12), dp(12));
+                item.setBackground(ayudaFondoNav(false));
+                LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpItem.bottomMargin = dp(4);
+                lateral.addView(item, lpItem);
 
-                    if (di != null) di.setBounds(0, 0, dp(15), dp(15));
-                    item.addView(icono, new LinearLayout.LayoutParams(dp(15), dp(15)));
+                if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+                item.addView(icono, new LinearLayout.LayoutParams(dp(20), dp(15)));
 
-                    etiqueta.setTextSize(13);
-                    LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lpEt.leftMargin = dp(7);
-                    item.addView(etiqueta, lpEt);
-                } else {
-                    item.setPadding(dp(12), dp(12), dp(12), dp(12));
-                    item.setBackground(ayudaFondoNav(false));
-                    LinearLayout.LayoutParams lpItem = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    lpItem.bottomMargin = dp(4);
-                    lateral.addView(item, lpItem);
-
-                    if (di != null) di.setBounds(0, 0, dp(15), dp(15));
-                    item.addView(icono, new LinearLayout.LayoutParams(dp(20), dp(15)));
-
-                    etiqueta.setTextSize(14);
-                    LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    lpEt.leftMargin = dp(12);
-                    item.addView(etiqueta, lpEt);
-                }
+                etiqueta.setTextSize(14);
+                LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lpEt.leftMargin = dp(12);
+                item.addView(etiqueta, lpEt);
 
                 item.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) { mostrar(indice); }
@@ -4287,6 +4362,10 @@ public class MainActivity extends Activity {
                         new LinearLayout.LayoutParams(1, 0, 1f));
                 lateral.addView(tarjetaSoporte(), new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams lpRecLateral = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpRecLateral.topMargin = dp(10);
+                lateral.addView(tarjetaRecomendar(), lpRecLateral);
             }
 
             // Contenido
@@ -4296,13 +4375,19 @@ public class MainActivity extends Activity {
             scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
             scroll.setScrollBarSize(dp(6));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                scroll.setVerticalScrollbarThumbDrawable(tarjeta(0x26FFFFFF, 0, 3, 0));
+                scroll.setVerticalScrollbarThumbDrawable(tarjeta(
+                        azul ? 0x3A2F9BFF : 0x26FFFFFF, 0, 3, 0));
             }
             scroll.setPadding(dp(compacto ? 16 : 32), dp(compacto ? 14 : 28),
                     dp(compacto ? 16 : 32), dp(compacto ? 22 : 32));
             scroll.setClipToPadding(false);
-            cuerpo.addView(scroll, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            if (compacto) {
+                cuerpo.addView(scroll, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            } else {
+                cuerpo.addView(scroll, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            }
 
             LinearLayout contenido = new LinearLayout(MainActivity.this);
             contenido.setOrientation(LinearLayout.VERTICAL);
@@ -4336,7 +4421,8 @@ public class MainActivity extends Activity {
 
             // Buscador
             FrameLayout cajaBusqueda = new FrameLayout(MainActivity.this);
-            cajaBusqueda.setBackground(tarjeta(0x0BFFFFFF, 0x1AFFFFFF, 12, 1));
+            cajaBusqueda.setBackground(tarjeta(azul ? 0x0D2F9BFF : 0x0BFFFFFF,
+                    azul ? 0x332F9BFF : 0x1AFFFFFF, 12, 1));
             LinearLayout.LayoutParams lpBusq = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(compacto ? 46 : 48));
             lpBusq.topMargin = dp(compacto ? 16 : 24);
@@ -4344,7 +4430,7 @@ public class MainActivity extends Activity {
             contenido.addView(cajaBusqueda, lpBusq);
 
             ImageView lupa = new ImageView(MainActivity.this);
-            Drawable dl = iconoColor(drawableId("fa_magnifying_glass"), 0xFF8C8C96);
+            Drawable dl = iconoColor(drawableId("fa_magnifying_glass"), AY_ICONO);
             if (dl != null) dl.setBounds(0, 0, dp(15), dp(15));
             lupa.setImageDrawable(dl);
             lupa.setScaleType(ImageView.ScaleType.CENTER);
@@ -4356,8 +4442,8 @@ public class MainActivity extends Activity {
             buscador = new EditText(MainActivity.this);
             buscador.setBackground(null);
             buscador.setHint("Buscar ayuda, funciones o preguntas...");
-            buscador.setHintTextColor(0xFF81818B);
-            buscador.setTextColor(Color.WHITE);
+            buscador.setHintTextColor(AY_ICONO);
+            buscador.setTextColor(AY_TEXTO);
             buscador.setTextSize(14);
             buscador.setSingleLine(true);
             buscador.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
@@ -4370,7 +4456,7 @@ public class MainActivity extends Activity {
                 TextView atajo = new TextView(MainActivity.this);
                 atajo.setText("ESC");
                 atajo.setTextSize(11);
-                atajo.setTextColor(0xFF81818B);
+                atajo.setTextColor(AY_ICONO);
                 atajo.setBackground(tarjeta(Color.TRANSPARENT, AY_BORDE, 5, 1));
                 atajo.setPadding(dp(7), dp(4), dp(7), dp(4));
                 FrameLayout.LayoutParams lpAtajo = new FrameLayout.LayoutParams(
@@ -4383,8 +4469,9 @@ public class MainActivity extends Activity {
             buscador.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override public void onFocusChange(View v, boolean hasFocus) {
                     cajaBusqueda.setBackground(tarjeta(
-                            hasFocus ? 0x0B60A5FA : 0x0BFFFFFF,
-                            hasFocus ? AY_ACENTO : 0x1AFFFFFF, 12, 1));
+                            hasFocus ? (azul ? 0x1A2F9BFF : 0x26198754)
+                                    : (azul ? 0x0D2F9BFF : 0x0BFFFFFF),
+                            hasFocus ? AY_ACENTO : AY_BORDE, 12, 1));
                 }
             });
             buscador.addTextChangedListener(new android.text.TextWatcher() {
@@ -4476,6 +4563,10 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lpSop.topMargin = dp(18);
                 contenido.addView(tarjetaSoporte(), lpSop);
+                LinearLayout.LayoutParams lpRec = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lpRec.topMargin = dp(12);
+                contenido.addView(tarjetaRecomendar(), lpRec);
             }
 
             // Pie
@@ -4550,7 +4641,7 @@ public class MainActivity extends Activity {
 
         private ImageButton botonCabecera(String icono, boolean cerrar) {
             ImageButton b = new ImageButton(MainActivity.this);
-            Drawable d = iconoColor(drawableId(icono), 0xFFB7B7C1);
+            Drawable d = iconoColor(drawableId(icono), AY_NAV);
             if (d != null) d.setBounds(0, 0, dp(16), dp(16));
             b.setImageDrawable(d);
             b.setScaleType(ImageView.ScaleType.CENTER);
@@ -4569,9 +4660,11 @@ public class MainActivity extends Activity {
             soporte.setOrientation(LinearLayout.VERTICAL);
             soporte.setPadding(dp(16), dp(15), dp(16), dp(15));
             GradientDrawable fondoSoporte = new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR, new int[]{0x213B82F6, 0x176366F1});
+                    GradientDrawable.Orientation.TL_BR, azul
+                    ? new int[]{0x212F9BFF, 0x17175A96}
+                    : new int[]{0x21198754, 0x17146C43});
             fondoSoporte.setCornerRadius(dp(14));
-            fondoSoporte.setStroke(dp(1), 0x2660A5FA);
+            fondoSoporte.setStroke(dp(1), (AY_ACENTO & 0x00FFFFFF) | 0x26000000);
             soporte.setBackground(fondoSoporte);
 
             LinearLayout filaTitulo = new LinearLayout(MainActivity.this);
@@ -4589,7 +4682,7 @@ public class MainActivity extends Activity {
             tituloSoporte.setText("¿Necesitas ayuda?");
             tituloSoporte.setTextSize(14);
             tituloSoporte.setTypeface(null, android.graphics.Typeface.BOLD);
-            tituloSoporte.setTextColor(Color.WHITE);
+            tituloSoporte.setTextColor(AY_TEXTO);
             LinearLayout.LayoutParams lpTS = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lpTS.leftMargin = dp(9);
@@ -4598,7 +4691,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView textoSoporte = new TextView(MainActivity.this);
-            textoSoporte.setText("Contacta con nuestro equipo de soporte técnico.");
+            textoSoporte.setText("Franklin Ramos Lamadrid (Kaky°) · Unicornio Software Cuba®");
             textoSoporte.setTextSize(12);
             textoSoporte.setTextColor(AY_SUAVE);
             textoSoporte.setLineSpacing(0, 1.5f);
@@ -4607,19 +4700,38 @@ public class MainActivity extends Activity {
             lpXs.topMargin = dp(8);
             soporte.addView(textoSoporte, lpXs);
 
+            LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpFila.topMargin = dp(6);
+            soporte.addView(filaContacto("fa_gmail", "kakycu@gmail.com",
+                    "Escribir un correo con la versión y la compilación",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { correoSoporte(); }
+                    }), lpFila);
+            soporte.addView(filaContacto("fa_whatsapp", "+53 59860773",
+                    "Personal móvil y WhatsApp",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { marcarTelefono("+53 59860773"); }
+                    }), lpFila);
+            soporte.addView(filaContacto("fa_house", "+53 32 415418",
+                    "Teléfono del hogar",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { marcarTelefono("+53 32 415418"); }
+                    }), lpFila);
+
             LinearLayout enlace = new LinearLayout(MainActivity.this);
             enlace.setOrientation(LinearLayout.HORIZONTAL);
             enlace.setGravity(Gravity.CENTER_VERTICAL);
             enlace.setClickable(true);
-            enlace.setPadding(0, dp(10), 0, 0);
+            enlace.setPadding(0, dp(12), 0, 0);
             TextView textoEnlace = new TextView(MainActivity.this);
-            textoEnlace.setText("Contactar");
+            textoEnlace.setText("Escribir un correo");
             textoEnlace.setTextSize(13);
-            textoEnlace.setTextColor(0xFF93C5FD);
+            textoEnlace.setTextColor(AY_ACENTO);
             enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             ImageView flechaEnlace = new ImageView(MainActivity.this);
-            Drawable de = iconoColor(drawableId("fa_arrow_right"), 0xFF93C5FD);
+            Drawable de = iconoColor(drawableId("fa_arrow_right"), AY_ACENTO);
             if (de != null) de.setBounds(0, 0, dp(12), dp(12));
             flechaEnlace.setImageDrawable(de);
             flechaEnlace.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -4627,18 +4739,269 @@ public class MainActivity extends Activity {
             lpFe.leftMargin = dp(5);
             enlace.addView(flechaEnlace, lpFe);
             enlace.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    dialogo.dismiss();
-                    avisoModal("SOPORTE", "Unicornio Software Cuba®",
-                            "Franklin Ramos Lamadrid (Kaky°)\nCEO Unicornio Software Cuba®\n\n"
-                                    + "Para soporte técnico contacte con el proveedor de su instalación "
-                                    + "y adjunte la versión " + AppInfo.versionCompleta(MainActivity.this)
-                                    + ".");
-                }
+                @Override public void onClick(View v) { correoSoporte(); }
             });
             soporte.addView(enlace, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return soporte;
+        }
+
+        /** Tarjeta para invitar a otra persona a descargar la aplicación. */
+        private View tarjetaRecomendar() {
+            LinearLayout tarjeta = new LinearLayout(MainActivity.this);
+            tarjeta.setOrientation(LinearLayout.VERTICAL);
+            tarjeta.setPadding(dp(16), dp(15), dp(16), dp(15));
+            GradientDrawable fondo = new GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR, azul
+                    ? new int[]{0x142F9BFF, 0x0A175A96}
+                    : new int[]{0x14198754, 0x0A146C43});
+            fondo.setCornerRadius(dp(14));
+            fondo.setStroke(dp(1), AY_BORDE);
+            tarjeta.setBackground(fondo);
+
+            LinearLayout filaTitulo = new LinearLayout(MainActivity.this);
+            filaTitulo.setOrientation(LinearLayout.HORIZONTAL);
+            filaTitulo.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView icono = new ImageView(MainActivity.this);
+            Drawable di = iconoColor(drawableId("fa_share"), AY_ACENTO);
+            if (di != null) di.setBounds(0, 0, dp(16), dp(16));
+            icono.setImageDrawable(di);
+            icono.setScaleType(ImageView.ScaleType.CENTER);
+            filaTitulo.addView(icono, new LinearLayout.LayoutParams(dp(18), dp(18)));
+
+            TextView titulo = new TextView(MainActivity.this);
+            titulo.setText("Recomendar a un amigo");
+            titulo.setTextSize(14);
+            titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+            titulo.setTextColor(AY_TEXTO);
+            LinearLayout.LayoutParams lpTi = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpTi.leftMargin = dp(9);
+            filaTitulo.addView(titulo, lpTi);
+            tarjeta.addView(filaTitulo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView texto = new TextView(MainActivity.this);
+            texto.setText("Comparte Visiones BancoAcred con un amigo: escribe su correo y le "
+                    + "enviaremos el enlace de descarga de GitHub.");
+            texto.setTextSize(12);
+            texto.setTextColor(AY_SUAVE);
+            texto.setLineSpacing(0, 1.5f);
+            LinearLayout.LayoutParams lpTexto = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpTexto.topMargin = dp(8);
+            tarjeta.addView(texto, lpTexto);
+
+            LinearLayout enlace = new LinearLayout(MainActivity.this);
+            enlace.setOrientation(LinearLayout.HORIZONTAL);
+            enlace.setGravity(Gravity.CENTER_VERTICAL);
+            enlace.setClickable(true);
+            enlace.setPadding(0, dp(10), 0, 0);
+            TextView textoEnlace = new TextView(MainActivity.this);
+            textoEnlace.setText("Enviar invitación");
+            textoEnlace.setTextSize(13);
+            textoEnlace.setTextColor(AY_ACENTO);
+            enlace.addView(textoEnlace, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            ImageView flecha = new ImageView(MainActivity.this);
+            Drawable df = iconoColor(drawableId("fa_arrow_right"), AY_ACENTO);
+            if (df != null) df.setBounds(0, 0, dp(12), dp(12));
+            flecha.setImageDrawable(df);
+            flecha.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams lpFlecha = new LinearLayout.LayoutParams(dp(12), dp(12));
+            lpFlecha.leftMargin = dp(5);
+            enlace.addView(flecha, lpFlecha);
+            enlace.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { recomendarAmigo(); }
+            });
+            tarjeta.addView(enlace, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return tarjeta;
+        }
+
+        /** Pide el correo del amigo y prepara la invitación con el enlace de descarga. */
+        private void recomendarAmigo() {
+            final Dialog dialogo = new Dialog(MainActivity.this,
+                    android.R.style.Theme_Translucent_NoTitleBar);
+            dialogo.setCancelable(true);
+            LinearLayout caja = cajaOpciones("RECOMENDAR", "Recomendar a un amigo",
+                    "Escriba el correo de su amigo y le enviaremos una invitación para "
+                            + "descargar Visiones BancoAcred desde GitHub.",
+                    ACENTO, "fa_share");
+
+            final EditText campoCorreo = campo("correo@ejemplo.com", 120, null, "");
+            campoCorreo.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            LinearLayout.LayoutParams lpCampo = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpCampo.topMargin = dp(6);
+            caja.addView(campoCorreo, lpCampo);
+
+            LinearLayout botones = botonesOpciones();
+            botones.addView(botonOpcion("Enviar invitación", drawableId("fa_gmail"), ACENTO,
+                    new Runnable() {
+                        @Override public void run() {
+                            String destino = campoCorreo.getText().toString().trim();
+                            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(destino).matches()) {
+                                campoCorreo.setError("Escriba un correo válido.");
+                                campoCorreo.requestFocus();
+                                return;
+                            }
+                            dialogo.dismiss();
+                            enviarInvitacion(destino);
+                        }
+                    }));
+            botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BORDE, new Runnable() {
+                @Override public void run() { dialogo.dismiss(); }
+            }));
+            caja.addView(botones);
+            mostrarModal(dialogo, caja, 380);
+        }
+
+        /** Abre la app de correo con la invitación y el enlace público del APK. */
+        private void enviarInvitacion(String destino) {
+            String version = AppInfo.versionCompleta(MainActivity.this);
+            String asunto = "Te recomiendo Visiones BancoAcred (descarga gratis)";
+            String cuerpo = "Hola:\n\n"
+                    + "Te recomiendo Visiones BancoAcred, la aplicación de Unicornio Software "
+                    + "Cuba® para llevar los trabajadores y sus acreditaciones bancarias en el "
+                    + "teléfono, sin necesidad de conexión a Internet.\n\n"
+                    + "Descarga gratis la última versión desde GitHub:\n"
+                    + URL_DESCARGA_APK + "\n\n"
+                    + "Página del proyecto:\n" + URL_PROYECTO + "\n\n"
+                    + "Cómo instalarla:\n"
+                    + "1. Abre el enlace en el teléfono y descarga el archivo .apk.\n"
+                    + "2. Si Android lo pide, permite instalar aplicaciones de esta fuente.\n"
+                    + "3. Abre el archivo descargado y pulsa Instalar.\n\n"
+                    + "Versión recomendada: " + version + "\n\n"
+                    + "Un saludo,\n"
+                    + "— Enviado desde Visiones BancoAcred.\n";
+            Intent correo = new Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", destino, null));
+            correo.putExtra(Intent.EXTRA_EMAIL, new String[]{destino});
+            correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
+            correo.putExtra(Intent.EXTRA_TEXT, cuerpo);
+            if (correo.resolveActivity(getPackageManager()) == null) {
+                avisoModal("RECOMENDAR", "Sin aplicación de correo",
+                        "Este dispositivo no tiene una aplicación de correo instalada.\n\n"
+                                + "Copie este enlace y compártalo con su amigo:\n"
+                                + URL_DESCARGA_APK, ACENTO, "fa_share");
+                return;
+            }
+            try {
+                startActivity(Intent.createChooser(correo, "Enviar invitación"));
+            } catch (Exception e) {
+                avisoModal("RECOMENDAR", "No se pudo abrir el correo",
+                        "Copie este enlace y compártalo con su amigo:\n"
+                                + URL_DESCARGA_APK, ACENTO, "fa_share");
+            }
+        }
+
+        /** Fila de contacto con icono, dato principal y detalle; toda la fila es pulsable. */
+        private View filaContacto(String icono, String valor, String detalle,
+                                  View.OnClickListener accion) {
+            LinearLayout fila = new LinearLayout(MainActivity.this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            fila.setGravity(Gravity.CENTER_VERTICAL);
+            fila.setPadding(dp(10), dp(9), dp(10), dp(9));
+            fila.setClickable(true);
+            fila.setFocusable(true);
+            StateListDrawable estados = new StateListDrawable();
+            estados.addState(new int[]{android.R.attr.state_pressed},
+                    tarjeta(0x24FFFFFF, 0, 10, 0));
+            estados.addState(new int[]{},
+                    tarjeta((AY_ACENTO & 0x00FFFFFF) | 0x12000000, 0, 10, 0));
+            fila.setBackground(estados);
+
+            ImageView i = new ImageView(MainActivity.this);
+            Drawable di = iconoColor(drawableId(icono), AY_ACENTO);
+            if (di != null) di.setBounds(0, 0, dp(15), dp(15));
+            i.setImageDrawable(di);
+            i.setScaleType(ImageView.ScaleType.CENTER);
+            fila.addView(i, new LinearLayout.LayoutParams(dp(17), dp(17)));
+
+            LinearLayout textos = new LinearLayout(MainActivity.this);
+            textos.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams lpTextos = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpTextos.leftMargin = dp(10);
+
+            TextView principal = new TextView(MainActivity.this);
+            principal.setText(valor);
+            principal.setTextSize(13);
+            principal.setTypeface(null, android.graphics.Typeface.BOLD);
+            principal.setTextColor(AY_ACENTO);
+            textos.addView(principal, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView secundario = new TextView(MainActivity.this);
+            secundario.setText(detalle);
+            secundario.setTextSize(11);
+            secundario.setTextColor(AY_SUAVE);
+            textos.addView(secundario, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            fila.addView(textos, lpTextos);
+            fila.setOnClickListener(accion);
+            return fila;
+        }
+
+        /** Abre la app de correo con destinatario, asunto y cuerpo ya redactados. */
+        private void correoSoporte() {
+            String version = AppInfo.versionCompleta(MainActivity.this);
+            int compilacion = AppInfo.compilacion(MainActivity.this);
+            String fecha = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",
+                    Locale.getDefault()).format(new java.util.Date());
+            String dispositivo = Build.MANUFACTURER + " " + Build.MODEL
+                    + " · Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")";
+            String asunto = "Soporte BancoAcred · " + version
+                    + " (compilación " + compilacion + ")";
+            String cuerpo = "Hola Franklin Ramos Lamadrid (Unicornio Software Cuba®):\n\n"
+                    + "Necesito contactar con usted sobre su APK Visiones BancoAcred.\n\n"
+                    + "Mi nombre: \n"
+                    + "Mis datos (teléfono o correo para responder): \n"
+                    + "Tipo de consulta (error, sugerencia, duda de uso, licencia...): \n\n"
+                    + "Descripción:\n"
+                    + "(Explique aquí lo que ocurre, paso a paso. Si es un error, indique qué "
+                    + "estaba haciendo antes de que apareciera y adjunte una captura si puede.)\n\n"
+                    + "Datos técnicos incluidos automáticamente:\n"
+                    + "· Aplicación: Visiones BancoAcred\n"
+                    + "· Versión: " + version + "\n"
+                    + "· Compilación (versionCode): " + compilacion + "\n"
+                    + "· Dispositivo: " + dispositivo + "\n"
+                    + "· Fecha del mensaje: " + fecha + "\n\n"
+                    + "Gracias por su tiempo.\n"
+                    + "— Mensaje creado desde el Centro de ayuda de BancoAcred.\n";
+            Intent correo = new Intent(Intent.ACTION_SENDTO,
+                    Uri.parse("mailto:kakycu@gmail.com"));
+            correo.putExtra(Intent.EXTRA_SUBJECT, asunto);
+            correo.putExtra(Intent.EXTRA_TEXT, cuerpo);
+            if (correo.resolveActivity(getPackageManager()) == null) {
+                avisoModal("CORREO DE SOPORTE", "Unicornio Software Cuba®",
+                        "Este dispositivo no tiene una aplicación de correo instalada.\n\n"
+                                + "Escriba a kakycu@gmail.com\n\n"
+                                + "Versión instalada: " + version
+                                + " (compilación " + compilacion + ").");
+                return;
+            }
+            try {
+                startActivity(Intent.createChooser(correo, "Enviar correo a soporte"));
+            } catch (Exception e) {
+                avisoModal("CORREO DE SOPORTE", "Unicornio Software Cuba®",
+                        "Escriba a kakycu@gmail.com\n\n"
+                                + "Versión instalada: " + version
+                                + " (compilación " + compilacion + ").");
+            }
+        }
+
+        /** Abre el marcador con el número indicado, sin llamar automáticamente. */
+        private void marcarTelefono(String numero) {
+            try {
+                Intent llamar = new Intent(Intent.ACTION_DIAL,
+                        Uri.parse("tel:" + numero.replace(" ", "")));
+                startActivity(llamar);
+            } catch (Exception e) {
+                avisoModal("TELÉFONO DE SOPORTE", "Unicornio Software Cuba®", numero);
+            }
         }
 
         private View tarjetaRapida(String icono, String titulo, String texto, final int destino) {
@@ -4656,7 +5019,7 @@ public class MainActivity extends Activity {
             else lpT.rightMargin = dp(12);
 
             FrameLayout cajaIcono = new FrameLayout(MainActivity.this);
-            cajaIcono.setBackground(tarjeta(0x1F60A5FA, 0, 10, 0));
+            cajaIcono.setBackground(tarjeta((AY_ACENTO & 0x00FFFFFF) | 0x1F000000, 0, 10, 0));
             ImageView i = new ImageView(MainActivity.this);
             Drawable di = iconoColor(drawableId(icono), AY_ACENTO);
             if (di != null) di.setBounds(0, 0, dp(16), dp(16));
@@ -4701,7 +5064,7 @@ public class MainActivity extends Activity {
             TextView b = new TextView(MainActivity.this);
             b.setText(texto);
             b.setTextSize(12);
-            b.setTextColor(0xFFC5C5CE);
+            b.setTextColor(AY_NAV);
             b.setPadding(dp(compacto ? 16 : 12), dp(compacto ? 11 : 8),
                     dp(compacto ? 16 : 12), dp(compacto ? 11 : 8));
             StateListDrawable estados = new StateListDrawable();
@@ -4727,45 +5090,115 @@ public class MainActivity extends Activity {
             for (ArticuloAyuda a : s.articulos) {
                 listaFaq.addView(filaFaq(a));
             }
+            if (etiquetaSelector != null) {
+                etiquetaSelector.setText(s.titulo);
+            }
             for (int i = 0; i < navs.size(); i++) {
                 boolean activo = i == indice;
                 navs.get(i).setActivated(activo);
-                navs.get(i).setBackground(compacto ? ayudaFondoChip(activo) : ayudaFondoNav(activo));
+                navs.get(i).setBackground(ayudaFondoNav(activo));
                 int color = activo ? AY_ACENTO : AY_NAV;
                 Drawable di = iconoColor(drawableId(SECCIONES_AYUDA[i].icono), color);
                 if (di != null) di.setBounds(0, 0, dp(15), dp(15));
                 navIconos.get(i).setImageDrawable(di);
                 if (navEtiquetas.get(i).getVisibility() != View.GONE) {
-                    navEtiquetas.get(i).setTextColor(activo ? Color.WHITE : AY_NAV);
+                    navEtiquetas.get(i).setTextColor(activo ? AY_TEXTO : AY_NAV);
                     navEtiquetas.get(i).setTypeface(null,
                             activo ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                 }
             }
-            if (compacto && tabsScroll != null && indice < navs.size()) {
-                final View chip = navs.get(indice);
-                tabsScroll.post(new Runnable() {
-                    @Override public void run() {
-                        int destino = chip.getLeft() - dp(14);
-                        tabsScroll.smoothScrollTo(destino < 0 ? 0 : destino, 0);
-                    }
-                });
-            }
             filtrar("");
         }
 
-        private Drawable ayudaFondoChip(boolean activo) {
-            GradientDrawable d = new GradientDrawable();
-            d.setCornerRadius(dp(21));
-            d.setColor(activo ? 0x3360A5FA : 0x0AFFFFFF);
-            d.setStroke(dp(1), activo ? 0x6660A5FA : AY_BORDE);
-            return d;
+        private void abrirSelectorSecciones(View ancla) {
+            if (selectorAbierto != null && selectorAbierto.isShowing()) {
+                selectorAbierto.dismiss();
+                selectorAbierto = null;
+                return;
+            }
+            LinearLayout lista = new LinearLayout(MainActivity.this);
+            lista.setOrientation(LinearLayout.VERTICAL);
+            lista.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+            for (int i = 0; i < SECCIONES_AYUDA.length; i++) {
+                final int indice = i;
+                SeccionAyuda s = SECCIONES_AYUDA[i];
+                boolean activo = i == seccion;
+
+                LinearLayout fila = new LinearLayout(MainActivity.this);
+                fila.setOrientation(LinearLayout.HORIZONTAL);
+                fila.setGravity(Gravity.CENTER_VERTICAL);
+                fila.setPadding(dp(12), 0, dp(12), 0);
+                fila.setBackground(tarjeta(activo ? (azul ? 0x332F9BFF : 0x2E198754)
+                        : Color.TRANSPARENT, Color.TRANSPARENT, 9, 0));
+                fila.setClickable(true);
+
+                ImageView icono = new ImageView(MainActivity.this);
+                Drawable di = iconoColor(drawableId(s.icono), activo ? AY_ACENTO : AY_NAV);
+                if (di != null) di.setBounds(0, 0, dp(16), dp(16));
+                icono.setImageDrawable(di);
+                icono.setScaleType(ImageView.ScaleType.CENTER);
+                fila.addView(icono, new LinearLayout.LayoutParams(dp(16), dp(16)));
+
+                TextView etiqueta = new TextView(MainActivity.this);
+                etiqueta.setText(s.corto + "  ·  " + s.titulo);
+                etiqueta.setTextSize(14);
+                etiqueta.setSingleLine(true);
+                etiqueta.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                etiqueta.setTextColor(activo ? AY_TEXTO : AY_NAV);
+                etiqueta.setTypeface(null,
+                        activo ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                LinearLayout.LayoutParams lpEt = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lpEt.leftMargin = dp(11);
+                fila.addView(etiqueta, lpEt);
+
+                ImageView marca = new ImageView(MainActivity.this);
+                Drawable dm = iconoColor(drawableId("fa_check"), AY_ACENTO);
+                if (dm != null) dm.setBounds(0, 0, dp(14), dp(14));
+                marca.setImageDrawable(dm);
+                marca.setScaleType(ImageView.ScaleType.CENTER);
+                marca.setVisibility(activo ? View.VISIBLE : View.INVISIBLE);
+                LinearLayout.LayoutParams lpMarca = new LinearLayout.LayoutParams(dp(14), dp(14));
+                lpMarca.leftMargin = dp(8);
+                fila.addView(marca, lpMarca);
+
+                fila.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (selectorAbierto != null) {
+                            selectorAbierto.dismiss();
+                            selectorAbierto = null;
+                        }
+                        mostrar(indice);
+                    }
+                });
+                efectoNavPresionado(fila);
+                LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                lpFila.bottomMargin = dp(1);
+                lista.addView(fila, lpFila);
+            }
+
+            int ancho = ancla.getWidth();
+            final PopupWindow popup = new PopupWindow(lista,
+                    ancho > 0 ? ancho : dp(220), ViewGroup.LayoutParams.WRAP_CONTENT, true);
+            popup.setBackgroundDrawable(tarjeta(azul ? 0xFF0F2541 : 0xFF26262F, AY_BORDE, 14, 1));
+            popup.setOutsideTouchable(true);
+            popup.setElevation(dp(16));
+            popup.setOnDismissListener(new PopupWindow.OnDismissListener() {
+                @Override public void onDismiss() {
+                    if (selectorAbierto == popup) selectorAbierto = null;
+                }
+            });
+            selectorAbierto = popup;
+            popup.showAsDropDown(ancla, 0, dp(6));
         }
 
         private Drawable ayudaFondoNav(boolean activo) {
             GradientDrawable d = new GradientDrawable();
             d.setCornerRadius(dp(10));
-            d.setColor(activo ? 0x2160A5FA : Color.TRANSPARENT);
-            d.setStroke(dp(1), activo ? 0x2E60A5FA : Color.TRANSPARENT);
+            d.setColor(activo ? ((AY_ACENTO & 0x00FFFFFF) | 0x21000000) : Color.TRANSPARENT);
+            d.setStroke(dp(1), activo ? ((AY_ACENTO & 0x00FFFFFF) | 0x2E000000) : Color.TRANSPARENT);
             return d;
         }
 
@@ -4808,7 +5241,7 @@ public class MainActivity extends Activity {
             final TextView respuesta = new TextView(MainActivity.this);
             respuesta.setText(a.respuesta);
             respuesta.setTextSize(compacto ? 14 : 13);
-            respuesta.setTextColor(0xFFA8A8B2);
+            respuesta.setTextColor(AY_SUAVE);
             respuesta.setLineSpacing(0, compacto ? 1.6f : 1.75f);
             respuesta.setPadding(dp(16), 0, dp(16), dp(16));
             respuesta.setVisibility(View.GONE);
@@ -4870,7 +5303,7 @@ public class MainActivity extends Activity {
                 private final Paint pintura = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override public void draw(Canvas canvas) {
                     Rect b = getBounds();
-                    pintura.setColor(0x05FFFFFF);
+                    pintura.setColor(azul ? 0x0A2F9BFF : 0x05FFFFFF);
                     canvas.drawRect(b.left, b.top, b.right, b.bottom, pintura);
                     pintura.setColor(AY_BORDE);
                     canvas.drawRect(b.right - 1, b.top, b.right, b.bottom, pintura);

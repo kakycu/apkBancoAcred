@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 13 (v1.0.5-b13)
+
+- **Corregido el contenido vacío en la ayuda del teléfono**: el área desplazable tenía ancho cero en pantalla vertical, por lo que las preguntas y respuestas no se veían. Ahora ocupa todo el ancho disponible.
+- **El centro de ayuda respeta el tema activo**: fondo, bordes, textos, iconos, buscador y tarjetas usan la paleta **Oscura** (verde) o **Azul** según la preferencia guardada.
+- **Selector de secciones desplegable**: se sustituyen las píldoras deslizables por un desplegable que muestra las seis secciones con icono y marca de selección, más cómodo en el teléfono.
+- Mantiene el modal a pantalla completa en el teléfono y la ventana flotante en tablet/escritorio.
+- **Tarjeta de soporte con datos directos**: muestra el correo **kakycu@gmail.com** y los teléfonos **+53 59860773** (personal móvil y WhatsApp) y **+53 32 415418** (hogar). Al tocar el correo se abre la app de mensajes con el destinatario, el asunto y un cuerpo ya redactado que incluye la **versión**, la **compilación**, el **dispositivo** y la **fecha**; los teléfonos abren el marcador sin llamar.
+- **Recomendar a un amigo**: nueva tarjeta en la ayuda que pide el correo del amigo y abre un mensaje ya redactado con el enlace de descarga del APK desde GitHub y los pasos de instalación.
+- **Botón Descargar en «¡Todo actualizado!»**: junto a **Aceptar** aparece **Descargar**, que abre la descarga de la última versión desde GitHub aunque el teléfono ya esté al día.
+
 ## 1.0.5 — compilación 12 (v1.0.5-b12)
 
 - **El pie del menú lateral queda siempre al final de la pantalla**, en cualquier dispositivo y en las dos orientaciones. Antes se le sumaba un margen calculado con una altura fija del sistema (`navigation_bar_height` o `status_bar_height`) y el resultado variaba: en unos teléfonos flotaba separado del borde y en otros quedaba tapado por la barra de gestos.

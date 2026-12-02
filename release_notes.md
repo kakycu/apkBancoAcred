@@ -1,3 +1,15 @@
+## BancoAcred 1.0.5 (b13)
+
+El número **b13** indica la decimotercera compilación dentro de la versión 1.0.5.
+
+- **La ayuda ya muestra todo el contenido en el teléfono**: se corrigió un ancho de cero que dejaba las preguntas y respuestas en blanco.
+- **El centro de ayuda respeta el tema elegido**: fondo, bordes, textos, iconos, buscador y tarjetas cambian con el tema **Oscuro** (verde) o **Azul**.
+- **Las secciones se eligen con un desplegable**: al tocar el selector superior se abre la lista completa (Inicio, Guía, Funciones, Problemas, Seguridad y Copias) con su marca de selección, en lugar de desplazar píldoras horizontalmente.
+- El modal mantiene la pantalla completa en el teléfono y la ventana flotante en tablet/escritorio.
+- **Contacto directo en la ayuda**: la tarjeta «¿Necesitas ayuda?» muestra el correo **kakycu@gmail.com** y los teléfonos **+53 59860773** (personal móvil y WhatsApp) y **+53 32 415418** (hogar). Al tocar el correo se abre un mensaje ya redactado con la versión, la compilación, el dispositivo y la fecha; los teléfonos abren el marcador.
+- **Recomendar a un amigo**: la ayuda incluye una tarjeta que pide el correo del amigo y abre una invitación con el enlace de descarga de GitHub y los pasos para instalar el APK.
+- **Descargar desde «¡Todo actualizado!»**: junto a **Aceptar** hay un botón **Descargar** que abre la última versión publicada en GitHub, útil para instalarla en otro teléfono.
+
 ## BancoAcred 1.0.5 (b12)
 
 El número **b12** indica la duodécima compilación dentro de la versión 1.0.5.
