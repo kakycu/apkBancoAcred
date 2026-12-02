@@ -37,6 +37,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -126,6 +127,12 @@ public class MainActivity extends Activity {
     // Tema activo: la cabecera del menú lateral cambia de tono con él.
     private boolean temaAzul = true;
     private int pantalla = 0;
+    /**
+     * Filas de la acreditación temporal (Pagos y Transferencias). Solo viven en
+     * memoria: no se guardan en la base de datos ni en ningún archivo salvo que
+     * el usuario exporte el PDF.
+     */
+    private final List<Acreditacion> filasTemporales = new ArrayList<Acreditacion>();
     /** Detector de los deslizamientos horizontales que cambian de pestaña. */
     private GestureDetector gestosDeslizar;
     private boolean acreditacionRapida = false;
@@ -387,7 +394,32 @@ public class MainActivity extends Activity {
         }
 
         // Al entrar en la app (después del splash) se busca una versión nueva.
-        if (savedInstanceState == null) comprobarActualizacion();
+        // La comprobación se hace en onResume: onCreate puede recibir un estado
+        // restaurado y saltarse el aviso en las reaperturas.
+    }
+
+    /**
+     * Comprueba actualizaciones al entrar en la aplicación. Se ejecuta después de
+     * pulsar ENTRAR en el splash y también cuando Android reabre la actividad con
+     * estado guardado, caso que antes quedaba sin comprobar.
+     */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (contenido == null) return;
+        if (!chequeoAlEntrarHecho) {
+            chequeoAlEntrarHecho = true;
+            // Pequeña espera para que la ventana esté lista y el diálogo pueda mostrarse.
+            contenido.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (!isFinishing() && !isDestroyed()) comprobarActualizacion();
+                }
+            }, 800);
+        } else if (System.currentTimeMillis() - ultimaConsultaMs
+                > 6L * 60L * 60L * 1000L) {
+            // Sesiones muy largas: se vuelve a comprobar cada 6 horas.
+            comprobarActualizacion();
+        }
     }
 
     @Override
@@ -469,6 +501,9 @@ public class MainActivity extends Activity {
     private boolean consultaEnCurso = false;
     private DownloadManager gestorDescargas;
     private long idDescargaActiva = -1L;
+    /** Evita repetir la comprobación cada vez que se vuelve de otra pantalla. */
+    private boolean chequeoAlEntrarHecho = false;
+    private long ultimaConsultaMs = 0L;
     /** Última versión publicada consultada, reutilizada por el botón «Descargar». */
     private Actualizaciones.Info ultimaVersionConsultada;
 
@@ -490,6 +525,7 @@ public class MainActivity extends Activity {
     private void comprobarActualizacion(final boolean avisarSiAlDia) {
         if (consultaEnCurso) return;
         consultaEnCurso = true;
+        ultimaConsultaMs = System.currentTimeMillis();
         Actualizaciones.buscar(this, new Actualizaciones.Listener() {
             @Override public void alTerminar(Actualizaciones.Resultado resultado) {
                 consultaEnCurso = false;
@@ -2296,6 +2332,10 @@ public class MainActivity extends Activity {
         agregarItemMenu(lista, cerrar, "Acreditaciones", "fa_money", 0, new Runnable() {
             @Override public void run() { mostrarAcreditaciones(); }
         }, pantalla == 1, String.valueOf(db.listaAcreditaciones().size()));
+        agregarItemMenu(lista, cerrar, "Acreditación temporal", "fa_bolt", 0, new Runnable() {
+            @Override public void run() { mostrarAcreditacionTemporal(); }
+        }, pantalla == 3, filasTemporales.isEmpty() ? null
+                : String.valueOf(filasTemporales.size()));
         lista.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
         agregarItemMenu(lista, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
             @Override public void run() { modalExportar(); }
@@ -3838,8 +3878,9 @@ public class MainActivity extends Activity {
                             + "se abre el menú lateral con todas las secciones."),
             new ArticuloAyuda("¿Dónde encuentro las diferentes opciones?",
                     "Las tres pestañas superiores (TRABAJADORES, ACREDITACIONES y EXPORTAR) "
-                            + "agrupan el trabajo diario. En el menú lateral están además IMPORTAR DATOS, "
-                            + "ELIMINAR DATOS, el selector de tema, ACTUALIZACIONES, AYUDA y SALIR."),
+                            + "agrupan el trabajo diario. En el menú lateral están además Acreditación "
+                            + "temporal (Pagos y Transferencias), EXPORTAR DATOS, IMPORTAR DATOS, "
+                            + "ELIMINAR DATOS, el selector de tema, AYUDA, ACTUALIZACIONES y SALIR."),
             new ArticuloAyuda("¿La aplicación necesita conexión a Internet?",
                     "No para trabajar: puede crear, editar, importar y exportar sin red. Solo la "
                             + "opción ACTUALIZACIONES usa Internet para comprobar si existe una versión "
@@ -3914,6 +3955,22 @@ public class MainActivity extends Activity {
                             + "cuenta y por rango de importe, ordenar por columna y usar MARCAR TODO "
                             + "para seleccionar las filas visibles. + ACREDITAR TODOS LOS TRABAJADORES "
                             + "genera una fila por cada ficha."),
+            new ArticuloAyuda("Acreditación temporal: ¿cómo registrar pagos y transferencias?",
+                    "En el menú lateral o desde ACREDITACIONES pulse Acreditación temporal (Pagos y "
+                            + "Transferencias). Escriba el Carné, la Cuenta y el Importe de cada persona "
+                            + "y use + AGREGAR FILA para añadir más; el total se calcula solo y puede "
+                            + "quitar una fila con el cubo o vaciar la lista. Esta lista NO se guarda en "
+                            + "la base de datos: al cerrar la aplicación se pierde, así que expórtela "
+                            + "antes. EXPORTAR ACREDITAR_OTROS.ZIP (DBF V1) genera "
+                            + "acreditar_otros_ddmmaa_hhmmss.zip y EXPORTAR PDF pide un comentario "
+                            + "(si se deja en blanco, la aplicación pregunta si desea emitir el "
+                            + "comprobante sin comentario) y guarda acreditar_otros_ddmmaa_hhmmss.pdf "
+                            + "con dos pies de firma: Elaborado por y Aprobado por. El pie del "
+                            + "comprobante indica «Comprobante de Pagos y Transferencias desde el "
+                            + "Sistema: BandecAcred.». "
+                            + "El carné debe tener 11 dígitos (AAMMDD#####) y sus 6 primeros dígitos una "
+                            + "fecha de nacimiento real; la cuenta, 14 o 16 dígitos; y el importe, mayor "
+                            + "que cero."),
             new ArticuloAyuda("¿Qué hace + ACREDITAR TODOS LOS TRABAJADORES?",
                     "Genera una fila de acreditación por cada ficha de trabajador usando su cuenta. "
                             + "Antes de confirmar, revise el listado completo con el dedo: el botón "
@@ -3978,10 +4035,18 @@ public class MainActivity extends Activity {
                     "Cierre otras aplicaciones y libere espacio de almacenamiento. Vuelva a abrir "
                             + "BancoAcred; si el problema continúa, reinicie el teléfono y compruebe "
                             + "que tiene instalada la última versión."),
+            new ArticuloAyuda("La acreditación temporal rechaza el carné",
+                    "El carné debe tener 11 dígitos con el formato AAMMDD#####: los seis primeros son "
+                            + "la fecha de nacimiento (año de dos cifras, mes y día) y deben formar una "
+                            + "fecha real que no esté en el futuro. Por ejemplo, 90010112345 es válido y "
+                            + "99133112345 no (mes 13). El aviso indica el número de fila que hay que "
+                            + "corregir."),
             new ArticuloAyuda("El teclado tapa el formulario",
                     "Toque el campo que quiera editar para que aparezca el teclado y desplace el "
-                            + "formulario hacia arriba. Al terminar, use la flecha de ocultar del "
-                            + "teclado para ver de nuevo todos los campos y el botón GUARDAR.")
+                            + "formulario hacia arriba. En la acreditación temporal la tabla se "
+                            + "desplaza sola con el teclado para que la fila que escribe quede visible. "
+                            + "Al terminar, use la flecha de ocultar del teclado para ver de nuevo todos "
+                            + "los campos y el botón GUARDAR."),
         }),
         new SeccionAyuda("fa_shield_halved", "Seguridad y privacidad", "Seguridad",
                 "Recomendaciones para proteger tu cuenta y la información.",
@@ -3989,7 +4054,9 @@ public class MainActivity extends Activity {
             new ArticuloAyuda("¿Dónde se guardan los datos?",
                     "Toda la información se guarda en una base SQLite dentro del teléfono. La "
                             + "aplicación no envía trabajadores ni acreditaciones a ningún servidor; "
-                            + "solo consulta Internet para buscar versiones nuevas."),
+                            + "solo consulta Internet para buscar versiones nuevas. La Acreditación "
+                            + "temporal es la excepción: esa lista vive solo en memoria y se borra al "
+                            + "cerrar la aplicación, así que expórtela antes de salir."),
             new ArticuloAyuda("¿Se comparten mis datos con terceros?",
                     "No. Los datos solo salen del teléfono cuando usted exporta un archivo y decide "
                             + "compartirlo. Los archivos exportados contienen NID, cuentas e importes, "
@@ -7426,6 +7493,13 @@ public class MainActivity extends Activity {
 
         v.addView(conMargen(fila(nueva, seleccionar, irExportar), 10));
         v.addView(conMargen(autoTodos, 10));
+        Button temporal = boton("Acreditación temporal (Pagos y Transferencias)",
+                new View.OnClickListener() {
+                    @Override public void onClick(View view) { mostrarAcreditacionTemporal(); }
+                });
+        temporal.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
+        temporal.setTextColor(ACENTO);
+        v.addView(conMargen(temporal, 10));
         v.addView(conMargen(accionesAcreditaciones, 8));
         v.addView(conMargen(contador, 8));
 
@@ -7501,6 +7575,444 @@ public class MainActivity extends Activity {
         scroll.addView(v);
         contenido.addView(scroll, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    // ------------------------------------------------------------------
+    // Acreditación temporal (Pagos y Transferencias, sin base de datos)
+    // ------------------------------------------------------------------
+
+    /** Pantalla de acreditación temporal: filas manuales que no tocan la base de datos. */
+    private void mostrarAcreditacionTemporal() {
+        pantalla = 3;
+        acreditacionRapida = false;
+        // Con el teclado abierto la pantalla se puede desplazar en lugar de
+        // quedar tapada: la ventana se encoge o se reserva la altura del teclado.
+        ajustarTeclado(true);
+        seleccionandoAcreditaciones = false;
+        seleccionAcreditaciones.clear();
+        actualizarNav();
+        contenido.removeAllViews();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        final LinearLayout v = columna();
+
+        v.addView(etiqueta("Acreditación temporal", 20, true));
+        v.addView(etiqueta("Pagos y Transferencias · no se guarda en la base de datos", 14, false));
+
+        TextView nota = new TextView(this);
+        nota.setText("Solo para pagos puntuales que no dependen de los trabajadores. Escriba el "
+                + "Carné de Identidad, la Cuenta y el Importe de cada persona, y agregue o elimine "
+                + "filas libremente. Al cerrar la aplicación esta lista se pierde: antes de salir "
+                + "exporte el acreditar_otros (DBF v1) o el PDF.");
+        nota.setTextSize(13);
+        nota.setTextColor(TEXTO_SUAVE);
+        nota.setLineSpacing(0, 1.35f);
+        nota.setPadding(dp(14), dp(12), dp(14), dp(12));
+        nota.setBackground(tarjeta(BARRA, BORDE, 10, 1));
+        v.addView(conMargen(nota, 10));
+
+        final LinearLayout cajaFilas = new LinearLayout(this);
+        cajaFilas.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView totalVista = etiqueta("", 15, true);
+        totalVista.setGravity(Gravity.RIGHT);
+        totalVista.setTextColor(ACENTO);
+        totalVista.setPadding(0, dp(6), dp(4), dp(6));
+
+        final Runnable[] refrescar = new Runnable[1];
+        refrescar[0] = new Runnable() {
+            @Override public void run() {
+                pintarFilasTemporales(cajaFilas, totalVista, refrescar[0]);
+            }
+        };
+
+        LinearLayout tabla = new LinearLayout(this);
+        tabla.setOrientation(LinearLayout.VERTICAL);
+        tabla.setBackground(tarjeta(PANEL, BORDE, 10, 1));
+        tabla.setPadding(dp(6), dp(6), dp(6), dp(6));
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        cabecera.setPadding(dp(2), 0, dp(2), dp(6));
+        cabecera.addView(celdaTabla("No.", true, 11f), new LinearLayout.LayoutParams(
+                dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+        cabecera.addView(celdaTabla("Carné", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
+        cabecera.addView(celdaTabla("Cuenta", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+        cabecera.addView(celdaTabla("Importe", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        cabecera.addView(new View(this), new LinearLayout.LayoutParams(dp(30), 1));
+        tabla.addView(cabecera);
+        tabla.addView(cajaFilas);
+        v.addView(conMargen(tabla, 8));
+        v.addView(totalVista);
+
+        Button agregar = boton("+ Agregar fila", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                // Antes de añadir otra fila se revisan los campos de las que ya hay.
+                if (!validarFilasTemporales()) return;
+                Acreditacion a = new Acreditacion();
+                a.ci = "";
+                a.cuenta = "";
+                a.importe = "";
+                filasTemporales.add(a);
+                refrescar[0].run();
+            }
+        });
+        agregar.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        agregar.setTextColor(Color.WHITE);
+
+        Button vaciar = boton("Vaciar lista", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (filasTemporales.isEmpty()) return;
+                confirmarEliminar("Vaciar acreditación temporal",
+                        "¿Eliminar las " + filasTemporales.size()
+                                + " fila(s) de la acreditación temporal? No se guarda nada "
+                                + "en la base de datos.", "SÍ, vaciar", new Runnable() {
+                            @Override public void run() {
+                                filasTemporales.clear();
+                                refrescar[0].run();
+                            }
+                        });
+            }
+        });
+        vaciar.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        vaciar.setTextColor(TEXTO_SUAVE);
+        v.addView(conMargen(fila(agregar, vaciar), 12));
+
+        Button zip = boton("Exportar acreditar_otros.zip (DBF v1)", new View.OnClickListener() {
+            @Override public void onClick(View view) { exportarTemporalZip(); }
+        });
+        zip.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        zip.setTextColor(Color.WHITE);
+
+        Button pdf = boton("Exportar PDF", new View.OnClickListener() {
+            @Override public void onClick(View view) { pedirComentarioTemporal(); }
+        });
+        pdf.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
+        pdf.setTextColor(ACENTO);
+        v.addView(conMargen(zip, 14));
+        v.addView(conMargen(pdf, 10));
+        v.addView(etiqueta("El PDF pedirá un comentario para el pie de firma. Si se deja en "
+                + "blanco, la aplicación preguntará si desea emitir el comprobante sin "
+                + "comentario.", 12, false));
+
+        scroll.addView(v);
+        contenido.addView(scroll);
+        aplicarTecladoTemporal(scroll, v);
+        refrescar[0].run();
+    }
+
+    /**
+     * Reserva la altura del teclado al final de la acreditación temporal y sube
+     * la fila que se está editando. Android 15 dibuja por debajo del teclado, así
+     * que sin esto los últimos campos quedan tapados y no se pueden alcanzar.
+     */
+    private void aplicarTecladoTemporal(final ScrollView scroll, final LinearLayout cuerpo) {
+        scroll.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View vista, WindowInsets insets) {
+                int teclado;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    teclado = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                } else {
+                    teclado = Math.max(0, insets.getSystemWindowInsetBottom()
+                            - insets.getStableInsetBottom());
+                }
+                int abajo = teclado > 0 ? teclado + dp(12) : 0;
+                if (cuerpo.getPaddingBottom() != abajo) {
+                    cuerpo.setPadding(cuerpo.getPaddingLeft(), cuerpo.getPaddingTop(),
+                            cuerpo.getPaddingRight(), abajo);
+                }
+                if (teclado > 0) {
+                    final View foco = getCurrentFocus();
+                    if (foco != null) {
+                        vista.post(new Runnable() {
+                            @Override public void run() {
+                                Rect r = new Rect(0, 0, foco.getWidth(), foco.getHeight());
+                                foco.requestRectangleOnScreen(r, true);
+                            }
+                        });
+                    }
+                }
+                return insets;
+            }
+        });
+        scroll.requestApplyInsets();
+    }
+
+    /** Pinta las filas editables de la acreditación temporal y recalcula el total. */
+    private void pintarFilasTemporales(final LinearLayout caja, final TextView totalVista,
+                                       final Runnable refrescar) {
+        caja.removeAllViews();
+        if (filasTemporales.isEmpty()) {
+            TextView vacio = etiqueta("Sin filas todavía. Pulse «Agregar fila» para comenzar.",
+                    13, false);
+            vacio.setGravity(Gravity.CENTER);
+            vacio.setPadding(0, dp(16), 0, dp(16));
+            caja.addView(vacio);
+        }
+        for (int i = 0; i < filasTemporales.size(); i++) {
+            final Acreditacion a = filasTemporales.get(i);
+            LinearLayout fila = new LinearLayout(this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            fila.setGravity(Gravity.CENTER_VERTICAL);
+            fila.setPadding(0, dp(4), 0, dp(4));
+
+            TextView numero = celdaTabla(String.valueOf(i + 1), false, 12f);
+            numero.setGravity(Gravity.CENTER);
+            fila.addView(numero, new LinearLayout.LayoutParams(
+                    dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final EditText ci = campoTabla("Carné", a.ci, 11, "0123456789");
+            final EditText cuenta = campoTabla("Cuenta", a.cuenta, 16, "0123456789");
+            final EditText importe = campoTabla("Importe", a.importe, 20, "0123456789.");
+
+            ci.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    a.ci = s.toString();
+                }
+            });
+            cuenta.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    a.cuenta = s.toString();
+                }
+            });
+            importe.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    a.importe = s.toString();
+                    totalVista.setText("TOTAL: " + Exporters.importe2(
+                            Exporters.total(filasTemporales).toPlainString()));
+                }
+            });
+
+            LinearLayout.LayoutParams lpCi = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f);
+            lpCi.rightMargin = dp(4);
+            fila.addView(ci, lpCi);
+            LinearLayout.LayoutParams lpCuenta = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f);
+            lpCuenta.rightMargin = dp(4);
+            fila.addView(cuenta, lpCuenta);
+            LinearLayout.LayoutParams lpImporte = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
+            lpImporte.rightMargin = dp(4);
+            fila.addView(importe, lpImporte);
+
+            ImageButton borrar = new ImageButton(this);
+            borrar.setImageResource(drawableId("fa_trash"));
+            borrar.setColorFilter(0xFFFF6B75);
+            // Zona táctil de 44 dp con onda al pulsar: antes medía 30×34 dp y el
+            // toque casi nunca acertaba en el teléfono.
+            borrar.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FF6B75),
+                    tarjeta(BARRA, BORDE, 8, 1), null));
+            borrar.setPadding(dp(10), dp(10), dp(10), dp(10));
+            borrar.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            borrar.setContentDescription("Eliminar fila " + (i + 1));
+            borrar.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    filasTemporales.remove(a);
+                    refrescar.run();
+                }
+            });
+            fila.addView(borrar, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            caja.addView(fila);
+        }
+        totalVista.setText("TOTAL: " + Exporters.importe2(
+                Exporters.total(filasTemporales).toPlainString()));
+    }
+
+    /** Campo compacto para editar una celda de la tabla temporal. */
+    private EditText campoTabla(String hint, String valor, int max, String digitos) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(TEXTO_SUAVE);
+        e.setSingleLine(true);
+        e.setTextSize(12.5f);
+        e.setTextColor(TEXTO);
+        e.setBackground(tarjeta(BARRA, BORDE, 6, 1));
+        e.setPadding(dp(5), dp(7), dp(5), dp(7));
+        e.setMinWidth(0);
+        if (digitos != null) e.setKeyListener(DigitsKeyListener.getInstance(digitos));
+        if (max > 0) e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        if (valor != null) e.setText(valor);
+        return e;
+    }
+
+    /** Revisa que todas las filas tengan Carné, Cuenta e Importe válidos. */
+    private boolean validarTemporales() {
+        if (filasTemporales.isEmpty()) {
+            aviso("Agregue al menos una fila a la acreditación temporal");
+            return false;
+        }
+        return validarFilasTemporales();
+    }
+
+    /** Valida los campos de cada fila existente; avisa la primera con problemas. */
+    private boolean validarFilasTemporales() {
+        for (int i = 0; i < filasTemporales.size(); i++) {
+            Acreditacion a = filasTemporales.get(i);
+            String ci = a.ci == null ? "" : a.ci.trim();
+            String cuenta = a.cuenta == null ? "" : a.cuenta.trim();
+            String importe = a.importe == null ? "" : a.importe.trim();
+            int fila = i + 1;
+            if (ci.isEmpty() || cuenta.isEmpty() || importe.isEmpty()) {
+                avisoModal("ACREDITACIÓN TEMPORAL", "Fila " + fila + " incompleta",
+                        "Fila " + fila + ": complete el Carné, la Cuenta y el Importe, "
+                                + "o elimine la fila antes de exportar.");
+                return false;
+            }
+            if (!ciValido(ci)) {
+                String motivo = Validaciones.motivoCiInvalido(ci);
+                avisoModal("ACREDITACIÓN TEMPORAL", "Fila " + fila + " · Carné",
+                        "Fila " + fila + ": " + (motivo == null
+                                ? "el carné de identidad no es válido." : motivo));
+                return false;
+            }
+            if (!cuenta.matches("\\d{14}|\\d{16}")) {
+                avisoModal("ACREDITACIÓN TEMPORAL", "Fila " + fila + " · Cuenta",
+                        "Fila " + fila + ": la cuenta bancaria debe tener 14 o 16 dígitos.");
+                return false;
+            }
+            if (!importe.matches("\\d+(\\.\\d{1,2})?")) {
+                avisoModal("ACREDITACIÓN TEMPORAL", "Fila " + fila + " · Importe",
+                        "Fila " + fila + ": use un número con hasta 2 decimales.");
+                return false;
+            }
+            if (new BigDecimal(importe).compareTo(BigDecimal.ZERO) <= 0) {
+                avisoModal("ACREDITACIÓN TEMPORAL", "Fila " + fila + " · Importe",
+                        "Fila " + fila + ": el importe debe ser mayor que cero.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Genera el acreditar_otros.zip con DBF v1 (3 columnas), sin tocar la base de datos. */
+    private void exportarTemporalZip() {
+        if (!validarTemporales()) return;
+        try {
+            byte[] dbf = Exporters.generarDbf(filasTemporales, false);
+            Map<String, byte[]> contenido = new LinkedHashMap<String, byte[]>();
+            contenido.put("nomina.dbf", dbf);
+            byte[] zip = Exporters.composeZip(contenido);
+            // Las acreditaciones temporales no son la nómina: se guardan como
+            // acreditar_otros_ddmmaa_hhmmss.zip, con fecha y hora de 12 horas.
+            String nombreZip = "acreditar_otros_" + Exporters.sufijoFechaHora() + ".zip";
+            Exporters.guardar(this, nombreZip, zip);
+            solicitarGuardado(nombreZip, zip,
+                    "DBF v1 (3 columnas) de la acreditación temporal");
+        } catch (Exception e) {
+            aviso("Error al generar el ZIP: " + e.getMessage());
+        }
+    }
+
+    /** Pide el comentario del pie de firma antes de generar el PDF temporal. */
+    private void pedirComentarioTemporal() {
+        if (!validarTemporales()) return;
+        final Dialog dialogo = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialogo.setCancelable(true);
+        LinearLayout caja = cajaOpciones("PDF TEMPORAL", "Comentario del pie de firma",
+                "Escriba el texto que aparecerá al pie del PDF, por ejemplo: «Acreditación de "
+                        + "Pagos y Transferencias No. 2, Ramos y José A.». Si lo deja en blanco, "
+                        + "la aplicación preguntará si desea emitir el comprobante sin comentario.",
+                ACENTO, "fa_print");
+
+        final EditText comentario = campo("Ej.: Acreditación de Pagos y Transferencias No. 2", 0,
+                null, "");
+        comentario.setSingleLine(false);
+        comentario.setMinLines(3);
+        comentario.setGravity(Gravity.TOP | Gravity.START);
+        LinearLayout.LayoutParams lpCampo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpCampo.topMargin = dp(6);
+        caja.addView(comentario, lpCampo);
+
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Generar PDF", drawableId("fa_save"), ACENTO,
+                new Runnable() {
+                    @Override public void run() {
+                        if (comentario.getText().toString().trim().isEmpty()) {
+                            preguntarSinComentario(dialogo, comentario);
+                            return;
+                        }
+                        dialogo.dismiss();
+                        generarPdfTemporal(comentario.getText().toString());
+                    }
+                }));
+        botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BORDE, new Runnable() {
+            @Override public void run() { dialogo.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialogo, caja, 400);
+        Window ventana = dialogo.getWindow();
+        if (ventana != null) {
+            ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
+    }
+
+    /**
+     * Comentario en blanco: pregunta si el comprobante se emite sin comentario.
+     * «SÍ» devuelve el foco al campo; «NO» genera el PDF sin comentario.
+     */
+    private void preguntarSinComentario(final Dialog dialogoComentario,
+                                        final EditText comentario) {
+        final Dialog pregunta = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        pregunta.setCancelable(true);
+        LinearLayout caja = cajaOpciones("PDF SIN COMENTARIO", "¿Generar sin comentario?",
+                "El comentario está en blanco: se emitirá sin comentario el comprobante de los "
+                        + "pagos efectuados. ¿Desea continuar?", ACENTO, "fa_circle_question");
+
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("SÍ, escribirlo", drawableId("fa_arrow_left"), ACENTO,
+                new Runnable() {
+                    @Override public void run() {
+                        pregunta.dismiss();
+                        comentario.requestFocus();
+                        comentario.setSelection(comentario.getText().length());
+                        Window ventana = dialogoComentario.getWindow();
+                        if (ventana != null) {
+                            ventana.setSoftInputMode(WindowManager.LayoutParams
+                                    .SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+                        }
+                        InputMethodManager teclado = (InputMethodManager)
+                                getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (teclado != null) {
+                            teclado.showSoftInput(comentario, InputMethodManager.SHOW_IMPLICIT);
+                        }
+                    }
+                }));
+        botones.addView(botonOpcion("NO, generar", drawableId("fa_print"), ACENTO_INVERSO,
+                new Runnable() {
+                    @Override public void run() {
+                        pregunta.dismiss();
+                        dialogoComentario.dismiss();
+                        generarPdfTemporal("");
+                    }
+                }));
+        caja.addView(botones);
+        mostrarModal(pregunta, caja, 400);
+    }
+
+    /** Genera y guarda el PDF temporal con el comentario de firma indicado. */
+    private void generarPdfTemporal(String comentario) {
+        try {
+            byte[] pdf = Exporters.generarPdfTemporal(this, filasTemporales, comentario);
+            // Mismo nombre que el ZIP, con fecha y hora de 12 horas y extensión .pdf.
+            String nombrePdf = "acreditar_otros_" + Exporters.sufijoFechaHora() + ".pdf";
+            Exporters.guardar(this, nombrePdf, pdf);
+            solicitarGuardado(nombrePdf, pdf,
+                    "PDF de la acreditación temporal con el comentario de firma");
+        } catch (Exception e) {
+            aviso("Error al generar el PDF: " + e.getMessage());
+        }
     }
 
     private void editarAcreditacion(final Acreditacion original) {

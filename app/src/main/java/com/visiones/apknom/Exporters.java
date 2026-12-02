@@ -564,6 +564,230 @@ public final class Exporters {
         return out.toByteArray();
     }
 
+    /**
+     * PDF de la acreditación temporal (Pagos y Transferencias). No busca nombres en la
+     * base de datos, estampa el comentario indicado y dos pies de firma
+     * (Elaborado por / Aprobado por).
+     */
+    public static byte[] generarPdfTemporal(Context ctx, List<Acreditacion> rows,
+                                            String comentario) throws IOException {
+        PdfDocument doc = new PdfDocument();
+        int ancho = 1240;
+        int alto = 1754;
+        int margen = 70;
+
+        Paint tituloPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tituloPaint.setTextSize(32);
+        tituloPaint.setFakeBoldText(true);
+        tituloPaint.setColor(Color.rgb(25, 55, 85));
+
+        Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        subPaint.setTextSize(21);
+        subPaint.setColor(Color.rgb(80, 80, 80));
+
+        Paint cabeceraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cabeceraPaint.setTextSize(21);
+        cabeceraPaint.setFakeBoldText(true);
+        cabeceraPaint.setColor(Color.WHITE);
+
+        Paint cuerpoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        cuerpoPaint.setTextSize(21);
+        cuerpoPaint.setColor(Color.rgb(30, 30, 30));
+
+        Paint piePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        piePaint.setTextSize(18);
+        piePaint.setColor(Color.rgb(110, 110, 110));
+
+        Paint fondoBarra = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fondoBarra.setColor(Color.rgb(25, 55, 85));
+
+        Paint linea = new Paint(Paint.ANTI_ALIAS_FLAG);
+        linea.setColor(Color.rgb(25, 55, 85));
+        linea.setStrokeWidth(2f);
+
+        int numPagina = 1;
+        PdfDocument.Page pagina = doc.startPage(
+                new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+        Canvas c = pagina.getCanvas();
+        c.drawColor(Color.WHITE);
+
+        int tamanoIcono = 96;
+        Bitmap icono = iconoAplicacion(ctx, tamanoIcono);
+        int textoX = margen;
+        if (icono != null) {
+            c.drawBitmap(icono, margen, margen, null);
+            textoX = margen + tamanoIcono + 26;
+        }
+        int y = margen + 24;
+        c.drawText("ACREDITACIÓN TEMPORAL", textoX, y, tituloPaint);
+        y += 32;
+        c.drawText("PAGOS Y TRANSFERENCIAS · SIN BASE DE DATOS", textoX, y, subPaint);
+        y += 30;
+        c.drawText("GENERADO: " + fechaLarga(), textoX, y, subPaint);
+        y += 30;
+        c.drawText("REGISTROS: " + rows.size(), textoX, y, subPaint);
+        y += 30;
+        c.drawText("TOTAL A ACREDITAR: " + total(rows).toPlainString(), textoX, y, subPaint);
+        y = Math.max(y + 44, margen + tamanoIcono + 28);
+
+        y = dibujarCabeceraTemporal(c, margen, ancho, y, cabeceraPaint, fondoBarra);
+        for (int i = 0; i < rows.size(); i++) {
+            if (y > alto - margen - 170) {
+                c.drawText("Página " + numPagina, ancho - margen - 100,
+                        alto - margen + 10, piePaint);
+                doc.finishPage(pagina);
+                numPagina++;
+                pagina = doc.startPage(
+                        new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+                c = pagina.getCanvas();
+                c.drawColor(Color.WHITE);
+                y = dibujarCabeceraTemporal(c, margen, ancho, margen, cabeceraPaint, fondoBarra);
+            }
+            Acreditacion a = rows.get(i);
+            c.drawText(String.valueOf(i + 1), margen, y, cuerpoPaint);
+            c.drawText(nulo(a.ci), margen + 50, y, cuerpoPaint);
+            c.drawText(nulo(a.cuenta), margen + 390, y, cuerpoPaint);
+            Paint derecha = new Paint(cuerpoPaint);
+            derecha.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(importe2(a.importe), ancho - margen, y, derecha);
+            y += 38;
+        }
+
+        // Total general.
+        y += 4;
+        c.drawLine(margen, y, ancho - margen, y, linea);
+        y += 30;
+        Paint totalPaint = new Paint(cuerpoPaint);
+        totalPaint.setTextSize(24);
+        totalPaint.setFakeBoldText(true);
+        totalPaint.setColor(Color.rgb(25, 55, 85));
+        Paint totalDerecha = new Paint(totalPaint);
+        totalDerecha.setTextAlign(Paint.Align.RIGHT);
+        c.drawText("TOTAL GENERAL A ACREDITAR:", margen, y, totalPaint);
+        c.drawText(total(rows).toPlainString(), ancho - margen, y, totalDerecha);
+
+        // Pie de firma: el comentario solicitado (o constancia de que quedó vacío).
+        y += 70;
+        if (y > alto - margen - 250) {
+            c.drawText("Página " + numPagina, ancho - margen - 100, alto - margen + 10, piePaint);
+            doc.finishPage(pagina);
+            numPagina++;
+            pagina = doc.startPage(new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+            c = pagina.getCanvas();
+            c.drawColor(Color.WHITE);
+            y = margen;
+        }
+        c.drawLine(margen, y, ancho - margen, y, linea);
+        y += 36;
+        Paint rotuloFirma = new Paint(cuerpoPaint);
+        rotuloFirma.setTextSize(20);
+        rotuloFirma.setFakeBoldText(true);
+        rotuloFirma.setColor(Color.rgb(25, 55, 85));
+        c.drawText("COMENTARIO / FIRMA", margen, y, rotuloFirma);
+        y += 34;
+
+        String texto = comentario == null ? "" : comentario.trim();
+        if (texto.isEmpty()) texto = "(VACÍO)";
+        Paint comentarioPaint = new Paint(cuerpoPaint);
+        comentarioPaint.setTextSize(22);
+        y = dibujarParrafo(c, "Comentario: " + texto, margen, y, ancho - 2 * margen,
+                comentarioPaint, 34);
+        y += 46;
+        // Dos pies de firma: quién elabora y quién aprueba el documento.
+        if (y > alto - margen - 190) {
+            c.drawText("Página " + numPagina, ancho - margen - 100, alto - margen + 10, piePaint);
+            doc.finishPage(pagina);
+            numPagina++;
+            pagina = doc.startPage(new PdfDocument.PageInfo.Builder(ancho, alto, numPagina).create());
+            c = pagina.getCanvas();
+            c.drawColor(Color.WHITE);
+            y = margen + 20;
+        }
+        y = dibujarFirmasTemporal(c, margen, ancho, y, linea, piePaint);
+        c.drawText("Comprobante de Pagos y Transferencias desde el Sistema: BandecAcred.",
+                margen, alto - margen + 10, piePaint);
+        c.drawText("Página " + numPagina, ancho - margen - 100, alto - margen + 10, piePaint);
+        doc.finishPage(pagina);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        doc.writeTo(out);
+        doc.close();
+        return out.toByteArray();
+    }
+
+    /**
+     * Dos pies de firma en paralelo: «Elaborado por» a la izquierda y «Aprobado
+     * por» a la derecha, con nombre, apellidos y espacio para firmar en cada uno.
+     */
+    private static int dibujarFirmasTemporal(Canvas c, int margen, int ancho, int y,
+                                             Paint linea, Paint pie) {
+        int separacion = 60;
+        int anchoBloque = (ancho - 2 * margen - separacion) / 2;
+        int[] inicios = {margen, margen + anchoBloque + separacion};
+        String[] cargos = {"Elaborado por:", "Aprobado por:"};
+
+        Paint etiqueta = new Paint(pie);
+        etiqueta.setTextSize(19);
+        etiqueta.setColor(Color.rgb(40, 40, 40));
+        Paint derecha = new Paint(etiqueta);
+        derecha.setTextAlign(Paint.Align.RIGHT);
+        Paint cargo = new Paint(etiqueta);
+        cargo.setFakeBoldText(true);
+        cargo.setColor(Color.rgb(25, 55, 85));
+        cargo.setTextAlign(Paint.Align.CENTER);
+
+        for (int i = 0; i < inicios.length; i++) {
+            int x = inicios[i];
+            int fin = x + anchoBloque;
+            c.drawText("Nombre, Apellidos", x, y, etiqueta);
+            c.drawText("Firma", fin, y, derecha);
+            int lineaY = y + 70;
+            int anchoFirma = 140;
+            c.drawLine(x, lineaY, fin - anchoFirma - 30, lineaY, linea);
+            c.drawLine(fin - anchoFirma, lineaY, fin, lineaY, linea);
+            c.drawText(cargos[i], x + anchoBloque / 2, lineaY + 36, cargo);
+        }
+        return y + 70 + 36 + 34;
+    }
+
+    private static int dibujarCabeceraTemporal(Canvas c, int margen, int ancho, int y,
+                                               Paint cabeceraPaint, Paint fondoBarra) {
+        c.drawRect(margen, y, ancho - margen, y + 42, fondoBarra);
+        int texto = y + 29;
+        c.drawText("No.", margen + 10, texto, cabeceraPaint);
+        c.drawText("CARNÉ", margen + 50, texto, cabeceraPaint);
+        c.drawText("CUENTA", margen + 390, texto, cabeceraPaint);
+        Paint derecha = new Paint(cabeceraPaint);
+        derecha.setTextAlign(Paint.Align.RIGHT);
+        c.drawText("IMPORTE", ancho - margen - 10, texto, derecha);
+        return y + 78;
+    }
+
+    /** Dibuja un párrafo ajustado al ancho indicado y devuelve la nueva Y. */
+    private static int dibujarParrafo(Canvas c, String texto, int x, int y, int ancho,
+                                      Paint p, int salto) {
+        if (texto == null || texto.trim().isEmpty()) return y;
+        String[] palabras = texto.trim().split("\\s+");
+        StringBuilder linea = new StringBuilder();
+        for (String palabra : palabras) {
+            String prueba = linea.length() == 0 ? palabra : linea + " " + palabra;
+            if (p.measureText(prueba) > ancho && linea.length() > 0) {
+                c.drawText(linea.toString(), x, y, p);
+                y += salto;
+                linea.setLength(0);
+                linea.append(palabra);
+            } else {
+                if (linea.length() > 0) linea.append(' ');
+                linea.append(palabra);
+            }
+        }
+        if (linea.length() > 0) {
+            c.drawText(linea.toString(), x, y, p);
+            y += salto;
+        }
+        return y;
+    }
+
     /** Ficha en PDF con todos los trabajadores: nombre, apellidos, carné y cuenta. */
     public static byte[] generarFichaTrabajadoresPdf(Context ctx, List<Trabajador> rows)
             throws IOException {
@@ -697,6 +921,20 @@ public final class Exporters {
         Calendar calendario = Calendar.getInstance();
         texto += calendario.get(Calendar.AM_PM) == Calendar.AM ? " a.m." : " p.m.";
         return texto;
+    }
+
+    /**
+     * Sufijo con la fecha y la hora de 12 horas para nombrar los archivos de la
+     * acreditación temporal: ddmmaa_hhmmssam|pm (ej. 021226_082345pm).
+     */
+    public static String sufijoFechaHora() {
+        Locale en = Locale.US;
+        Date ahora = new Date();
+        String fecha = new SimpleDateFormat("ddMMyy", en).format(ahora);
+        String hora = new SimpleDateFormat("hhmmss", en).format(ahora);
+        Calendar calendario = Calendar.getInstance();
+        String marca = calendario.get(Calendar.AM_PM) == Calendar.AM ? "am" : "pm";
+        return fecha + "_" + hora + marca;
     }
 
     private static void dibujarCabeceraTabla(Canvas c, Rect barra, int y, int margen, int ancho, Paint p) {
