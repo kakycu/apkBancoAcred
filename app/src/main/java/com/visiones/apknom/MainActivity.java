@@ -469,6 +469,8 @@ public class MainActivity extends Activity {
     private boolean consultaEnCurso = false;
     private DownloadManager gestorDescargas;
     private long idDescargaActiva = -1L;
+    /** Última versión publicada consultada, reutilizada por el botón «Descargar». */
+    private Actualizaciones.Info ultimaVersionConsultada;
 
     /** Cancela la descarga en curso y avisa al usuario. */
     private void cancelarDescargaActiva() {
@@ -494,6 +496,7 @@ public class MainActivity extends Activity {
                 android.util.Log.i("BancoAcred", "Actualizaciones: " + resultado.estado
                         + (resultado.info == null ? "" : " " + resultado.info.etiqueta));
                 if (isFinishing() || isDestroyed()) return;
+                if (resultado.info != null) ultimaVersionConsultada = resultado.info;
                 switch (resultado.estado) {
                     case ACTUALIZACION:
                         mostrarDialogoActualizacion(resultado.info);
@@ -722,7 +725,10 @@ public class MainActivity extends Activity {
         descargar.setCompoundDrawablePadding(dp(7));
         descargar.setContentDescription("Descargar la última versión desde GitHub");
         descargar.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { abrirDescarga(); }
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                descargarVersionPublicada();
+            }
         });
         efectoPresionado(descargar);
         LinearLayout.LayoutParams lpDescargar = new LinearLayout.LayoutParams(0, dp(50), 1f);
@@ -861,15 +867,16 @@ public class MainActivity extends Activity {
         confeti.iniciar();
     }
 
-    /** Abre el enlace público del APK para descargarlo aunque ya esté actualizado. */
-    private void abrirDescarga() {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(URL_DESCARGA_APK)));
-        } catch (Exception e) {
-            avisoModal("DESCARGA", "Visiones BancoAcred",
-                    "No se encontró un navegador. Copie este enlace en el teléfono:\n\n"
-                            + URL_DESCARGA_APK, ACENTO, "fa_download");
+    /** Abre el mismo modal de descarga que usa el aviso de actualización. */
+    private void descargarVersionPublicada() {
+        Actualizaciones.Info info = ultimaVersionConsultada;
+        if (info == null) {
+            String etiqueta = AppInfo.versionCompleta(this);
+            info = new Actualizaciones.Info(AppInfo.versionSinCompilacion(this),
+                    AppInfo.etiquetaCompilacion(this), etiqueta,
+                    URL_DESCARGA_APK, "", 0, "—");
         }
+        mostrarDialogoDescarga(info, false);
     }
 
     /** Check blanco trazado progresivamente, como el SVG del diseño original. */
@@ -1275,8 +1282,17 @@ public class MainActivity extends Activity {
         return columna;
     }
 
-    /** Modal de actualización: diseño moderno y descarga real con progreso. */
-    private void mostrarDialogoActualizacion(final Actualizaciones.Info info) {        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+    /** Aviso de actualización disponible (usa el modal de descarga reutilizable). */
+    private void mostrarDialogoActualizacion(final Actualizaciones.Info info) {
+        mostrarDialogoDescarga(info, true);
+    }
+
+    /**
+     * Modal de descarga, reutilizable: lo usa el aviso de actualización y el botón
+     * «Descargar» de «¡Todo actualizado!».
+     */
+    private void mostrarDialogoDescarga(final Actualizaciones.Info info, final boolean nueva) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
@@ -1332,7 +1348,7 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lpTextos.leftMargin = dp(14);
         TextView titulo = new TextView(this);
-        titulo.setText("Actualización disponible");
+        titulo.setText(nueva ? "Actualización disponible" : "Descargar Visiones BancoAcred");
         titulo.setTextSize(17);
         titulo.setTypeface(null, android.graphics.Typeface.BOLD);
         titulo.setTextColor(Color.WHITE);
@@ -1340,7 +1356,9 @@ public class MainActivity extends Activity {
         titulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
         textos.addView(titulo);
         TextView subtitulo = new TextView(this);
-        subtitulo.setText("Nueva versión lista para instalar");
+        subtitulo.setText(nueva
+                ? "Nueva versión lista para instalar"
+                : "Instálala en este u otro teléfono");
         subtitulo.setTextSize(12);
         subtitulo.setTextColor(0xFF8B8B9A);
         textos.addView(subtitulo);
@@ -1408,7 +1426,7 @@ public class MainActivity extends Activity {
         colVersion.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lpCol = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f);
-        TextView lblActual = etiquetaInfo("VERSIÓN ACTUAL");
+        TextView lblActual = etiquetaInfo(nueva ? "VERSIÓN ACTUAL" : "VERSIÓN");
         colVersion.addView(lblActual);
         LinearLayout filaVersion = new LinearLayout(this);
         filaVersion.setOrientation(LinearLayout.HORIZONTAL);
@@ -1417,19 +1435,23 @@ public class MainActivity extends Activity {
         actual.setText(AppInfo.versionCompleta(this));
         actual.setTextSize(13);
         actual.setTextColor(0xFF6B6B7D);
-        actual.setPaintFlags(actual.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        if (nueva) {
+            actual.setPaintFlags(actual.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        }
         filaVersion.addView(actual);
         TextView flecha = new TextView(this);
         flecha.setText("  →  ");
         flecha.setTextSize(13);
         flecha.setTextColor(0xFF4A4A5C);
+        flecha.setVisibility(nueva ? View.VISIBLE : View.GONE);
         filaVersion.addView(flecha);
-        TextView nueva = new TextView(this);
-        nueva.setText(info.etiqueta);
-        nueva.setTextSize(14);
-        nueva.setTypeface(null, android.graphics.Typeface.BOLD);
-        nueva.setTextColor(mezclar(ACENTO, Color.WHITE, 0.35f));
-        filaVersion.addView(nueva);
+        TextView nuevaVersion = new TextView(this);
+        nuevaVersion.setText(info.etiqueta);
+        nuevaVersion.setTextSize(14);
+        nuevaVersion.setTypeface(null, android.graphics.Typeface.BOLD);
+        nuevaVersion.setTextColor(mezclar(ACENTO, Color.WHITE, 0.35f));
+        nuevaVersion.setVisibility(nueva ? View.VISIBLE : View.GONE);
+        filaVersion.addView(nuevaVersion);
         colVersion.addView(filaVersion);
         infoCard.addView(colVersion, lpCol);
 
@@ -1513,17 +1535,18 @@ public class MainActivity extends Activity {
         lpAcciones.topMargin = dp(20);
         caja.addView(acciones, lpAcciones);
 
-        Button masTarde = botonDialogo("Más tarde", 0, 0x20FFFFFF, false);
+        Button masTarde = botonDialogo(nueva ? "Más tarde" : "Cerrar", 0, 0x20FFFFFF, false);
         masTarde.setTextColor(0xFFD0D0DC);
         masTarde.setCompoundDrawablesWithIntrinsicBounds(
-                iconoColor(drawableId("fa_clock"), 0xFFD0D0DC), null, null, null);
+                iconoColor(drawableId(nueva ? "fa_clock" : "fa_xmark"), 0xFFD0D0DC),
+                null, null, null);
         masTarde.setCompoundDrawablePadding(dp(8));
         masTarde.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dialog.dismiss(); }
         });
         acciones.addView(masTarde, new LinearLayout.LayoutParams(0, dp(50), 1f));
 
-        Button actualizar = botonDialogo("Actualizar", ACENTO,
+        Button actualizar = botonDialogo(nueva ? "Actualizar" : "Descargar", ACENTO,
                 mezclar(ACENTO, Color.WHITE, 0.18f), true);
         actualizar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_download")), null, null, null);
@@ -2255,7 +2278,7 @@ public class MainActivity extends Activity {
 
         ScrollView nav = new ScrollView(this);
         nav.setBackgroundColor(SIDEBAR_FONDO);
-        nav.setPadding(0, dp(12), 0, dp(12));
+        nav.setPadding(0, dp(8), 0, dp(8));
         nav.setClipToPadding(false);
         nav.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
         nav.setVerticalScrollBarEnabled(true);
@@ -2417,9 +2440,9 @@ public class MainActivity extends Activity {
                                  boolean activo, String badge) {
         FrameLayout fila = new FrameLayout(this);
         LinearLayout.LayoutParams filaLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        filaLp.topMargin = dp(2);
-        filaLp.bottomMargin = dp(2);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        filaLp.topMargin = 0;
+        filaLp.bottomMargin = 0;
         filaLp.rightMargin = dp(10);
 
         View barra = new View(this);
@@ -2587,9 +2610,9 @@ public class MainActivity extends Activity {
 
         FrameLayout fila = new FrameLayout(this);
         LinearLayout.LayoutParams filaLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        filaLp.topMargin = dp(2);
-        filaLp.bottomMargin = dp(2);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        filaLp.topMargin = 0;
+        filaLp.bottomMargin = 0;
         filaLp.rightMargin = dp(10);
 
         LinearLayout pista = new LinearLayout(this);
@@ -2663,7 +2686,7 @@ public class MainActivity extends Activity {
         t.setTextSize(11);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         t.setTextColor(SIDEBAR_SECCION);
-        t.setPadding(dp(20), dp(14), dp(20), dp(4));
+        t.setPadding(dp(20), dp(10), dp(20), dp(2));
         t.setSingleLine(true);
         return t;
     }
@@ -2675,8 +2698,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 1);
         lp.leftMargin = dp(16);
         lp.rightMargin = dp(16);
-        lp.topMargin = dp(8);
-        lp.bottomMargin = dp(8);
+        lp.topMargin = dp(6);
+        lp.bottomMargin = dp(6);
         v.setLayoutParams(lp);
         return v;
     }
@@ -4856,6 +4879,17 @@ public class MainActivity extends Activity {
             }));
             caja.addView(botones);
             mostrarModal(dialogo, caja, 380);
+            // El cursor queda en el correo, pero el teclado solo se abre al tocar el campo.
+            Window ventana = dialogo.getWindow();
+            if (ventana != null) {
+                ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            }
+            campoCorreo.post(new Runnable() {
+                @Override public void run() {
+                    campoCorreo.requestFocus();
+                    campoCorreo.setSelection(campoCorreo.getText().length());
+                }
+            });
         }
 
         /** Abre la app de correo con la invitación y el enlace público del APK. */

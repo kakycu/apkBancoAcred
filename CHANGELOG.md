@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 14 (v1.0.5-b14)
+
+- **Recomendar a un amigo**: la ayuda incluye una tarjeta que pide el correo del amigo y abre un mensaje ya redactado con el enlace de descarga de GitHub y los pasos de instalación.
+- **Botón Descargar en «¡Todo actualizado!»**: junto a **Aceptar** aparece **Descargar**, que abre la última versión publicada en GitHub.
+- **Corregido el teclado automático**: al abrir «Recomendar a un amigo» el teclado ya no aparece solo; se muestra al tocar el campo.
+- **Cursor listo en el correo**: al abrir «Recomendar a un amigo» el cursor queda dentro del campo del correo, sin abrir el teclado.
+- **Modal de descarga reutilizable**: el botón **Descargar** de «¡Todo actualizado!» abre el mismo modal de descarga que el aviso de actualización, con progreso, cancelación e instalación del APK.
+
 ## 1.0.5 — compilación 13 (v1.0.5-b13)
 
 - **Corregido el contenido vacío en la ayuda del teléfono**: el área desplazable tenía ancho cero en pantalla vertical, por lo que las preguntas y respuestas no se veían. Ahora ocupa todo el ancho disponible.

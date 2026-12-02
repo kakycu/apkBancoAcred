@@ -1,3 +1,13 @@
+## BancoAcred 1.0.5 (b14)
+
+El número **b14** indica la decimocuarta compilación dentro de la versión 1.0.5.
+
+- **Recomendar a un amigo**: nueva tarjeta en la ayuda que pide el correo de tu amigo y abre una invitación con el enlace de descarga de GitHub y los pasos para instalar el APK.
+- **Descargar desde «¡Todo actualizado!»**: junto a **Aceptar** hay un botón **Descargar** que abre la última versión publicada, útil para instalarla en otro teléfono.
+- **Corregido el teclado que aparecía solo** al abrir «Recomendar a un amigo»: ahora se muestra únicamente al tocar el campo, que queda con el cursor listo.
+- **Descarga reutilizable**: **Descargar** en «¡Todo actualizado!» abre el mismo modal de descarga del aviso de actualización, con progreso e instalación.
+- Incluye todo lo de **b13**: contenido visible en la ayuda, tema aplicado, secciones desplegables, correo y teléfonos de soporte.
+
 ## BancoAcred 1.0.5 (b13)
 
 El número **b13** indica la decimotercera compilación dentro de la versión 1.0.5.
