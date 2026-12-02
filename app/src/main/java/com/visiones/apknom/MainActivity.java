@@ -3955,22 +3955,38 @@ public class MainActivity extends Activity {
                             + "cuenta y por rango de importe, ordenar por columna y usar MARCAR TODO "
                             + "para seleccionar las filas visibles. + ACREDITAR TODOS LOS TRABAJADORES "
                             + "genera una fila por cada ficha."),
-            new ArticuloAyuda("Acreditación temporal: ¿cómo registrar pagos y transferencias?",
-                    "En el menú lateral o desde ACREDITACIONES pulse Acreditación temporal (Pagos y "
-                            + "Transferencias). Escriba el Carné, la Cuenta y el Importe de cada persona "
-                            + "y use + AGREGAR FILA para añadir más; el total se calcula solo y puede "
-                            + "quitar una fila con el cubo o vaciar la lista. Esta lista NO se guarda en "
-                            + "la base de datos: al cerrar la aplicación se pierde, así que expórtela "
-                            + "antes. EXPORTAR ACREDITAR_OTROS.ZIP (DBF V1) genera "
-                            + "acreditar_otros_ddmmaa_hhmmss.zip y EXPORTAR PDF pide un comentario "
-                            + "(si se deja en blanco, la aplicación pregunta si desea emitir el "
-                            + "comprobante sin comentario) y guarda acreditar_otros_ddmmaa_hhmmss.pdf "
-                            + "con dos pies de firma: Elaborado por y Aprobado por. El pie del "
-                            + "comprobante indica «Comprobante de Pagos y Transferencias desde el "
-                            + "Sistema: BandecAcred.». "
-                            + "El carné debe tener 11 dígitos (AAMMDD#####) y sus 6 primeros dígitos una "
-                            + "fecha de nacimiento real; la cuenta, 14 o 16 dígitos; y el importe, mayor "
-                            + "que cero."),
+            new ArticuloAyuda("Pagos temporales: ¿qué son y cómo abrirlos?",
+                    "La Acreditación temporal (Pagos y Transferencias) sirve para pagos y "
+                            + "transferencias puntuales que no dependen de las fichas de trabajadores. "
+                            + "Se abre desde el menú lateral o desde ACREDITACIONES. Escriba el Carné, la "
+                            + "Cuenta y el Importe de cada persona; el TOTAL se calcula solo mientras "
+                            + "escribe. Esta lista NO se guarda en la base de datos: al cerrar la "
+                            + "aplicación se pierde, así que expórtela antes de salir."),
+            new ArticuloAyuda("Pagos temporales: ¿cómo agregar, validar o quitar filas?",
+                    "Pulse + AGREGAR FILA para añadir otra fila. Antes de crearla se revisan "
+                            + "todas las que ya hay: el carné debe tener 11 dígitos (AAMMDD#####) y sus "
+                            + "6 primeros dígitos una fecha de nacimiento real; la cuenta, 14 o 16 "
+                            + "dígitos; y el importe, un número mayor que cero. Si algo falla, el aviso "
+                            + "indica el número de fila y el campo que hay que corregir. Para quitar una "
+                            + "fila use el cubo de su derecha; para borrar todas, VACIAR LISTA. Con el "
+                            + "teclado abierto la pantalla se desplaza sola para que ningún campo quede "
+                            + "tapado."),
+            new ArticuloAyuda("Pagos temporales: ¿cómo exportar acreditar_otros (ZIP)?",
+                    "EXPORTAR ACREDITAR_OTROS.ZIP (DBF V1) crea una DBF v1 de 3 columnas con el "
+                            + "carné, la cuenta y el importe de cada fila, igual que la que pide el banco "
+                            + "en nomina.zip. El archivo se guarda con la fecha y la hora del momento: "
+                            + "acreditar_otros_ddmmaa_hhmmssam|pm.zip (por ejemplo "
+                            + "acreditar_otros_021226_082345pm.zip). Si ya existe ese nombre, el sistema "
+                            + "lo numera con _1, _2, … No modifica la base de datos."),
+            new ArticuloAyuda("Pagos temporales: ¿cómo generar el PDF y el comentario de firma?",
+                    "EXPORTAR PDF pide un comentario para el pie de firma (por ejemplo, "
+                            + "«Acreditación de Pagos y Transferencias No. 2»). Si se deja en blanco, la "
+                            + "aplicación pregunta si desea emitir sin comentario el comprobante de los "
+                            + "pagos efectuados: SÍ vuelve al campo con el teclado abierto y NO genera el "
+                            + "PDF. El documento lleva el total general, dos pies de firma (Elaborado por "
+                            + "y Aprobado por, con Nombre, Apellidos y Firma) y el pie «Comprobante de "
+                            + "Pagos y Transferencias desde el Sistema: BandecAcred.». Se guarda como "
+                            + "acreditar_otros_ddmmaa_hhmmssam|pm.pdf."),
             new ArticuloAyuda("¿Qué hace + ACREDITAR TODOS LOS TRABAJADORES?",
                     "Genera una fila de acreditación por cada ficha de trabajador usando su cuenta. "
                             + "Antes de confirmar, revise el listado completo con el dedo: el botón "
@@ -6203,7 +6219,11 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    /** Spinner con el mismo tema oscuro que el resto de tarjetas. */
+    /**
+     * Spinner con el mismo tema oscuro que el resto de tarjetas y el chevron
+     * a la derecha, para que se vea que es un desplegable. El fondo propio
+     * sustituye al del sistema, que es el que dibuja la flecha por defecto.
+     */
     private Spinner spinnerFiltro(String[] opciones, int seleccion) {
         Spinner s = new Spinner(this);
         ArrayAdapter<String> adaptador = new ArrayAdapter<String>(
@@ -6212,6 +6232,13 @@ public class MainActivity extends Activity {
                 TextView t = (TextView) super.getView(pos, convertible, padre);
                 t.setTextColor(TEXTO);
                 t.setTextSize(14);
+                t.setPadding(dp(12), dp(8), dp(12), dp(8));
+                Drawable flecha = iconoColor(drawableId("fa_chevron_down"), TEXTO_SUAVE);
+                if (flecha != null) {
+                    flecha.setBounds(0, 0, dp(12), dp(12));
+                    t.setCompoundDrawables(null, null, flecha, null);
+                    t.setCompoundDrawablePadding(dp(6));
+                }
                 return t;
             }
             @Override public View getDropDownView(int pos, View convertible, ViewGroup padre) {
@@ -8039,10 +8066,7 @@ public class MainActivity extends Activity {
             Trabajador t = trabajadores.get(i);
             opciones[i + 1] = t.nombreCompleto() + " · CI " + t.ci;
         }
-        final Spinner selector = new Spinner(this);
-        ArrayAdapter<String> adaptadorSelector = new ArrayAdapter<String>(this,
-                android.R.layout.simple_spinner_dropdown_item, opciones);
-        selector.setAdapter(adaptadorSelector);
+        final Spinner selector = spinnerFiltro(opciones, 0);
         final long[] idTrabajador = {original == null ? 0 : original.trabajadorId};
         final boolean[] cargando = {true};
         selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {

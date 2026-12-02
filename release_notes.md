@@ -1,3 +1,19 @@
+## BancoAcred 1.0.5 (b20)
+
+El número **b20** indica la vigésima compilación dentro de la versión 1.0.5.
+
+- **Chevron en todos los desplegables**: los selectores de filtro y de orden de **TRABAJADORES** y **ACREDITACIONES** (tipo de cuenta y rango de importe), los de **Acreditar todos los trabajadores** (orden y estado) y el desplegable de trabajador de **Nueva acreditación** muestran ahora una flecha hacia abajo a la derecha. Antes el fondo propio del tema sustituía al del sistema y la flecha desaparecía.
+- La flecha es la misma en toda la aplicación: icono del tema, color suave del texto, 12 dp y separación de 6 dp, con margen interior para que el texto no la toque.
+- Incluye todo lo de **b19**: la ayuda de **Pagos temporales** repartida en cuatro respuestas dentro de **Funciones del sistema**.
+
+## BancoAcred 1.0.5 (b19)
+
+El número **b19** indica la decimonovena compilación dentro de la versión 1.0.5.
+
+- **Centro de ayuda · Funciones del sistema**: los **Pagos temporales** dejan de ser un solo bloque largo y pasan a cuatro respuestas propias: qué son y cómo abrirlos; cómo agregar, validar o quitar filas; cómo exportar `acreditar_otros` (ZIP); y cómo generar el PDF con su comentario de firma.
+- Cada respuesta detalla el carné **AAMMDD#####** con fecha real, la cuenta de 14 o 16 dígitos, el importe mayor que cero, los avisos con el número de fila, el desplazamiento de la pantalla con el teclado abierto, los nombres `acreditar_otros_ddmmaa_hhmmssam|pm.zip/.pdf`, los dos pies de firma y el pie «Comprobante de Pagos y Transferencias desde el Sistema: BandecAcred.».
+- Incluye todo lo de **b18**: pantalla de Acreditación temporal, validación de carné y de filas, PDF con dos firmas y nombres de archivo con fecha y hora.
+
 ## BancoAcred 1.0.5 (b18)
 
 El número **b18** indica la decimoctava compilación dentro de la versión 1.0.5 (incluye los ajustes internos de b16 y b17).

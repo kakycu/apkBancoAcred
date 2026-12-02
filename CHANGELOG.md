@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 20 (v1.0.5-b20)
+
+- **Chevron en los desplegables**: al usar un fondo propio, los `Spinner` perdían la flecha que dibuja el sistema. Ahora el elemento seleccionado dibuja `fa_chevron_down` teñido con el color de texto suave (12 dp, separación 6 dp) y un margen interior de 12×8 dp.
+- Se aplica en **TRABAJADORES** y **ACREDITACIONES** (filtro de cuenta y rango de importe), en **Acreditar todos los trabajadores** (orden y estado) y en el selector de trabajador de **Nueva acreditación**, que pasa a usar el mismo `spinnerFiltro` que el resto.
+- Incluye todo lo de **b19**: la ayuda de **Pagos temporales** repartida en cuatro respuestas dentro de **Funciones del sistema**.
+
+## 1.0.5 — compilación 19 (v1.0.5-b19)
+
+- **Ayuda · Funciones del sistema**: el artículo único de la acreditación temporal se sustituye por cuatro respuestas de **Pagos temporales**: qué son y cómo abrirlos; cómo agregar, validar o quitar filas; cómo exportar `acreditar_otros` (ZIP); y cómo generar el PDF con el comentario de firma.
+- La ayuda documenta el carné `AAMMDD#####` con fecha real, la cuenta de 14 o 16 dígitos, el importe mayor que cero, los avisos con el número de fila, el desplazamiento con el teclado abierto, los nombres `acreditar_otros_ddmmaa_hhmmssam|pm.zip/.pdf`, los dos pies de firma y el pie «Comprobante de Pagos y Transferencias desde el Sistema: BandecAcred.».
+
 ## 1.0.5 — compilación 18 (v1.0.5-b18)
 
 - **Acreditación temporal (Pagos y Transferencias)**: nueva pantalla, accesible desde el menú lateral y desde ACREDITACIONES, para pagos puntuales que no dependen de los trabajadores. Filas editables de **Carné**, **Cuenta** e **Importe**, botón **+ Agregar fila**, cubo para eliminar la fila, **Vaciar lista** y **TOTAL** recalculado al escribir. No se guarda ningún dato en la base de datos: al cerrar la aplicación la lista se pierde.
