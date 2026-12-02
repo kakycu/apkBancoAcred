@@ -7850,7 +7850,13 @@ public class MainActivity extends Activity {
             borrar.setContentDescription("Eliminar fila " + numeroFila);
             borrar.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    // Nunca se borra de golpe: siempre se pide confirmación.
+                    // Una fila nueva y vacía se quita sin preguntar: no hay nada que perder.
+                    if (filaTemporalVacia(a)) {
+                        filasTemporales.remove(a);
+                        refrescar.run();
+                        return;
+                    }
+                    // Con datos escritos siempre se pide confirmación.
                     confirmarEliminar("Eliminar la fila " + numeroFila,
                             "¿Eliminar la fila " + numeroFila + " de la acreditación "
                                     + "temporal? Esta acción no se puede deshacer y la lista "
@@ -7901,6 +7907,19 @@ public class MainActivity extends Activity {
         if (max > 0) e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
         if (valor != null) e.setText(valor);
         return e;
+    }
+
+    /**
+     * Una fila sin Carné, Cuenta ni Importe es la que acaba de crearse: se puede
+     * quitar sin modal de confirmación porque no tiene ningún dato escrito.
+     */
+    private boolean filaTemporalVacia(Acreditacion a) {
+        if (a == null) return true;
+        return vacio(a.ci) && vacio(a.cuenta) && vacio(a.importe);
+    }
+
+    private boolean vacio(String valor) {
+        return valor == null || valor.trim().isEmpty();
     }
 
     /** Revisa que todas las filas tengan Carné, Cuenta e Importe válidos. */

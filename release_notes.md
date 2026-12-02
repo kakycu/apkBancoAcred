@@ -1,3 +1,10 @@
+## BancoAcred 1.0.5 (b23)
+
+El número **b23** indica la vigésima tercera compilación dentro de la versión 1.0.5.
+
+- **Eliminar una fila vacía no pregunta**: en **Acreditación temporal (Pagos y Transferencias)**, si la fila acaba de crearse y no tiene Carné, Cuenta ni Importe, el cubo la quita al instante. El modal de confirmación aparece solo cuando la fila tiene algún dato escrito, que es cuando se puede perder algo.
+- Incluye todo lo de **b22**: confirmación al eliminar filas con datos y el cursor en el carné de la fila nueva sin abrir el teclado.
+
 ## BancoAcred 1.0.5 (b22)
 
 El número **b22** indica la vigésima segunda compilación dentro de la versión 1.0.5.

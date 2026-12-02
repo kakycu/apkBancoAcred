@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 23 (v1.0.5-b23)
+
+- **Borrado directo de filas vacías**: el cubo comprueba con `filaTemporalVacia(a)` si el Carné, la Cuenta y el Importe están en blanco; si lo están, quita la fila sin modal (es la que se acaba de agregar).
+- **Con datos se mantiene la confirmación**: cualquier fila con algún valor escrito sigue pidiendo **SÍ, eliminar** antes de borrarse.
+- Incluye todo lo de **b22**: confirmación al eliminar filas con datos y foco en el carné sin teclado automático.
+
 ## 1.0.5 — compilación 22 (v1.0.5-b22)
 
 - **Confirmación al eliminar fila**: el cubo de cada fila de la **Acreditación temporal** llama ahora a `confirmarEliminar` con el título «Eliminar la fila N» y el aviso de que no se puede deshacer; el borrado real ocurre solo en el botón **SÍ, eliminar**.
