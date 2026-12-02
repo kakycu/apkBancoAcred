@@ -1,5 +1,20 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 18 (v1.0.5-b18)
+
+- **Acreditación temporal (Pagos y Transferencias)**: nueva pantalla, accesible desde el menú lateral y desde ACREDITACIONES, para pagos puntuales que no dependen de los trabajadores. Filas editables de **Carné**, **Cuenta** e **Importe**, botón **+ Agregar fila**, cubo para eliminar la fila, **Vaciar lista** y **TOTAL** recalculado al escribir. No se guarda ningún dato en la base de datos: al cerrar la aplicación la lista se pierde.
+- **Validación del carné como fecha**: los 11 dígitos se interpretan como **AAMMDD#####**; los 6 primeros deben formar una fecha de nacimiento real (se infiere el siglo: 20YY si no es futura, 19YY si lo es) y se rechazan fechas imposibles o posteriores a hoy.
+- **Mensajes por fila**: los avisos de validación indican el número de fila y el campo afectado, tanto en la pantalla como antes de exportar.
+- **Scroll con teclado**: la pantalla reserva el alto real del teclado (inset de la IME) y desplaza el campo enfocado, así que los últimos campos y el botón de agregar quedan siempre alcanzables en Android 15.
+- **+ Agregar fila valida lo anterior**: antes de crear una fila nueva se revisan todas las existentes (campos completos, carné válido, cuenta de 14 o 16 dígitos e importe mayor que cero) y se avisa de la primera que falle.
+- **Botón de eliminar fila**: el cubo pasa de 30×34 dp a **44×44 dp** con `RippleDrawable`, para que el toque se registre con comodidad.
+- **ZIP de la acreditación temporal**: se guarda como `acreditar_otros_ddmmaa_hhmmssam|pm.zip` (DBF v1 de 3 columnas) en lugar de `nomina.zip`; la numeración `_1`, `_2`… sigue disponible si coincide el nombre.
+- **PDF de la acreditación temporal**: dos pies de firma en paralelo (**Elaborado por** y **Aprobado por**) con Nombre, Apellidos y espacio para la Firma, con salto de página si no caben; pie **«Comprobante de Pagos y Transferencias desde el Sistema: BandecAcred.»** en lugar del aviso de que no se guardó nada; nombre `acreditar_otros_ddmmaa_hhmmssam|pm.pdf`.
+- **Comentario del pie de firma**: si se deja en blanco, la aplicación pregunta si se emite **sin comentario el comprobante de los pagos efectuados**. **SÍ** devuelve el foco al campo y abre el teclado; **NO** genera el PDF sin comentario.
+- **Textos «Pagos y Transferencias»** en el subtítulo, el botón y el PDF, en lugar de «Pago a particulares / Pagos a Particulares».
+- **Centro de ayuda**: nuevo artículo de **Acreditación temporal**, respuesta sobre el carné con fecha real, el teclado que no tapa el contenido y actualización de «¿Dónde se guardan los datos?».
+- Incluye todo lo de **b15**: el correo de soporte y la invitación a un amigo abren Gmail con asunto y cuerpo completo.
+
 ## 1.0.5 — compilación 15 (v1.0.5-b15)
 
 - **Corregido el cuerpo del correo**: al tocar el correo de soporte o enviar una invitación, Gmail y otras apps muestran ahora el asunto y el mensaje completo ya redactado, con la versión, compilación, dispositivo y fecha.
