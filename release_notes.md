@@ -1,3 +1,20 @@
+## BancoAcred 1.0.5 (b18)
+
+El número **b18** indica la decimoctava compilación dentro de la versión 1.0.5 (incluye los ajustes internos de b16 y b17).
+
+- **Nueva pantalla Acreditación temporal (Pagos y Transferencias)**: se abre desde el menú lateral y desde ACREDITACIONES, con filas editables de Carné, Cuenta e Importe, **+ Agregar fila**, el cubo para quitar una fila, **Vaciar lista** y el **TOTAL** calculado al instante. Es para pagos puntuales que no dependen de los trabajadores y **no guarda nada en la base de datos**.
+- **Carné con fecha real**: los 11 dígitos se leen como **AAMMDD#####** y los 6 primeros deben formar una fecha de nacimiento válida; se infiere el siglo y se rechazan fechas imposibles o futuras.
+- **Los avisos dicen qué fila falla**: cada mensaje indica el número de fila y el campo (Carné, Cuenta o Importe) que hay que corregir.
+- **El teclado ya no tapa el contenido**: la pantalla reserva el alto del teclado y sube sola el campo que se está escribiendo.
+- **+ Agregar fila revisa antes lo escrito**: no deja añadir otra fila si alguna de las existentes tiene campos vacíos, un carné inválido, una cuenta que no tiene 14 o 16 dígitos o un importe en cero.
+- **Botón de borrar más cómodo**: el cubo de cada fila pasa a 44×44 dp y responde con el efecto de pulsación.
+- **Exportar acreditar_otros (DBF v1)**: el ZIP de la acreditación temporal deja de llamarse `nomina.zip` y se guarda como `acreditar_otros_ddmmaa_hhmmssam|pm.zip` (por ejemplo `acreditar_otros_021226_082345pm.zip`), con la fecha y la hora de 12 horas.
+- **PDF con dos firmas**: imprime **Elaborado por** y **Aprobado por**, cada uno con Nombre, Apellidos y espacio de Firma, y el pie **«Comprobante de Pagos y Transferencias desde el Sistema: BandecAcred.»**. Se guarda como `acreditar_otros_ddmmaa_hhmmssam|pm.pdf`.
+- **Comentario en blanco**: si no se escribe comentario, la aplicación pregunta si se emite **sin comentario el comprobante de los pagos efectuados**; **SÍ** devuelve el cursor al campo con el teclado abierto y **NO** genera el PDF.
+- **Textos unificados**: «Pago a particulares» pasa a **Pagos y Transferencias** en la pantalla, los botones y el PDF.
+- **Centro de ayuda al día**: nuevo artículo de la acreditación temporal, carné con fecha real, teclado y una respuesta sobre dónde se guardan los datos.
+- Incluye todo lo de **b15**: el correo de soporte y la invitación a un amigo abren Gmail con asunto y cuerpo completo.
+
 ## BancoAcred 1.0.5 (b15)
 
 El número **b15** indica la decimoquinta compilación dentro de la versión 1.0.5.
