@@ -1,3 +1,19 @@
+## BancoAcred 1.0.5 (b22)
+
+El número **b22** indica la vigésima segunda compilación dentro de la versión 1.0.5.
+
+- **Eliminar una fila pide confirmación**: el cubo de cada fila de **Acreditación temporal (Pagos y Transferencias)** ya no borra de golpe; abre el modal de confirmación con el número de fila y la advertencia de que la acción no se puede deshacer. Solo borra al pulsar **SÍ, eliminar**; **Cancelar** lo deja todo como estaba.
+- **Vaciar lista** mantiene su propio modal de confirmación.
+- Incluye todo lo de **b21**: el cursor queda en el carné de la fila recién agregada sin abrir el teclado.
+
+## BancoAcred 1.0.5 (b21)
+
+El número **b21** indica la vigésima primera compilación dentro de la versión 1.0.5.
+
+- **+ Agregar fila deja el cursor en el carné nuevo**: al añadir una fila en **Acreditación temporal (Pagos y Transferencias)** el cursor pasa al campo **Carné** de esa fila, listo para escribir, y la tabla se desplaza hasta ella.
+- **El teclado no se abre solo**: aparece únicamente cuando el usuario toca el campo, igual que en el resto de la aplicación.
+- Incluye todo lo de **b20**: chevron en todos los desplegables y la ayuda de **Pagos temporales** en **Funciones del sistema**.
+
 ## BancoAcred 1.0.5 (b20)
 
 El número **b20** indica la vigésima compilación dentro de la versión 1.0.5.

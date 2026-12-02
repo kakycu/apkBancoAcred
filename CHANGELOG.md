@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 22 (v1.0.5-b22)
+
+- **Confirmación al eliminar fila**: el cubo de cada fila de la **Acreditación temporal** llama ahora a `confirmarEliminar` con el título «Eliminar la fila N» y el aviso de que no se puede deshacer; el borrado real ocurre solo en el botón **SÍ, eliminar**.
+- **Vaciar lista** conserva su modal de confirmación previo.
+- Incluye todo lo de **b21**: foco en el carné de la fila agregada y sin teclado automático.
+
+## 1.0.5 — compilación 21 (v1.0.5-b21)
+
+- **Foco en el carné al agregar fila**: en **Acreditación temporal (Pagos y Transferencias)**, `+ Agregar fila` marca con un campo nuevo (`filaEnfocarTemporal`) la fila que debe recibir el cursor y, al repintar la tabla, hace `requestFocus` sobre el carné de esa fila con el cursor al final; el `ScrollView` la deja visible.
+- **Sin teclado automático**: tras pedir el foco se llama a `hideSoftInputFromWindow`, así el teclado aparece solo cuando el usuario toca el campo.
+- Incluye todo lo de **b20**: chevron en los `Spinner` de filtros y de selección, y la ayuda de **Pagos temporales** en **Funciones del sistema**.
+
 ## 1.0.5 — compilación 20 (v1.0.5-b20)
 
 - **Chevron en los desplegables**: al usar un fondo propio, los `Spinner` perdían la flecha que dibuja el sistema. Ahora el elemento seleccionado dibuja `fa_chevron_down` teñido con el color de texto suave (12 dp, separación 6 dp) y un margen interior de 12×8 dp.

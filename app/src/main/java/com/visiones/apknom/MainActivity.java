@@ -133,6 +133,8 @@ public class MainActivity extends Activity {
      * el usuario exporte el PDF.
      */
     private final List<Acreditacion> filasTemporales = new ArrayList<Acreditacion>();
+    /** Fila temporal que debe recibir el cursor al repintar la tabla (-1 = ninguna). */
+    private int filaEnfocarTemporal = -1;
     /** Detector de los deslizamientos horizontales que cambian de pestaña. */
     private GestureDetector gestosDeslizar;
     private boolean acreditacionRapida = false;
@@ -7685,6 +7687,8 @@ public class MainActivity extends Activity {
                 a.cuenta = "";
                 a.importe = "";
                 filasTemporales.add(a);
+                // El cursor va al carné de la fila recién creada, sin teclado.
+                filaEnfocarTemporal = filasTemporales.size() - 1;
                 refrescar[0].run();
             }
         });
@@ -7842,15 +7846,41 @@ public class MainActivity extends Activity {
                     tarjeta(BARRA, BORDE, 8, 1), null));
             borrar.setPadding(dp(10), dp(10), dp(10), dp(10));
             borrar.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            borrar.setContentDescription("Eliminar fila " + (i + 1));
+            final int numeroFila = i + 1;
+            borrar.setContentDescription("Eliminar fila " + numeroFila);
             borrar.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
-                    filasTemporales.remove(a);
-                    refrescar.run();
+                    // Nunca se borra de golpe: siempre se pide confirmación.
+                    confirmarEliminar("Eliminar la fila " + numeroFila,
+                            "¿Eliminar la fila " + numeroFila + " de la acreditación "
+                                    + "temporal? Esta acción no se puede deshacer y la lista "
+                                    + "no se guarda en la base de datos.",
+                            "SÍ, eliminar", new Runnable() {
+                                @Override public void run() {
+                                    filasTemporales.remove(a);
+                                    refrescar.run();
+                                }
+                            });
                 }
             });
             fila.addView(borrar, new LinearLayout.LayoutParams(dp(44), dp(44)));
             caja.addView(fila);
+            if (i == filaEnfocarTemporal) {
+                filaEnfocarTemporal = -1;
+                // El cursor queda en el carné de la fila nueva para escribir directo,
+                // pero el teclado no se abre hasta que el usuario toque el campo.
+                caja.post(new Runnable() {
+                    @Override public void run() {
+                        ci.requestFocus();
+                        ci.setSelection(ci.getText().length());
+                        InputMethodManager teclado = (InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE);
+                        if (teclado != null) {
+                            teclado.hideSoftInputFromWindow(ci.getWindowToken(), 0);
+                        }
+                    }
+                });
+            }
         }
         totalVista.setText("TOTAL: " + Exporters.importe2(
                 Exporters.total(filasTemporales).toPlainString()));
