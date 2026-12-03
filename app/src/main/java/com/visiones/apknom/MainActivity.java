@@ -515,7 +515,7 @@ public class MainActivity extends Activity {
             gestorDescargas.remove(idDescargaActiva);
         }
         idDescargaActiva = -1L;
-        Toast.makeText(this, "Descarga Cancelada", Toast.LENGTH_SHORT).show();
+        aviso("Descarga cancelada");
     }
 
     /** Consulta la última Release al entrar en la app (sin aviso si ya está al día). */
@@ -609,6 +609,18 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lpTituloBarra.leftMargin = dp(8);
         barra.addView(tituloBarra, lpTituloBarra);
+
+        // Versión y compilación a la derecha del nombre, dentro de la misma barra.
+        TextView versionBarra = new TextView(this);
+        versionBarra.setText(AppInfo.etiquetaTitulo(this));
+        versionBarra.setTextSize(11);
+        versionBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        versionBarra.setTextColor(0xFFB9B9C9);
+        versionBarra.setSingleLine(true);
+        LinearLayout.LayoutParams lpVersionBarra = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpVersionBarra.rightMargin = dp(6);
+        barra.addView(versionBarra, lpVersionBarra);
 
         final ImageButton cerrarX = new ImageButton(this);
         cerrarX.setImageResource(drawableId("fa_xmark"));
@@ -1699,9 +1711,7 @@ public class MainActivity extends Activity {
                                 continuar = false;
                                 idDescargaActiva = -1L;
                                 textoProgreso.setText("Error");
-                                Toast.makeText(MainActivity.this,
-                                        "No se pudo descargar la actualización",
-                                        Toast.LENGTH_LONG).show();
+                                aviso("No se pudo descargar la actualización");
                             }
                         }
                     } finally {
@@ -1716,7 +1726,7 @@ public class MainActivity extends Activity {
             });
         } catch (Exception e) {
             restaurar.run();
-            Toast.makeText(this, "No se pudo iniciar la descarga", Toast.LENGTH_LONG).show();
+            aviso("No se pudo iniciar la descarga");
         }
     }
 
@@ -1728,7 +1738,7 @@ public class MainActivity extends Activity {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this, "No se pudo abrir el instalador", Toast.LENGTH_LONG).show();
+            aviso("No se pudo abrir el instalador");
         }
     }
 
@@ -3738,8 +3748,8 @@ public class MainActivity extends Activity {
         barraTitulo.setBackgroundColor(mezclarConFondo(ACENTO, 0.72f));
         barraTitulo.setPadding(dp(14), dp(8), dp(8), dp(8));
         TextView tituloBarra = new TextView(this);
-        tituloBarra.setText("SOBRE Visiones BancoAcred");
-        tituloBarra.setTextSize(13);
+        tituloBarra.setText("SOBRE Visiones BancoAcred " + AppInfo.etiquetaTitulo(this));
+        tituloBarra.setTextSize(12.5f);
         tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
         tituloBarra.setTextColor(TEXTO);
         tituloBarra.setLetterSpacing(0.04f);
@@ -6044,7 +6054,7 @@ public class MainActivity extends Activity {
         }
         campo.setCompoundDrawables(campo.getCompoundDrawables()[0], null, x, null);
         campo.setCompoundDrawablePadding(dp(6));
-        campo.setPadding(dp(12), dp(10), dp(26), dp(10));
+        campo.setPadding(dp(12), dp(10), dp(12), dp(10));
         campo.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
@@ -6091,6 +6101,8 @@ public class MainActivity extends Activity {
         if (t.contains("todo") || t.contains("zip")) return drawableId("fa_archive");
         if (t.contains("exportar") || t.contains("compartir")) return drawableId("fa_export");
         if (t.contains("nueva fila")) return drawableId("fa_user_check");
+        if (t.contains("agregar")) return drawableId("fa_plus");
+        if (t.contains("vaciar")) return drawableId("fa_trash");
         if (t.contains("nuevo trabajador")) return drawableId("fa_user_plus");
         if (t.contains("trabajadores")) return drawableId("fa_users");
         if (t.contains("acreditaciones")) return drawableId("fa_money");
@@ -6231,7 +6243,7 @@ public class MainActivity extends Activity {
         Drawable izquierda = campo.getCompoundDrawables()[0];
         campo.setCompoundDrawables(izquierda, null, x, null);
         campo.setCompoundDrawablePadding(dp(6));
-        campo.setPadding(dp(12), dp(10), dp(26), dp(10));
+        campo.setPadding(dp(12), dp(10), dp(12), dp(10));
         campo.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
@@ -6780,14 +6792,16 @@ public class MainActivity extends Activity {
         return d;
     }
 
-    /** Aviso propio: tarjeta Bootstrap local, nunca el toast nativo. */
+    /** Aviso propio: tarjeta Bootstrap local (estilo HTML/CSS), nunca el toast nativo. */
     private void aviso(String mensaje) {
         String m = mensaje.toLowerCase(Locale.getDefault());
         int color = BS_PRIMARY;
         int icono = drawableId("fa_check");
         String etiqueta = "INFORMACIÓN";
+
         if (m.contains("error") || m.contains("no hay") || m.contains("seleccione")
-                || m.contains("no está") || m.contains("no disponible")) {
+                || m.contains("no está") || m.contains("no disponible")
+                || m.contains("no se pudo")) {
             color = BS_DANGER;
             icono = drawableId("fa_xmark");
             etiqueta = "ERROR";
@@ -6801,39 +6815,95 @@ public class MainActivity extends Activity {
             etiqueta = "ARCHIVO";
         }
 
-        LinearLayout caja = new LinearLayout(this);
+        final int colorFinal = color;
+        final int anchoMax = Math.min(dp(460),
+                getResources().getDisplayMetrics().widthPixels - dp(24));
+
+        // ---------- Contenedor principal (tarjeta) ----------
+        final LinearLayout caja = new LinearLayout(this);
         caja.setOrientation(LinearLayout.HORIZONTAL);
         caja.setGravity(Gravity.CENTER_VERTICAL);
-        caja.setBackground(tarjeta(PANEL, color, 12, 2));
-        caja.setPadding(dp(10), dp(10), dp(16), dp(10));
+        // Fondo degradado + borde izquierdo de color (equivale a border-left + gradiente).
+        caja.setBackground(tarjetaEstilo(colorFinal, 14, 4));
+        caja.setPadding(dp(14), dp(14), dp(44), dp(14)); // hueco derecho para la X
+        caja.setClipToOutline(false);
+
+        // ---------- Icono circular con halo ----------
+        FrameLayout iconoWrap = new FrameLayout(this);
+        ImageView halo = new ImageView(this);
+        halo.setBackground(circuloConHalo(colorFinal));
+        iconoWrap.addView(halo, new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
 
         ImageView ico = new ImageView(this);
         ico.setImageDrawable(iconoBlanco(icono));
-        ico.setBackground(circulo(color));
-        ico.setPadding(dp(8), dp(8), dp(8), dp(8));
-        caja.addView(ico, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        ico.setBackground(circulo(colorFinal));
+        ico.setPadding(dp(9), dp(9), dp(9), dp(9));
+        FrameLayout.LayoutParams icoLp = new FrameLayout.LayoutParams(
+                dp(42), dp(42), Gravity.CENTER);
+        iconoWrap.addView(ico, icoLp);
 
+        caja.addView(iconoWrap, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        // ---------- Bloque de texto ----------
         LinearLayout texto = new LinearLayout(this);
         texto.setOrientation(LinearLayout.VERTICAL);
         texto.setPadding(dp(12), 0, 0, 0);
+
         TextView titulo = new TextView(this);
         titulo.setText(etiqueta);
         titulo.setTextSize(11);
         titulo.setTypeface(null, android.graphics.Typeface.BOLD);
-        titulo.setTextColor(color == BS_DANGER ? AMARILLO_AVISO : color);
+        titulo.setLetterSpacing(0.06f);
+        titulo.setTextColor(colorFinal == BS_DANGER ? AMARILLO_AVISO : colorFinal);
+
         TextView detalle = new TextView(this);
         detalle.setText(mensaje);
         detalle.setTextSize(14);
         detalle.setTextColor(TEXTO);
+        detalle.setLineSpacing(dp(1), 1.1f);
+        detalle.setMaxLines(4);
+        detalle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
         texto.addView(titulo);
         texto.addView(detalle);
         caja.addView(texto, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Aviso propio: se puede tocar para cerrarlo y se retira solo a los 4 s.
+        // ---------- Botón X a la derecha ----------
+        final TextView btnCerrar = new TextView(this);
+        btnCerrar.setText("✕");
+        btnCerrar.setTextSize(13);
+        btnCerrar.setTextColor(0xFFB6BCC6);
+        btnCerrar.setGravity(Gravity.CENTER);
+        btnCerrar.setBackground(botonCerrar(colorFinal));
+        btnCerrar.setClickable(true);
+        btnCerrar.setFocusable(true);
+        btnCerrar.setContentDescription("Cerrar aviso");
+
+        FrameLayout.LayoutParams xLp = new FrameLayout.LayoutParams(dp(28), dp(28));
+        xLp.gravity = Gravity.TOP | Gravity.END;
+        xLp.topMargin = dp(10);
+        xLp.rightMargin = dp(10);
+
+        // Contenedor para posicionar la X en la esquina.
+        FrameLayout contenedor = new FrameLayout(this);
+        contenedor.addView(caja, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        contenedor.addView(btnCerrar, xLp);
+
+        // ---------- Barra de progreso de auto-cierre (3 px) ----------
+        final View progreso = new View(this);
+        progreso.setBackgroundColor(colorFinal);
+        progreso.setAlpha(0.85f);
+        FrameLayout.LayoutParams progLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
+        progLp.gravity = Gravity.BOTTOM;
+        contenedor.addView(progreso, progLp);
+
+        // ---------- WindowManager ----------
         final WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
         final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                Math.min(dp(460), getResources().getDisplayMetrics().widthPixels - dp(24)),
+                anchoMax,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -6843,28 +6913,118 @@ public class MainActivity extends Activity {
         params.y = dp(72);
         params.token = getWindow().getDecorView().getWindowToken();
 
+        // ---------- Animaciones entrada / salida ----------
         final Runnable quitar = new Runnable() {
             @Override public void run() {
-                if (caja.getParent() != null) wm.removeView(caja);
+                if (contenedor.getParent() == null) return;
+                contenedor.animate()
+                        .alpha(0f)
+                        .translationY(-dp(14))
+                        .scaleX(0.98f).scaleY(0.98f)
+                        .setDuration(220)
+                        .withEndAction(new Runnable() {
+                            @Override public void run() {
+                                try { wm.removeView(contenedor); } catch (Exception ignored) { }
+                            }
+                        }).start();
             }
         };
+
+        // Cierre con X (no propaga al click de la tarjeta).
+        btnCerrar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                caja.removeCallbacks(quitar);
+                quitar.run();
+            }
+        });
+
+        // Tocar la tarjeta también cierra.
         caja.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 caja.removeCallbacks(quitar);
                 quitar.run();
             }
         });
+
         try {
-            wm.addView(caja, params);
+            wm.addView(contenedor, params);
+
+            // Animación de entrada.
+            contenedor.setAlpha(0f);
+            contenedor.setTranslationY(-dp(16));
+            contenedor.setScaleX(0.96f);
+            contenedor.setScaleY(0.96f);
+            contenedor.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f).scaleY(1f)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.2f))
+                    .setDuration(320)
+                    .start();
+
+            // Barra de progreso: de 1 a 0 en 4,2 s.
+            progreso.setPivotX(0f);
+            progreso.setScaleX(1f);
+            progreso.animate()
+                    .scaleX(0f)
+                    .setDuration(4200L)
+                    .setInterpolator(new android.view.animation.LinearInterpolator())
+                    .start();
+
+            // Auto-cierre a los 4,2 s.
             caja.postDelayed(quitar, 4200L);
+
         } catch (Exception e) {
             // Fallback para dispositivos que no permiten paneles propios.
             Toast toast = new Toast(this);
-            toast.setView(caja);
+            toast.setView(contenedor);
             toast.setDuration(Toast.LENGTH_LONG);
             toast.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, dp(72));
             toast.show();
         }
+    }
+
+    // ================= Helpers de estilo del aviso =================
+
+    /** Tarjeta con degradado vertical y borde izquierdo de color (equivalente al CSS). */
+    private Drawable tarjetaEstilo(int color, int radioDp, int bordeIzqDp) {
+        int r = dp(radioDp);
+        int borde = dp(bordeIzqDp);
+
+        GradientDrawable base = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF22222B, 0xFF1B1B22});
+        base.setCornerRadius(r);
+        base.setStroke(dp(1), 0x14FFFFFF); // borde sutil blanco 8%
+
+        // Borde izquierdo de color (simula border-left).
+        GradientDrawable izquierda = new GradientDrawable();
+        izquierda.setColor(color);
+        izquierda.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
+
+        // La capa de color queda debajo; la tarjeta se desplaza `borde` a la
+        // derecha para dejar visible solo la franja izquierda.
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{izquierda, base});
+        layers.setLayerInset(1, borde, 0, 0, 0);
+        return layers;
+    }
+
+    /** Círculo de color con halo (equivalente al box-shadow de color). */
+    private Drawable circuloConHalo(int color) {
+        GradientDrawable halo = new GradientDrawable();
+        halo.setShape(GradientDrawable.OVAL);
+        halo.setColor((color & 0x00FFFFFF) | 0x38000000); // ~22% de alfa
+        return halo;
+    }
+
+    /** Botón X con fondo sutil y borde redondeado. */
+    private Drawable botonCerrar(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(8));
+        g.setColor(0x0DFFFFFF);         // blanco 5%
+        g.setStroke(dp(1), 0x1FFFFFFF); // borde blanco 12%
+        return g;
     }
 
     /** Fondo de pestaña: esquinas redondeadas arriba y una línea inferior de activo. */
@@ -7633,6 +7793,9 @@ public class MainActivity extends Activity {
                 });
         temporal.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
         temporal.setTextColor(ACENTO);
+        // Icono de tarjeta de pago, no el billete genérico de acreditaciones.
+        temporal.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_credit_card")), null, null, null);
         v.addView(conMargen(temporal, 10));
         v.addView(conMargen(accionesAcreditaciones, 8));
         v.addView(conMargen(contador, 8));
@@ -7797,8 +7960,13 @@ public class MainActivity extends Activity {
                 refrescar[0].run();
             }
         });
-        agregar.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        agregar.setTextSize(13);
+        agregar.setBackground(tarjeta(ACENTO_INVERSO, 0, 24, 0));
         agregar.setTextColor(Color.WHITE);
+        agregar.setElevation(dp(3));
+        agregar.setSingleLine(true);
+        agregar.setMinWidth(0);
+        agregar.setMinimumWidth(0);
 
         Button vaciar = boton("Vaciar lista", new View.OnClickListener() {
             @Override public void onClick(View view) {
@@ -7814,8 +7982,14 @@ public class MainActivity extends Activity {
                         });
             }
         });
-        vaciar.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        vaciar.setTextSize(13);
+        vaciar.setBackground(tarjeta(BARRA, BORDE, 24, 1));
         vaciar.setTextColor(TEXTO_SUAVE);
+        vaciar.setElevation(dp(1));
+        vaciar.setSingleLine(true);
+        vaciar.setMinWidth(0);
+        vaciar.setMinimumWidth(0);
+        // Dos píldoras una al lado de la otra: se leen como botones, no como pestañas.
         v.addView(conMargen(fila(agregar, vaciar), 12));
 
         Button zip = boton("Exportar acreditar_otros.zip (DBF v1)", new View.OnClickListener() {

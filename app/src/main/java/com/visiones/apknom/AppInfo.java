@@ -64,6 +64,13 @@ public final class AppInfo {
     }
 
     /** Versión completa con compilación, por ejemplo v1.0.4-b1. */
+    /** Etiqueta corta para barras de título: v1.0.5 b-24. */
+    public static String etiquetaTitulo(Context contexto) {
+        return "v" + versionSinCompilacion(contexto)
+                + " b-" + etiquetaCompilacion(contexto);
+    }
+
+    /** VersiÃ³n completa con compilaciÃ³n, por ejemplo v1.0.4-b1. */
     public static String versionCompleta(Context contexto) {
         String completa = version(contexto);
         return completa.contains("-b")

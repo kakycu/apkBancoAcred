@@ -1,3 +1,16 @@
+## BancoAcred 1.0.5 (b25)
+
+El número **b25** indica la vigésima quinta compilación dentro de la versión 1.0.5.
+
+- **Versión en el título de «Sobre Visiones BancoAcred»**: la barra del modal muestra **SOBRE Visiones BancoAcred v1.0.5 b-25**.
+- **Versión en «¡Todo actualizado!»**: la barra de título de ese modal incluye **v1.0.5 b-25** junto a **BancoAcred**.
+- **«+ Agregar fila» ya parece un botón**: en **Acreditación temporal** sigue junto a **Vaciar lista**, ambos con forma de píldora, sombra e iconos de suma y papelera, para que no se confundan con pestañas.
+- **Avisos del mismo estilo**: los mensajes de cancelación y errores de descarga/instalación ya no usan el `Toast` nativo; salen con la tarjeta propia de la app y los fallos se marcan como **ERROR**.
+- **Aviso más vistoso**: tarjeta con degradado y borde de color, icono con halo, X propia y barra que marca el auto-cierre a los 4,2 s.
+- **X de los campos a la derecha**: el botón de limpiar de los inputs queda más pegado al borde derecho.
+- **Icono de tarjeta de pago**: el botón **Acreditación temporal (Pagos y Transferencias)** de **Acreditaciones** ya no usa el billete genérico.
+- Incluye todo lo de **b24**: tarjeta de ayuda con Llamar y WhatsApp y lupa del buscador corregida.
+
 ## BancoAcred 1.0.5 (b24)
 
 El número **b24** indica la vigésima cuarta compilación dentro de la versión 1.0.5.

@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 25 (v1.0.5-b25)
+
+- **Título de «Sobre Visiones BancoAcred» con la versión**: la barra del modal de actualizaciones del sidebar muestra ahora **SOBRE Visiones BancoAcred v1.0.5 b-25**, tomada del propio APK con el nuevo `AppInfo.etiquetaTitulo()`.
+- **«¡Todo actualizado!» también identifica la compilación**: en su barra de título, a la derecha de **BancoAcred**, aparece la etiqueta **v1.0.5 b-25**, así el usuario ve qué versión está comprobando.
+- **«+ Agregar fila» como botón**: en **Acreditación temporal** sigue al lado de **Vaciar lista**, pero ambos pasan a forma de píldora, con sombra y con los iconos de suma (`fa_plus`) y papelera (`fa_trash`), para que se lean como botones y no como pestañas.
+- **Avisos unificados**: los `Toast` nativos del flujo de actualizaciones («Descarga cancelada», fallo al descargar, al iniciar la descarga o al abrir el instalador) pasan por el aviso propio `aviso(...)`, y los textos con «no se pudo» se muestran como **ERROR**.
+- **Aviso rediseñado**: `aviso(...)` usa tarjeta con degradado, borde izquierdo de color, icono con halo, X propia y barra de progreso de auto-cierre (4,2 s), con animación de entrada y salida; se añadieron los helpers `tarjetaEstilo`, `circuloConHalo` y `botonCerrar`.
+- **X de los campos más a la derecha**: la X para limpiar los `EditText` pasa de 26 dp a 12 dp de margen derecho, tanto en `ponerX` como en `activarBorrado`.
+- **Icono de la acreditación temporal**: el botón **Acreditación temporal (Pagos y Transferencias)** de la ficha **Acreditaciones** usa ahora una tarjeta de pago (`fa_credit_card`) en lugar del billete genérico.
+- Incluye todo lo de **b24**: tarjeta de ayuda con Llamar y WhatsApp, lupa del buscador corregida.
+
 ## 1.0.5 — compilación 24 (v1.0.5-b24)
 
 - **Tarjeta de soporte con acciones directas**: `tarjetaSoporte()` añade bajo las filas de contacto una fila de dos botones planos dibujados con `botonSoporte(icono, texto, color, acción)`: **Llamar** (`fa_phone`, color de acento, reutiliza `marcarTelefono("+53 59860773")` con `ACTION_DIAL`) y **WhatsApp** (`fa_whatsapp`, verde `0xFF25D366`).
