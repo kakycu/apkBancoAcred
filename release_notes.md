@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b26)
+
+El número **b26** indica la vigésima sexta compilación dentro de la versión 1.0.5.
+
+- **El modal de descarga ya no corta el título**: la etiqueta de versión se coloca bajo el subtítulo, así se lee **Descargar Visiones BancoAcred** completo.
+- **Botón «Descargar» entero**: ahora ocupa todo el ancho del modal, con **Cerrar / Más tarde** debajo, para que el texto no se recorte en pantallas estrechas.
+- **Botones más consistentes**: los botones de los modales se ajustan al ancho disponible sin mínimos del tema y con elipsis si algún día no cupiera el texto.
+- Incluye todo lo de **b25**: versión en los títulos, aviso propio renovado, X de los campos a la derecha e icono de tarjeta en la acreditación temporal.
+
 ## BancoAcred 1.0.5 (b25)
 
 El número **b25** indica la vigésima quinta compilación dentro de la versión 1.0.5.

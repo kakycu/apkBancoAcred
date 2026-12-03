@@ -1383,7 +1383,7 @@ public class MainActivity extends Activity {
         lpX.setMargins(0, dp(18), dp(18), 0);
         tarjeta.addView(cerrarX, lpX);
 
-        // Cabecera en una sola línea: icono, títulos y distintivo de versión.
+        // Cabecera: icono a la izquierda y, a su derecha, título, subtítulo y versión.
         LinearLayout cabecera = new LinearLayout(this);
         cabecera.setOrientation(LinearLayout.HORIZONTAL);
         cabecera.setGravity(Gravity.CENTER_VERTICAL);
@@ -1402,8 +1402,7 @@ public class MainActivity extends Activity {
         titulo.setTextSize(17);
         titulo.setTypeface(null, android.graphics.Typeface.BOLD);
         titulo.setTextColor(Color.WHITE);
-        titulo.setSingleLine(true);
-        titulo.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titulo.setMaxLines(2);
         textos.addView(titulo);
         TextView subtitulo = new TextView(this);
         subtitulo.setText(nueva
@@ -1412,9 +1411,9 @@ public class MainActivity extends Activity {
         subtitulo.setTextSize(12);
         subtitulo.setTextColor(0xFF8B8B9A);
         textos.addView(subtitulo);
-        cabecera.addView(textos, lpTextos);
 
-        // Distintivo con punto pulsante.
+        // Distintivo con punto pulsante, debajo del subtítulo para no recortar
+        // el título cuando la ventana es estrecha.
         LinearLayout badge = new LinearLayout(this);
         badge.setOrientation(LinearLayout.HORIZONTAL);
         badge.setGravity(Gravity.CENTER_VERTICAL);
@@ -1439,8 +1438,11 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpEtiqueta.leftMargin = dp(6);
         badge.addView(etiquetaVersion, lpEtiqueta);
-        cabecera.addView(badge, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lpBadge = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBadge.topMargin = dp(8);
+        textos.addView(badge, lpBadge);
+        cabecera.addView(textos, lpTextos);
 
         float escala = android.provider.Settings.Global.getFloat(getContentResolver(),
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
@@ -1577,9 +1579,10 @@ public class MainActivity extends Activity {
         progreso.addView(barra, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
 
-        // Acciones: Más tarde y Actualizar; durante la descarga solo Cancelar.
+        // Acciones: actualizar arriba a todo el ancho y la salida debajo; así
+        // ningún texto se recorta aunque la ventana sea estrecha.
         final LinearLayout acciones = new LinearLayout(this);
-        acciones.setOrientation(LinearLayout.HORIZONTAL);
+        acciones.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lpAcciones = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpAcciones.topMargin = dp(20);
@@ -1594,16 +1597,18 @@ public class MainActivity extends Activity {
         masTarde.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dialog.dismiss(); }
         });
-        acciones.addView(masTarde, new LinearLayout.LayoutParams(0, dp(50), 1f));
 
         Button actualizar = botonDialogo(nueva ? "Actualizar" : "Descargar", ACENTO,
                 mezclar(ACENTO, Color.WHITE, 0.18f), true);
         actualizar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_download")), null, null, null);
         actualizar.setCompoundDrawablePadding(dp(8));
-        LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(0, dp(50), 1f);
-        lpActualizar.leftMargin = dp(10);
-        acciones.addView(actualizar, lpActualizar);
+        acciones.addView(actualizar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        lpMasTarde.topMargin = dp(8);
+        acciones.addView(masTarde, lpMasTarde);
 
         final Button cancelarDescarga = botonDialogo("Cancelar", 0, 0x20FFFFFF, false);
         cancelarDescarga.setTextColor(0xFFD0D0DC);
@@ -2139,6 +2144,14 @@ public class MainActivity extends Activity {
         b.setTextSize(14);
         b.setTypeface(null, android.graphics.Typeface.BOLD);
         b.setTextColor(relleno ? Color.WHITE : 0xFFD0D0DC);
+        // Sin mínimos del tema para que el texto nunca se recorte en dos columnas.
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setIncludeFontPadding(false);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setPadding(dp(16), dp(10), dp(16), dp(10));
         if (relleno) {
             GradientDrawable fondo = new GradientDrawable(

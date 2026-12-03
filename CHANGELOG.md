@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 26 (v1.0.5-b26)
+
+- **Modal de descarga más ancho por dentro**: el distintivo con la versión (`v1.0.5-b26`) pasa de la esquina derecha de la cabecera a debajo del subtítulo, para que el título **Descargar Visiones BancoAcred** ya no se recorte a «Descargar Vis…»; el título admite hasta dos líneas.
+- **Botón «Descargar» sin cortes**: las acciones del modal se apilan — **Descargar / Actualizar** ocupa todo el ancho y **Cerrar / Más tarde** queda debajo, así el texto nunca se recorta aunque la ventana sea estrecha o la letra del sistema sea grande.
+- **Botones de diálogo más resistentes**: `botonDialogo()` quita los mínimos del tema, desactiva el relleno de fuente extra y usa una sola línea con elipsis al final.
+- Incluye todo lo de **b25**: versión en los títulos, aviso propio renovado, X de los campos más a la derecha e icono de tarjeta en la acreditación temporal.
+
 ## 1.0.5 — compilación 25 (v1.0.5-b25)
 
 - **Título de «Sobre Visiones BancoAcred» con la versión**: la barra del modal de actualizaciones del sidebar muestra ahora **SOBRE Visiones BancoAcred v1.0.5 b-25**, tomada del propio APK con el nuevo `AppInfo.etiquetaTitulo()`.
