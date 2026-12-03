@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 27 (v1.0.5-b27)
+
+- **Sidebar más claro**: la opción **Actualizaciones** pasa a llamarse **Autor y Actualiz.**, porque ese modal reúne los datos del autor y la búsqueda de actualizaciones.
+- **Botón «Ver Foto Autor»**: dentro de **Sobre Visiones BancoAcred** hay un botón nuevo que abre la fotografía del autor.
+- **Foto a pantalla completa**: el modal de la foto ocupa toda la pantalla, con barra de título **Franklin Ramos Lamadrid (Kaky°)**, la X para cerrar a la derecha y la imagen adaptada al espacio disponible sin deformarse.
+- La foto se incluye en el APK (`res/drawable-nodpi/autor_franklin.jpg`) y el botón usa el icono nuevo `fa_image`.
+- Incluye todo lo de **b26**: modal de descarga sin recortes y botones apilados.
+
 ## 1.0.5 — compilación 26 (v1.0.5-b26)
 
 - **Modal de descarga más ancho por dentro**: el distintivo con la versión (`v1.0.5-b26`) pasa de la esquina derecha de la cabecera a debajo del subtítulo, para que el título **Descargar Visiones BancoAcred** ya no se recorte a «Descargar Vis…»; el título admite hasta dos líneas.

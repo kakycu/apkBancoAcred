@@ -2379,7 +2379,7 @@ public class MainActivity extends Activity {
         agregarItemMenu(lista, cerrar, "Ayuda", "fa_circle_question", 0, new Runnable() {
             @Override public void run() { mostrarAyuda(); }
         }, false, null);
-        agregarItemMenu(lista, cerrar, "Actualizaciones", "fa_rotate", 0, new Runnable() {
+        agregarItemMenu(lista, cerrar, "Autor y Actualiz.", "fa_rotate", 0, new Runnable() {
             @Override public void run() { mostrarSobre(); }
         }, false, null);
         agregarItemMenu(lista, cerrar, "Salir", "fa_exit", BS_SUCCESS, new Runnable() {
@@ -3839,6 +3839,20 @@ public class MainActivity extends Activity {
         lpAutor.topMargin = dp(14);
         cuerpo.addView(autor, lpAutor);
 
+        Button verFoto = boton("Ver Foto Autor", new View.OnClickListener() {
+            @Override public void onClick(View v) { mostrarFotoAutor(); }
+        });
+        verFoto.setAllCaps(false);
+        verFoto.setTextColor(ACENTO);
+        verFoto.setBackground(tarjeta(BARRA, ACENTO, 10, 1));
+        verFoto.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_image"), ACENTO), null, null, null);
+        verFoto.setCompoundDrawablePadding(dp(8));
+        LinearLayout.LayoutParams lpVerFoto = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpVerFoto.topMargin = dp(14);
+        cuerpo.addView(verFoto, lpVerFoto);
+
         Button buscar = boton("Buscar Actualizaciones", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
@@ -3856,6 +3870,70 @@ public class MainActivity extends Activity {
 
         caja.addView(cuerpo);
         mostrarModal(dialog, caja, 420);
+    }
+
+    /**
+     * Foto del autor a pantalla completa: barra de título con el nombre y la X
+     * para cerrar a la derecha; la imagen se adapta al espacio disponible.
+     */
+    private void mostrarFotoAutor() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+
+        final LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackgroundColor(0xFF08080C);
+
+        LinearLayout barraTitulo = new LinearLayout(this);
+        barraTitulo.setOrientation(LinearLayout.HORIZONTAL);
+        barraTitulo.setGravity(Gravity.CENTER_VERTICAL);
+        barraTitulo.setBackgroundColor(mezclarConFondo(ACENTO, 0.72f));
+        barraTitulo.setPadding(dp(16), dp(8), dp(8), dp(8));
+        TextView tituloBarra = new TextView(this);
+        tituloBarra.setText("Franklin Ramos Lamadrid (Kaky°)");
+        tituloBarra.setTextSize(13f);
+        tituloBarra.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloBarra.setTextColor(TEXTO);
+        tituloBarra.setLetterSpacing(0.04f);
+        tituloBarra.setSingleLine(true);
+        tituloBarra.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        barraTitulo.addView(tituloBarra, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton x = botonX(TEXTO, new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        barraTitulo.addView(x, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        caja.addView(barraTitulo, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView foto = new ImageView(this);
+        int idFoto = getResources().getIdentifier("autor_franklin", "drawable", getPackageName());
+        if (idFoto != 0) {
+            foto.setImageResource(idFoto);
+            foto.setContentDescription("Foto de Franklin Ramos Lamadrid");
+        }
+        foto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        foto.setBackgroundColor(0xFF08080C);
+        caja.addView(foto, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        dialog.setContentView(caja);
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(0xFF08080C));
+            ventana.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            ventana.setDimAmount(0.9f);
+            ventana.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        dialog.show();
+        if (ventana != null) {
+            ventana.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        // En Android 15 la ventana llega al borde; se respetan las barras reales.
+        InsetsSistema.respetar(caja);
     }
 
     // ------------------------------------------------------------------

@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b27)
+
+El número **b27** indica la vigésima séptima compilación dentro de la versión 1.0.5.
+
+- **Menú lateral**: la opción **Actualizaciones** ahora se llama **Autor y Actualiz.**
+- **Ver Foto Autor**: dentro de **Sobre Visiones BancoAcred** hay un botón para abrir la foto del autor.
+- **Foto a pantalla completa**: la imagen se muestra en un modal que ocupa toda la pantalla, con el nombre en la barra de título y la X para cerrar a la derecha; la foto se adapta sin deformarse.
+- Incluye todo lo de **b26**: el modal de descarga ya no recorta el título ni el botón **Descargar**.
+
 ## BancoAcred 1.0.5 (b26)
 
 El número **b26** indica la vigésima sexta compilación dentro de la versión 1.0.5.
