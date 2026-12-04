@@ -1,3 +1,11 @@
+## BancoAcred 1.0.5 (b32)
+
+El número **b32** indica la trigésima segunda compilación dentro de la versión 1.0.5.
+
+- **Espera de actualizaciones rediseñada**: tarjeta blanca con franja del color del tema, doble anillo que gira y barra de progreso animada, inspirados en el modelo HTML.
+- **También al pulsar «Buscar Actualizaciones»** en **Sobre Visiones BancoAcred**: el modal de espera aparece hasta que llega el aviso de versión nueva o el de **¡Todo actualizado!**.
+- Incluye todo lo de **b31**: botones **Instalar** y **Cerrar** tras la descarga y espera al tocar la versión del pie del menú lateral.
+
 ## BancoAcred 1.0.5 (b31)
 
 El número **b31** indica la trigésima primera compilación dentro de la versión 1.0.5.

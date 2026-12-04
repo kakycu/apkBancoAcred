@@ -31,6 +31,7 @@ import android.graphics.PathMeasure;
 import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.PorterDuff;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
@@ -65,8 +66,10 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -505,6 +508,8 @@ public class MainActivity extends Activity {
     private long idDescargaActiva = -1L;
     /** Modal de espera mientras el pie del menú consulta actualizaciones. */
     private Dialog dialogoEsperaActualizacion;
+    /** Si se pidió «Buscar Actualizaciones» mientras ya había una consulta en curso. */
+    private boolean avisarAlTerminarConsulta = false;
     /** Evita repetir la comprobación cada vez que se vuelve de otra pantalla. */
     private boolean chequeoAlEntrarHecho = false;
     private long ultimaConsultaMs = 0L;
@@ -527,12 +532,24 @@ public class MainActivity extends Activity {
 
     /** Consulta la última Release; desde el botón «Buscar Actualizaciones» avisa si está al día. */
     private void comprobarActualizacion(final boolean avisarSiAlDia) {
-        if (consultaEnCurso) return;
+        if (consultaEnCurso) {
+            if (avisarSiAlDia) {
+                // Ya hay una consulta en marcha: se muestra la espera y, al
+                // terminar, se avisa también si la app está al día.
+                avisarAlTerminarConsulta = true;
+                mostrarEsperaActualizacion();
+            }
+            return;
+        }
         consultaEnCurso = true;
         ultimaConsultaMs = System.currentTimeMillis();
+        if (avisarSiAlDia) mostrarEsperaActualizacion();
         Actualizaciones.buscar(this, new Actualizaciones.Listener() {
             @Override public void alTerminar(Actualizaciones.Resultado resultado) {
                 consultaEnCurso = false;
+                boolean avisar = avisarSiAlDia || avisarAlTerminarConsulta;
+                avisarAlTerminarConsulta = false;
+                cerrarEsperaActualizacion();
                 android.util.Log.i("BancoAcred", "Actualizaciones: " + resultado.estado
                         + (resultado.info == null ? "" : " " + resultado.info.etiqueta));
                 if (isFinishing() || isDestroyed()) return;
@@ -542,7 +559,7 @@ public class MainActivity extends Activity {
                         mostrarDialogoActualizacion(resultado.info);
                         break;
                     case SIN_ACTUALIZACION:
-                        if (avisarSiAlDia) mostrarDialogoActualizado();
+                        if (avisar) mostrarDialogoActualizado();
                         break;
                     case SIN_CONEXION:
                         mostrarDialogoSinConexion();
@@ -1177,52 +1194,224 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Modal compacto con giro de espera mientras se consulta la última versión. */
+    /**
+     * Modal de espera con doble anillo y barra animada, adaptado del modelo
+     * HTML: tarjeta blanca, franja superior del color del tema y giro continuo.
+     */
     private void mostrarEsperaActualizacion() {
         cerrarEsperaActualizacion();
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
-        LinearLayout caja = new LinearLayout(this);
-        caja.setOrientation(LinearLayout.VERTICAL);
-        caja.setGravity(Gravity.CENTER_HORIZONTAL);
-        caja.setPadding(dp(30), dp(24), dp(30), dp(22));
-        GradientDrawable fondo = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF20202E, 0xFF181820});
+        FrameLayout tarjeta = new FrameLayout(this);
+        GradientDrawable fondo = new GradientDrawable();
+        fondo.setColor(Color.WHITE);
         fondo.setCornerRadius(dp(20));
-        fondo.setStroke(dp(1), 0x14FFFFFF);
-        caja.setBackground(fondo);
-        caja.setElevation(dp(24));
+        tarjeta.setBackground(fondo);
+        tarjeta.setElevation(dp(24));
 
-        ProgressBar giro = new ProgressBar(this);
-        giro.setIndeterminate(true);
-        giro.getIndeterminateDrawable().setColorFilter(ACENTO, PorterDuff.Mode.SRC_IN);
-        caja.addView(giro, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        // Franja superior de 5 px, como el border-top del modelo.
+        View franja = new View(this);
+        GradientDrawable fondoFranja = new GradientDrawable();
+        fondoFranja.setColor(ACENTO);
+        fondoFranja.setCornerRadii(new float[]{dp(20), dp(20), dp(20), dp(20), 0, 0, 0, 0});
+        franja.setBackground(fondoFranja);
+        tarjeta.addView(franja, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(5), Gravity.TOP));
 
-        TextView texto = new TextView(this);
-        texto.setText("Buscando actualizaciones…");
-        texto.setTextSize(13);
-        texto.setTypeface(null, android.graphics.Typeface.BOLD);
-        texto.setTextColor(0xFFE0E0EA);
-        texto.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lpTexto = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lpTexto.topMargin = dp(12);
-        caja.addView(texto, lpTexto);
+        LinearLayout contenido = new LinearLayout(this);
+        contenido.setOrientation(LinearLayout.VERTICAL);
+        contenido.setGravity(Gravity.CENTER_HORIZONTAL);
+        contenido.setPadding(dp(28), dp(31), dp(28), dp(26));
+        tarjeta.addView(contenido, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        dialog.setContentView(caja);
+        GiroDoble giro = new GiroDoble(this, ACENTO, mezclar(ACENTO, Color.WHITE, 0.86f));
+        contenido.addView(giro, new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+        TextView titulo = new TextView(this);
+        titulo.setText("Comprobando actualizaciones");
+        titulo.setTextSize(17);
+        titulo.setTypeface(null, android.graphics.Typeface.BOLD);
+        titulo.setTextColor(mezclar(ACENTO, Color.BLACK, 0.45f));
+        titulo.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTitulo.topMargin = dp(22);
+        contenido.addView(titulo, lpTitulo);
+
+        TextView subtitulo = new TextView(this);
+        subtitulo.setText("Buscando nuevas versiones de Visiones BancoAcred…");
+        subtitulo.setTextSize(13.5f);
+        subtitulo.setTextColor(mezclar(ACENTO, 0xFF7A8A8A, 0.45f));
+        subtitulo.setGravity(Gravity.CENTER);
+        subtitulo.setLineSpacing(0, 1.35f);
+        LinearLayout.LayoutParams lpSubtitulo = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpSubtitulo.topMargin = dp(8);
+        contenido.addView(subtitulo, lpSubtitulo);
+
+        BarraEspera barra = new BarraEspera(this, ACENTO,
+                mezclar(ACENTO, Color.WHITE, 0.88f));
+        LinearLayout.LayoutParams lpBarra = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+        lpBarra.topMargin = dp(22);
+        contenido.addView(barra, lpBarra);
+
+        dialog.setContentView(tarjeta);
         Window ventana = dialog.getWindow();
         if (ventana != null) {
             ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            ventana.setDimAmount(0.62f);
+            ventana.setDimAmount(0.65f);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try { ventana.setBackgroundBlurRadius(dp(10)); } catch (Exception ignorada) { }
+            }
         }
         dialog.show();
         if (ventana != null) {
-            ventana.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            int ancho = Math.min(dp(300),
+                    getResources().getDisplayMetrics().widthPixels - dp(48));
+            ventana.setLayout(ancho, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialogoEsperaActualizacion = dialog;
+    }
+
+    /** Doble anillo giratorio del modal de comprobación de actualizaciones. */
+    private static final class GiroDoble extends View {
+        private final Paint pista = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint arco = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint arcoInterno = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float densidad;
+        private float angulo = 0f;
+        private ValueAnimator animador;
+
+        GiroDoble(Context contexto, int color, int colorSuave) {
+            super(contexto);
+            densidad = getResources().getDisplayMetrics().density;
+            pista.setStyle(Paint.Style.STROKE);
+            pista.setStrokeWidth(5f * densidad);
+            pista.setColor(colorSuave);
+            arco.setStyle(Paint.Style.STROKE);
+            arco.setStrokeWidth(5f * densidad);
+            arco.setStrokeCap(Paint.Cap.ROUND);
+            arco.setColor(color);
+            arcoInterno.setStyle(Paint.Style.STROKE);
+            arcoInterno.setStrokeWidth(3f * densidad);
+            arcoInterno.setStrokeCap(Paint.Cap.ROUND);
+            arcoInterno.setColor(mezclar(color, Color.WHITE, 0.4f));
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            float escala = android.provider.Settings.Global.getFloat(
+                    getContext().getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+            if (escala <= 0f) return;
+            animador = ValueAnimator.ofFloat(0f, 360f);
+            animador.setDuration(900);
+            animador.setRepeatCount(ValueAnimator.INFINITE);
+            animador.setInterpolator(new LinearInterpolator());
+            animador.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    angulo = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            animador.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (animador != null) {
+                animador.cancel();
+                animador = null;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas lienzo) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float radio = Math.min(getWidth(), getHeight()) / 2f - 3f * densidad;
+            lienzo.drawCircle(cx, cy, radio, pista);
+
+            RectF caja = new RectF(cx - radio, cy - radio, cx + radio, cy + radio);
+            lienzo.save();
+            lienzo.rotate(angulo, cx, cy);
+            lienzo.drawArc(caja, -90f, 120f, false, arco);
+            lienzo.restore();
+
+            float ri = radio - 15f * densidad;
+            RectF cajaInterna = new RectF(cx - ri, cy - ri, cx + ri, cy + ri);
+            lienzo.save();
+            lienzo.rotate(-angulo * 0.64f, cx, cy); // giro inverso más lento
+            lienzo.drawArc(cajaInterna, 35f, 105f, false, arcoInterno);
+            lienzo.restore();
+        }
+    }
+
+    /** Barra fina que recorre el ancho mientras se comprueba la actualización. */
+    private static final class BarraEspera extends View {
+        private final Paint pista = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint relleno = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int colorFuerte;
+        private final int colorClaro;
+        private float progreso = 0f;
+        private ValueAnimator animador;
+
+        BarraEspera(Context contexto, int colorFuerte, int colorClaro) {
+            super(contexto);
+            this.colorFuerte = colorFuerte;
+            this.colorClaro = colorClaro;
+            pista.setColor(colorClaro);
+            relleno.setColor(colorFuerte);
+        }
+
+        @Override protected void onSizeChanged(int ancho, int alto, int antesAncho, int antesAlto) {
+            relleno.setShader(new LinearGradient(0, 0, Math.max(1, ancho), 0,
+                    mezclar(colorFuerte, Color.WHITE, 0.3f), colorFuerte,
+                    Shader.TileMode.CLAMP));
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            float escala = android.provider.Settings.Global.getFloat(
+                    getContext().getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+            if (escala <= 0f) {
+                progreso = 1f;
+                invalidate();
+                return;
+            }
+            animador = ValueAnimator.ofFloat(0f, 0.85f, 1f);
+            animador.setDuration(3000);
+            animador.setRepeatCount(ValueAnimator.INFINITE);
+            animador.setInterpolator(new AccelerateDecelerateInterpolator());
+            animador.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    progreso = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            animador.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (animador != null) {
+                animador.cancel();
+                animador = null;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        @Override protected void onDraw(Canvas lienzo) {
+            float radio = getHeight() / 2f;
+            lienzo.drawRoundRect(0, 0, getWidth(), getHeight(), radio, radio, pista);
+            float ancho = getWidth() * progreso;
+            if (ancho > 0f) {
+                lienzo.drawRoundRect(0, 0, ancho, getHeight(), radio, radio, relleno);
+            }
+        }
     }
 
     private void cerrarEsperaActualizacion() {

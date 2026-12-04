@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 32 (v1.0.5-b32)
+
+- **Espera rediseñada**: los modales de comprobación de actualizaciones usan ahora una tarjeta blanca con franja del color del tema, doble anillo giratorio y barra de progreso animada, adaptados del modelo HTML.
+- **Espera en «Buscar Actualizaciones»**: al pulsar ese botón dentro de **Sobre Visiones BancoAcred** también aparece el modal de espera hasta que llega el aviso de actualización o el de **¡Todo actualizado!**.
+- Si ya había una comprobación en curso, el botón queda a la espera de ese resultado y avisa igualmente si la app está al día.
+- Incluye todo lo de **b31**: fila **Instalar/Cerrar** tras descargar y espera al tocar la versión del menú lateral.
+
 ## 1.0.5 — compilación 31 (v1.0.5-b31)
 
 - **Instalar y Cerrar tras descargar**: al completar la descarga, el modal oculta **Actualizar/Descargar**, **Más tarde/Cerrar** y **Cancelar**, y muestra una fila con **Instalar** y **Cerrar**. **Instalar** abre el instalador con el APK descargado y **Cerrar** oculta el modal.
