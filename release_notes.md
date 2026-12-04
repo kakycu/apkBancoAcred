@@ -1,3 +1,11 @@
+## BancoAcred 1.0.5 (b29)
+
+El número **b29** indica la vigésima novena compilación dentro de la versión 1.0.5.
+
+- **Descargar y Cerrar uno al lado del otro**: el modal de descarga deja de apilar los botones y los pone en una sola fila, cada uno con la mitad del ancho.
+- **Igual que en las actualizaciones**: **Actualizar** y **Más tarde** mantienen la misma disposición y el texto se ajusta si el ancho es justo.
+- Incluye todo lo de **b28**.
+
 ## BancoAcred 1.0.5 (b28)
 
 El número **b28** indica la vigésima octava compilación dentro de la versión 1.0.5.

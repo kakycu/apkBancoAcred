@@ -1579,12 +1579,11 @@ public class MainActivity extends Activity {
         progreso.addView(barra, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
 
-        // Acciones: con una actualización disponible, Actualizar y Más tarde van
-        // en la misma fila; en el modal de descarga, Descargar ocupa todo el
-        // ancho y Cerrar queda debajo para que nada se recorte.
-        final boolean enFila = nueva;
+        // Acciones: los dos botones van siempre en la misma fila, cada uno con
+        // la mitad del ancho, tanto en «Actualización disponible» (Actualizar y
+        // Más tarde) como en el modal de descarga (Descargar y Cerrar).
         final LinearLayout acciones = new LinearLayout(this);
-        acciones.setOrientation(enFila ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        acciones.setOrientation(LinearLayout.HORIZONTAL);
         acciones.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lpAcciones = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1606,22 +1605,10 @@ public class MainActivity extends Activity {
         actualizar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_download")), null, null, null);
         actualizar.setCompoundDrawablePadding(dp(8));
-        if (enFila) {
-            LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(
-                    0, dp(50), 1f);
-            acciones.addView(actualizar, lpActualizar);
-            LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
-                    0, dp(50), 1f);
-            lpMasTarde.leftMargin = dp(10);
-            acciones.addView(masTarde, lpMasTarde);
-        } else {
-            acciones.addView(actualizar, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-            LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-            lpMasTarde.topMargin = dp(8);
-            acciones.addView(masTarde, lpMasTarde);
-        }
+        acciones.addView(actualizar, new LinearLayout.LayoutParams(0, dp(50), 1f));
+        LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        lpMasTarde.leftMargin = dp(10);
+        acciones.addView(masTarde, lpMasTarde);
 
         final Button cancelarDescarga = botonDialogo("Cancelar", 0, 0x20FFFFFF, false);
         cancelarDescarga.setTextColor(0xFFD0D0DC);

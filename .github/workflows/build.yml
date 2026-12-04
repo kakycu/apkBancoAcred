@@ -51,7 +51,18 @@ jobs:
           if ($build -eq $nombreCompleto) { $build = '1' }
           # El versionCode sube con cada ejecución para Android pueda actualizar
           # sin desinstalar; el usuario ve la etiqueta amable del archivo version.txt.
+          # Nunca por debajo del versionCode de las compilaciones locales
+          # (version_code.txt): si el número de ejecución es menor, Android
+          # rechaza el APK como versión anterior al instalar.
           $code = $env:GITHUB_RUN_NUMBER
+          $rutaCodigo = Join-Path $pwd 'version_code.txt'
+          if (Test-Path $rutaCodigo) {
+            $local = 0
+            $texto = (Get-Content $rutaCodigo -Raw).Trim()
+            if ([int]::TryParse($texto, [ref]$local)) {
+              if ($local -gt [int]$code) { $code = "$local" }
+            }
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
           "versionName=$nombreCompleto" >> $env:GITHUB_OUTPUT
           "code=$code" >> $env:GITHUB_OUTPUT

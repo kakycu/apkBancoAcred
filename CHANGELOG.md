@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 29 (v1.0.5-b29)
+
+- **Descargar y Cerrar en la misma fila**: en el modal **Descargar Visiones BancoAcred** los dos botones vuelven a compartir una sola fila, cada uno con la mitad del ancho, igual que **Actualizar** y **Más tarde**.
+- **Texto completo**: con el autoajuste de tamaño de la b28, los rótulos no se recortan aunque la ventana sea estrecha.
+- Incluye todo lo de **b28**: botones en fila en «Actualización disponible» y letra que se adapta.
+
 ## 1.0.5 — compilación 28 (v1.0.5-b28)
 
 - **Botones en la misma fila**: en el modal **Actualización disponible**, **Actualizar** y **Más tarde** vuelven a compartir una sola fila, cada uno con la mitad del ancho.
