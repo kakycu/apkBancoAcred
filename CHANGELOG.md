@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 28 (v1.0.5-b28)
+
+- **Botones en la misma fila**: en el modal **Actualización disponible**, **Actualizar** y **Más tarde** vuelven a compartir una sola fila, cada uno con la mitad del ancho.
+- **Texto que se adapta**: los botones de los modales reducen el tamaño de letra (11–14 sp) cuando el ancho es justo, en lugar de recortar palabras como «Actualizar».
+- El modal **Descargar Visiones BancoAcred** mantiene **Descargar** a todo el ancho con **Cerrar** debajo, porque ese texto es más largo.
+- Incluye todo lo de **b27**: sidebar **Autor y Actualiz.** y **Ver Foto Autor** a pantalla completa.
+
 ## 1.0.5 — compilación 27 (v1.0.5-b27)
 
 - **Sidebar más claro**: la opción **Actualizaciones** pasa a llamarse **Autor y Actualiz.**, porque ese modal reúne los datos del autor y la búsqueda de actualizaciones.

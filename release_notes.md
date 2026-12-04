@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b28)
+
+El número **b28** indica la vigésima octava compilación dentro de la versión 1.0.5.
+
+- **Actualización disponible con los botones en fila**: **Actualizar** y **Más tarde** quedan uno al lado del otro.
+- **Letra ajustable**: si el ancho es justo, el texto del botón baja de tamaño en vez de cortarse.
+- **Descargar Visiones BancoAcred** conserva **Descargar** a todo el ancho y **Cerrar** debajo.
+- Incluye todo lo de **b27**: **Autor y Actualiz.** en el menú y **Ver Foto Autor** a pantalla completa.
+
 ## BancoAcred 1.0.5 (b27)
 
 El número **b27** indica la vigésima séptima compilación dentro de la versión 1.0.5.

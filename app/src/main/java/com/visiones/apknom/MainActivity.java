@@ -1579,10 +1579,13 @@ public class MainActivity extends Activity {
         progreso.addView(barra, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
 
-        // Acciones: actualizar arriba a todo el ancho y la salida debajo; así
-        // ningún texto se recorta aunque la ventana sea estrecha.
+        // Acciones: con una actualización disponible, Actualizar y Más tarde van
+        // en la misma fila; en el modal de descarga, Descargar ocupa todo el
+        // ancho y Cerrar queda debajo para que nada se recorte.
+        final boolean enFila = nueva;
         final LinearLayout acciones = new LinearLayout(this);
-        acciones.setOrientation(LinearLayout.VERTICAL);
+        acciones.setOrientation(enFila ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        acciones.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lpAcciones = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpAcciones.topMargin = dp(20);
@@ -1603,12 +1606,22 @@ public class MainActivity extends Activity {
         actualizar.setCompoundDrawablesWithIntrinsicBounds(
                 iconoBlanco(drawableId("fa_download")), null, null, null);
         actualizar.setCompoundDrawablePadding(dp(8));
-        acciones.addView(actualizar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-        LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
-        lpMasTarde.topMargin = dp(8);
-        acciones.addView(masTarde, lpMasTarde);
+        if (enFila) {
+            LinearLayout.LayoutParams lpActualizar = new LinearLayout.LayoutParams(
+                    0, dp(50), 1f);
+            acciones.addView(actualizar, lpActualizar);
+            LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
+                    0, dp(50), 1f);
+            lpMasTarde.leftMargin = dp(10);
+            acciones.addView(masTarde, lpMasTarde);
+        } else {
+            acciones.addView(actualizar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+            LinearLayout.LayoutParams lpMasTarde = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+            lpMasTarde.topMargin = dp(8);
+            acciones.addView(masTarde, lpMasTarde);
+        }
 
         final Button cancelarDescarga = botonDialogo("Cancelar", 0, 0x20FFFFFF, false);
         cancelarDescarga.setTextColor(0xFFD0D0DC);
@@ -2152,7 +2165,12 @@ public class MainActivity extends Activity {
         b.setIncludeFontPadding(false);
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        // Si la ventana es estrecha, baja el tamaño en vez de recortar el texto.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            b.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
+        b.setPadding(dp(10), dp(10), dp(10), dp(10));
         if (relleno) {
             GradientDrawable fondo = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR, new int[]{inicio, fin});
