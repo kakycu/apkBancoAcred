@@ -417,7 +417,7 @@ public class MainActivity extends Activity {
             // Pequeña espera para que la ventana esté lista y el diálogo pueda mostrarse.
             contenido.postDelayed(new Runnable() {
                 @Override public void run() {
-                    if (!isFinishing() && !isDestroyed()) comprobarActualizacion();
+                    if (!isFinishing() && !isDestroyed()) comprobarActualizacionAlEntrar();
                 }
             }, 800);
         } else if (System.currentTimeMillis() - ultimaConsultaMs
@@ -515,6 +515,8 @@ public class MainActivity extends Activity {
     private long ultimaConsultaMs = 0L;
     /** Última versión publicada consultada, reutilizada por el botón «Descargar». */
     private Actualizaciones.Info ultimaVersionConsultada;
+    /** Release cuyo APK se está ofreciendo instalar, para no intentar un downgrade. */
+    private Actualizaciones.Info infoDescargada;
 
     /** Cancela la descarga en curso y avisa al usuario. */
     private void cancelarDescargaActiva() {
@@ -528,6 +530,38 @@ public class MainActivity extends Activity {
     /** Consulta la última Release al entrar en la app (sin aviso si ya está al día). */
     private void comprobarActualizacion() {
         comprobarActualizacion(false);
+    }
+
+    /**
+     * Comprobación automática al entrar desde el splash: muestra el modal de
+     * espera para que se vea que está comprobando y, al terminar, solo
+     * interrumpe si hay una versión nueva o falla la conexión.
+     */
+    private void comprobarActualizacionAlEntrar() {
+        if (consultaEnCurso) return;
+        consultaEnCurso = true;
+        ultimaConsultaMs = System.currentTimeMillis();
+        mostrarEsperaActualizacion();
+        Actualizaciones.buscar(this, new Actualizaciones.Listener() {
+            @Override public void alTerminar(Actualizaciones.Resultado resultado) {
+                consultaEnCurso = false;
+                cerrarEsperaActualizacion();
+                android.util.Log.i("BancoAcred", "Actualizaciones al entrar: " + resultado.estado
+                        + (resultado.info == null ? "" : " " + resultado.info.etiqueta));
+                if (isFinishing() || isDestroyed()) return;
+                if (resultado.info != null) ultimaVersionConsultada = resultado.info;
+                switch (resultado.estado) {
+                    case ACTUALIZACION:
+                        mostrarDialogoActualizacion(resultado.info);
+                        break;
+                    case SIN_CONEXION:
+                        mostrarDialogoSinConexion();
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
     }
 
     /** Consulta la última Release; desde el botón «Buscar Actualizaciones» avisa si está al día. */
@@ -1944,6 +1978,7 @@ public class MainActivity extends Activity {
         acciones.setVisibility(View.GONE);
         cancelar.setVisibility(View.VISIBLE);
         filaInstalar.setVisibility(View.GONE);
+        infoDescargada = info;
 
         final DownloadManager gestor = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         gestorDescargas = gestor;
@@ -2036,6 +2071,15 @@ public class MainActivity extends Activity {
 
     private void abrirInstalador(Uri uri) {
         if (uri == null) return;
+        // Si mientras tanto se instaló una versión igual o más nueva (por ejemplo
+        // al probar una compilación local), el instalador daría un «No se instaló».
+        // Se avisa con claridad en lugar de lanzar una instalación imposible.
+        if (infoDescargada != null
+                && !Actualizaciones.esIgualOMasNueva(infoDescargada, this)) {
+            aviso("El archivo descargado es más antiguo que la versión instalada ("
+                    + AppInfo.versionCompleta(this) + "). Busca actualizaciones de nuevo.");
+            return;
+        }
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
@@ -4217,7 +4261,8 @@ public class MainActivity extends Activity {
             foto.setImageResource(idFoto);
             foto.setContentDescription("Foto de Franklin Ramos Lamadrid");
         }
-        foto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        // CENTER_CROP: la foto cubre todo el alto disponible sin franjas negras.
+        foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
         foto.setBackgroundColor(0xFF08080C);
         caja.addView(foto, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));

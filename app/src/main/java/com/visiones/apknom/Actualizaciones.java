@@ -81,6 +81,19 @@ public final class Actualizaciones {
         return new Resultado(Estado.SIN_ACTUALIZACION, consulta.info);
     }
 
+    /**
+     * Indica si la release consultada es igual o más nueva que la instalada.
+     * Sirve para no lanzar el instalador con un APK que Android rechazaría
+     * por ser una versión anterior.
+     */
+    public static boolean esIgualOMasNueva(Info info, Context contexto) {
+        if (info == null) return true;
+        int cambio = compararVersiones(info.version, AppInfo.versionSinCompilacion(contexto));
+        if (cambio != 0) return cambio > 0;
+        if (info.build > 0) return info.build >= AppInfo.etiquetaCompilacion(contexto);
+        return true; // misma versión sin número de compilación
+    }
+
     private static boolean esMasNueva(Info info, Context contexto) {
         // Primero manda el número de versión (1.0.4 sobre 1.0.3); si es el mismo,
         // se compara el número de compilación (b2 sobre b1).

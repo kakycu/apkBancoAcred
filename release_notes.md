@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b34)
+
+El número **b34** indica la trigésima cuarta compilación dentro de la versión 1.0.5.
+
+- **Instalación sin sorpresas**: si el APK descargado es más antiguo que la versión instalada, la app lo avisa con claridad en vez de terminar en el mensaje **No se instaló** del sistema.
+- **Foto del autor a pantalla completa**: la imagen se recorta centrada y ocupa todo el alto de la pantalla, sin franjas negras arriba ni abajo.
+- **Comprobación automática al entrar**: al pasar del splash a la pantalla principal con **Entrar** aparece el modal de espera con doble anillo mientras se busca la última versión; si hay actualización se avisa y, si ya está al día, la espera se cierra sola.
+- Incluye todo lo de **b32**: espera rediseñada y espera al pulsar **Buscar Actualizaciones** en **Sobre Visiones BancoAcred**.
+
 ## BancoAcred 1.0.5 (b32)
 
 El número **b32** indica la trigésima segunda compilación dentro de la versión 1.0.5.

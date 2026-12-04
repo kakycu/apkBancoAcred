@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 34 (v1.0.5-b34)
+
+- **Aviso claro al intentar instalar una versión antigua**: si el APK descargado es anterior a la versión instalada (por ejemplo, una compilación de prueba más nueva), la app lo explica en lugar de abrir el instalador y terminar en **No se instaló**.
+- **Foto del autor a pantalla completa**: la imagen ahora usa recorte centrado y cubre todo el alto disponible, sin las franjas negras de arriba y abajo.
+- **Comprobación automática al entrar**: al abrir la pantalla principal desde el botón **Entrar** del splash se muestra el modal de espera con el doble anillo mientras se consulta la última versión; si hay una actualización aparece su aviso y, si ya está al día, la espera se cierra sola.
+- La revisión periódica de sesiones largas (cada 6 horas) sigue siendo silenciosa para no interrumpir el trabajo.
+- Incluye todo lo de **b32**: espera rediseñada y espera al pulsar **Buscar Actualizaciones** en **Sobre Visiones BancoAcred**.
+
 ## 1.0.5 — compilación 32 (v1.0.5-b32)
 
 - **Espera rediseñada**: los modales de comprobación de actualizaciones usan ahora una tarjeta blanca con franja del color del tema, doble anillo giratorio y barra de progreso animada, adaptados del modelo HTML.
