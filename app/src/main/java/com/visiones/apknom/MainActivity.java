@@ -503,6 +503,8 @@ public class MainActivity extends Activity {
     private boolean consultaEnCurso = false;
     private DownloadManager gestorDescargas;
     private long idDescargaActiva = -1L;
+    /** Modal de espera mientras el pie del menú consulta actualizaciones. */
+    private Dialog dialogoEsperaActualizacion;
     /** Evita repetir la comprobación cada vez que se vuelve de otra pantalla. */
     private boolean chequeoAlEntrarHecho = false;
     private long ultimaConsultaMs = 0L;
@@ -1160,9 +1162,11 @@ public class MainActivity extends Activity {
     private void consultarVersionPie() {
         if (consultaEnCurso) return;
         consultaEnCurso = true;
+        mostrarEsperaActualizacion();
         Actualizaciones.buscar(this, new Actualizaciones.Listener() {
             @Override public void alTerminar(Actualizaciones.Resultado resultado) {
                 consultaEnCurso = false;
+                cerrarEsperaActualizacion();
                 if (isFinishing() || isDestroyed()) return;
                 if (resultado.estado == Actualizaciones.Estado.SIN_CONEXION) {
                     mostrarDialogoSinConexion();
@@ -1171,6 +1175,62 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    /** Modal compacto con giro de espera mientras se consulta la última versión. */
+    private void mostrarEsperaActualizacion() {
+        cerrarEsperaActualizacion();
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setGravity(Gravity.CENTER_HORIZONTAL);
+        caja.setPadding(dp(30), dp(24), dp(30), dp(22));
+        GradientDrawable fondo = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF20202E, 0xFF181820});
+        fondo.setCornerRadius(dp(20));
+        fondo.setStroke(dp(1), 0x14FFFFFF);
+        caja.setBackground(fondo);
+        caja.setElevation(dp(24));
+
+        ProgressBar giro = new ProgressBar(this);
+        giro.setIndeterminate(true);
+        giro.getIndeterminateDrawable().setColorFilter(ACENTO, PorterDuff.Mode.SRC_IN);
+        caja.addView(giro, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        TextView texto = new TextView(this);
+        texto.setText("Buscando actualizaciones…");
+        texto.setTextSize(13);
+        texto.setTypeface(null, android.graphics.Typeface.BOLD);
+        texto.setTextColor(0xFFE0E0EA);
+        texto.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lpTexto = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTexto.topMargin = dp(12);
+        caja.addView(texto, lpTexto);
+
+        dialog.setContentView(caja);
+        Window ventana = dialog.getWindow();
+        if (ventana != null) {
+            ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            ventana.setDimAmount(0.62f);
+        }
+        dialog.show();
+        if (ventana != null) {
+            ventana.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialogoEsperaActualizacion = dialog;
+    }
+
+    private void cerrarEsperaActualizacion() {
+        Dialog espera = dialogoEsperaActualizacion;
+        dialogoEsperaActualizacion = null;
+        if (espera != null && espera.isShowing()) {
+            try { espera.dismiss(); } catch (Exception ignorada) { }
+        }
     }
 
     /**
@@ -1621,10 +1681,46 @@ public class MainActivity extends Activity {
         lpCancelar.topMargin = dp(20);
         caja.addView(cancelarDescarga, lpCancelar);
 
+        // Cuando el APK ya está descargado se ocultan las acciones y aparece
+        // una fila con los botones Instalar y Cerrar.
+        final LinearLayout filaInstalar = new LinearLayout(this);
+        filaInstalar.setOrientation(LinearLayout.HORIZONTAL);
+        filaInstalar.setGravity(Gravity.CENTER_VERTICAL);
+        filaInstalar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lpFilaInstalar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpFilaInstalar.topMargin = dp(20);
+        caja.addView(filaInstalar, lpFilaInstalar);
+
+        final Button instalar = botonDialogo("Instalar", ACENTO,
+                mezclar(ACENTO, Color.WHITE, 0.18f), true);
+        instalar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_check")), null, null, null);
+        instalar.setCompoundDrawablePadding(dp(8));
+        instalar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Object dato = v.getTag();
+                if (dato instanceof Uri) abrirInstalador((Uri) dato);
+            }
+        });
+        filaInstalar.addView(instalar, new LinearLayout.LayoutParams(0, dp(50), 1f));
+
+        Button cerrarInstalar = botonDialogo("Cerrar", 0, 0x20FFFFFF, false);
+        cerrarInstalar.setTextColor(0xFFD0D0DC);
+        cerrarInstalar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_xmark"), 0xFFD0D0DC), null, null, null);
+        cerrarInstalar.setCompoundDrawablePadding(dp(8));
+        cerrarInstalar.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        LinearLayout.LayoutParams lpCerrarInstalar = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        lpCerrarInstalar.leftMargin = dp(10);
+        filaInstalar.addView(cerrarInstalar, lpCerrarInstalar);
+
         actualizar.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 descargarActualizacion(info, barra, textoProgreso,
-                        acciones, cancelarDescarga);
+                        acciones, cancelarDescarga, filaInstalar, instalar);
             }
         });
 
@@ -1646,14 +1742,19 @@ public class MainActivity extends Activity {
         return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576f);
     }
 
-    /** Descarga el APK con DownloadManager; mientras dura, solo se ve Cancelar. */
+    /**
+     * Descarga el APK con DownloadManager: mientras dura solo se ve Cancelar;
+     * al completar se ocultan las acciones y aparecen Instalar y Cerrar.
+     */
     private void descargarActualizacion(final Actualizaciones.Info info, final ProgressBar barra,
                                         final TextView textoProgreso, final LinearLayout acciones,
-                                        final Button cancelar) {
+                                        final Button cancelar, final LinearLayout filaInstalar,
+                                        final Button instalar) {
         barra.setProgress(0);
         textoProgreso.setText("0%");
         acciones.setVisibility(View.GONE);
         cancelar.setVisibility(View.VISIBLE);
+        filaInstalar.setVisibility(View.GONE);
 
         final DownloadManager gestor = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         gestorDescargas = gestor;
@@ -1662,6 +1763,7 @@ public class MainActivity extends Activity {
         final Runnable restaurar = new Runnable() {
             @Override public void run() {
                 cancelar.setVisibility(View.GONE);
+                filaInstalar.setVisibility(View.GONE);
                 acciones.setVisibility(View.VISIBLE);
             }
         };
@@ -1708,14 +1810,24 @@ public class MainActivity extends Activity {
                             textoProgreso.setText(porcentaje + "%");
                             if (estado == DownloadManager.STATUS_SUCCESSFUL) {
                                 continuar = false;
+                                barra.setProgress(100);
                                 textoProgreso.setText("Completado");
-                                Uri uri = gestor.getUriForDownloadedFile(idDescargaActiva);
+                                final Uri apk = gestor.getUriForDownloadedFile(idDescargaActiva);
                                 idDescargaActiva = -1L;
-                                abrirInstalador(uri);
+                                if (apk != null) {
+                                    cancelar.setVisibility(View.GONE);
+                                    acciones.setVisibility(View.GONE);
+                                    instalar.setTag(apk);
+                                    filaInstalar.setVisibility(View.VISIBLE);
+                                } else {
+                                    restaurar.run();
+                                    aviso("No se pudo preparar el APK descargado");
+                                }
                             } else if (estado == DownloadManager.STATUS_FAILED) {
                                 continuar = false;
                                 idDescargaActiva = -1L;
                                 textoProgreso.setText("Error");
+                                restaurar.run();
                                 aviso("No se pudo descargar la actualización");
                             }
                         }
@@ -1724,8 +1836,6 @@ public class MainActivity extends Activity {
                     }
                     if (continuar) {
                         manejador.postDelayed(this, 350);
-                    } else {
-                        restaurar.run();
                     }
                 }
             });

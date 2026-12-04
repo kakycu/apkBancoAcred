@@ -1,3 +1,12 @@
+## BancoAcred 1.0.5 (b31)
+
+El número **b31** indica la trigésima primera compilación dentro de la versión 1.0.5.
+
+- **Instalar y Cerrar después de descargar**: al terminar la descarga, el modal oculta los botones de descarga y muestra **Instalar** junto a **Cerrar**. **Instalar** abre el instalador del sistema con el APK ya descargado; **Cerrar** oculta el modal.
+- **Espera al tocar la versión**: al tocar el pie del menú lateral donde aparece la versión, sale un modal de espera con giro animado y el texto **Buscando actualizaciones…**; al terminar aparece solo el modal con la versión instalada, la publicada y el estado **Al Día** o **Desactualizada**.
+- Si la descarga falla o se cancela, vuelven los botones originales para reintentar.
+- Incluye todo lo de **b30**: descarga con DownloadManager y botón **Instalar** al completar.
+
 ## BancoAcred 1.0.5 (b29)
 
 El número **b29** indica la vigésima novena compilación dentro de la versión 1.0.5.

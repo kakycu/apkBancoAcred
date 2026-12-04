@@ -1,5 +1,18 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 31 (v1.0.5-b31)
+
+- **Instalar y Cerrar tras descargar**: al completar la descarga, el modal oculta **Actualizar/Descargar**, **Más tarde/Cerrar** y **Cancelar**, y muestra una fila con **Instalar** y **Cerrar**. **Instalar** abre el instalador con el APK descargado y **Cerrar** oculta el modal.
+- **Espera al tocar la versión del menú**: al tocar el pie del menú lateral donde aparece la versión se muestra un modal de espera con animación de giro y el texto **Buscando actualizaciones…**; al terminar se cierra solo y aparece el modal con la versión instalada, la publicada y el estado **Al Día** o **Desactualizada**.
+- Si la descarga falla o se cancela, vuelven a mostrarse los botones originales para reintentar.
+- Incluye todo lo de **b30**: descarga con DownloadManager y botón **Instalar** al completar.
+
+## 1.0.5 — compilación 30 (v1.0.5-b30)
+
+- **Instalar tras descargar**: cuando el APK termina de descargarse, el modal oculta **Actualizar/Descargar**, **Más tarde/Cerrar** y **Cancelar**, y muestra un único botón **Instalar** con el icono de check.
+- **Instalación a petición**: el instalador del sistema se abre al pulsar **Instalar** con el APK ya descargado, en lugar de abrirse automáticamente al completar la descarga.
+- Si la descarga falla o se cancela, vuelven a mostrarse los botones originales para reintentar.
+
 ## 1.0.5 — compilación 29 (v1.0.5-b29)
 
 - **Descargar y Cerrar en la misma fila**: en el modal **Descargar Visiones BancoAcred** los dos botones vuelven a compartir una sola fila, cada uno con la mitad del ancho, igual que **Actualizar** y **Más tarde**.
