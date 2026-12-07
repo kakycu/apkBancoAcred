@@ -791,6 +791,12 @@ public final class Exporters {
     /** Ficha en PDF con todos los trabajadores: nombre, apellidos, carné y cuenta. */
     public static byte[] generarFichaTrabajadoresPdf(Context ctx, List<Trabajador> rows)
             throws IOException {
+        return generarFichaTrabajadoresPdf(ctx, rows, "Ficha de Datos de los Trabajadores");
+    }
+
+    public static byte[] generarFichaTrabajadoresPdf(Context ctx, List<Trabajador> rows, String titulo)
+            throws IOException {
+        if (titulo == null || titulo.trim().isEmpty()) titulo = "Ficha de Datos de los Trabajadores";
         PdfDocument doc = new PdfDocument();
         int ancho = 1240;
         int alto = 1754;
@@ -832,7 +838,7 @@ public final class Exporters {
             textoX = margen + tamanoIcono + 26;
         }
         int y = margen + 24;
-        c.drawText("Ficha de Datos de los Trabajadores", textoX, y, tituloPaint);
+        c.drawText(titulo, textoX, y, tituloPaint);
         y += 36;
         c.drawText("GENERADO: " + fechaLarga(), textoX, y, subPaint);
         y += 30;

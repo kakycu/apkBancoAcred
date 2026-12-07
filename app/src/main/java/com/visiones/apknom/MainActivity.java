@@ -54,7 +54,9 @@ import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
 import android.text.InputFilter;
 import android.text.Spannable;
+import android.text.Editable;
 import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.SpannableStringBuilder;
 import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
@@ -81,6 +83,8 @@ import android.provider.MediaStore;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -138,6 +142,12 @@ public class MainActivity extends Activity {
     private final List<Acreditacion> filasTemporales = new ArrayList<Acreditacion>();
     /** Fila temporal que debe recibir el cursor al repintar la tabla (-1 = ninguna). */
     private int filaEnfocarTemporal = -1;
+
+    // Domiciliación de Tarjetas
+    private final Set<Long> seleccionDomiciliacion = new HashSet<Long>();
+    private String busquedaDomiciliacion = "";
+    private int filtroDatosDomiciliacion = 0;   // 0 todos, 1 listos, 2 incompletos
+    private int filtroCuentaDomiciliacion = 0;  // 0 todas, 1 con cuenta, 2 sin cuenta
     /** Detector de los deslizamientos horizontales que cambian de pestaña. */
     private GestureDetector gestosDeslizar;
     private boolean acreditacionRapida = false;
@@ -251,6 +261,9 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         reabrirMenuTrasTema = savedInstanceState != null
                 && savedInstanceState.getBoolean("reabrir_menu_tema", false);
+        // Al recrear por cambio de tema no se repite la comprobación de
+        // actualizaciones del primer arranque.
+        if (reabrirMenuTrasTema) chequeoAlEntrarHecho = true;
         // Android 15/16 puede forzar edge-to-edge: se pide que se respeten las
         // barras y, además, se aplican los insets reales al layout raíz.
         InsetsSistema.preparar(getWindow());
@@ -387,7 +400,21 @@ public class MainActivity extends Activity {
 
         setContentView(raiz);
         InsetsSistema.respetar(raiz);
-        mostrarTrabajadores();
+        // Restaurar estado de domiciliación si se recreó (p. ej. cambio de tema).
+        if (savedInstanceState != null) {
+            seleccionDomiciliacion.clear();
+            long[] sel = savedInstanceState.getLongArray("selDom");
+            if (sel != null) for (long id : sel) seleccionDomiciliacion.add(id);
+            busquedaDomiciliacion = savedInstanceState.getString("busqDom", busquedaDomiciliacion);
+            filtroDatosDomiciliacion = savedInstanceState.getInt("filtroDatosDom", filtroDatosDomiciliacion);
+            filtroCuentaDomiciliacion = savedInstanceState.getInt("filtroCuentaDom", filtroCuentaDomiciliacion);
+        }
+        int pantallaRestaurar = (savedInstanceState != null) ? savedInstanceState.getInt("pantalla", 0) : 0;
+        if (pantallaRestaurar == 4) mostrarDomiciliacionTarjetas();
+        else if (pantallaRestaurar == 3) mostrarAcreditacionTemporal();
+        else if (pantallaRestaurar == 1) mostrarAcreditaciones();
+        else if (pantallaRestaurar == 2) mostrarExportar();
+        else mostrarTrabajadores();
         if (reabrirMenuTrasTema) {
             reabrirMenuTrasTema = false;
             contenido.post(new Runnable() {
@@ -442,6 +469,14 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (reabrirMenuTrasTema) outState.putBoolean("reabrir_menu_tema", true);
+        outState.putInt("pantalla", pantalla);
+        long[] sel = new long[seleccionDomiciliacion.size()];
+        int i = 0;
+        for (long id : seleccionDomiciliacion) sel[i++] = id;
+        outState.putLongArray("selDom", sel);
+        outState.putString("busqDom", busquedaDomiciliacion);
+        outState.putInt("filtroDatosDom", filtroDatosDomiciliacion);
+        outState.putInt("filtroCuentaDom", filtroCuentaDomiciliacion);
     }
 
     /**
@@ -2797,6 +2832,10 @@ public class MainActivity extends Activity {
             @Override public void run() { mostrarAcreditacionTemporal(); }
         }, pantalla == 3, filasTemporales.isEmpty() ? null
                 : String.valueOf(filasTemporales.size()));
+        agregarItemMenu(lista, cerrar, "Domiciliación de Tarjetas", "fa_credit_card", 0, new Runnable() {
+            @Override public void run() { mostrarDomiciliacionTarjetas(); }
+        }, pantalla == 4, seleccionDomiciliacion.isEmpty() ? null
+                : String.valueOf(seleccionDomiciliacion.size()));
         lista.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
         agregarItemMenu(lista, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
             @Override public void run() { modalExportar(); }
@@ -4422,7 +4461,8 @@ public class MainActivity extends Activity {
             new ArticuloAyuda("¿Dónde encuentro las diferentes opciones?",
                     "Las tres pestañas superiores (TRABAJADORES, ACREDITACIONES y EXPORTAR) "
                             + "agrupan el trabajo diario. En el menú lateral están además Acreditación "
-                            + "temporal (Pagos y Transferencias), EXPORTAR DATOS, IMPORTAR DATOS, "
+                            + "temporal (Pagos y Transferencias), Domiciliación de Tarjetas, "
+                            + "EXPORTAR DATOS, IMPORTAR DATOS, "
                             + "ELIMINAR DATOS, el selector de tema, AYUDA, ACTUALIZACIONES y SALIR."),
             new ArticuloAyuda("¿La aplicación necesita conexión a Internet?",
                     "No para trabajar: puede crear, editar, importar y exportar sin red. Solo la "
@@ -4531,6 +4571,29 @@ public class MainActivity extends Activity {
                             + "y Aprobado por, con Nombre, Apellidos y Firma) y el pie «Comprobante de "
                             + "Pagos y Transferencias desde el Sistema: BandecAcred.». Se guarda como "
                             + "acreditar_otros_ddmmaa_hhmmssam|pm.pdf."),
+            new ArticuloAyuda("Domiciliación de Tarjetas: ¿qué es y cómo abrirla?",
+                    "Sirve para enviar al banco los datos de los trabajadores cuyos salarios se "
+                            + "domiciliarán en tarjeta. Se abre desde el menú lateral, justo debajo de "
+                            + "Acreditación temporal. Trabaja sobre las fichas de TRABAJADORES: no pide "
+                            + "datos nuevos ni modifica la base de datos, solo selecciona y exporta."),
+            new ArticuloAyuda("Domiciliación de Tarjetas: ¿cómo seleccionar y validar?",
+                    "Marque la casilla de cada trabajador; las filas marcadas toman el color de "
+                            + "acento. MARCAR TODOS LOS VISIBLES marca solo los que cumplen el "
+                            + "buscador y los dos filtros (Datos y Cuenta), y QUITAR SELECCIÓN los "
+                            + "desmarca todos. Las tarjetas Listos, Incompletos, Con cuenta y Sin "
+                            + "cuenta resumen el listado. Toque una fila para ver el detalle de los 16 "
+                            + "campos del DBF. Solo se consideran listos los que tienen CI de 11 "
+                            + "dígitos con fecha de nacimiento real y nombre y apellidos de 3 o más "
+                            + "caracteres; las instrucciones del acordeón lo recuerdan en pantalla."),
+            new ArticuloAyuda("Domiciliación de Tarjetas: ¿cómo exportar?",
+                    "DBF VACÍA genera la plantilla domiciliacion_plantilla.dbf con los 16 "
+                            + "campos y sin registros, para revisarla o completarla aparte. GENERAR "
+                            + "BASE DE DATOS (DBF) crea la DBF con los trabajadores seleccionados: "
+                            + "solo llena los 5 primeros campos (CI, nombre y apellidos ajustados) y "
+                            + "deja vacío el resto para que el banco los complete; el archivo lleva la "
+                            + "fecha y la hora en el nombre. REPORTE PDF imprime la ficha de los "
+                            + "seleccionados con el título «Ficha Datos - Domiciliación Trabajadores». "
+                            + "Al terminar de guardar, la aplicación vuelve a la pestaña EXPORTAR."),
             new ArticuloAyuda("¿Qué hace + ACREDITAR TODOS LOS TRABAJADORES?",
                     "Genera una fila de acreditación por cada ficha de trabajador usando su cuenta. "
                             + "Antes de confirmar, revise el listado completo con el dedo: el botón "
@@ -6115,7 +6178,6 @@ public class MainActivity extends Activity {
                     pendienteDatos = null;
                     pendienteNombre = null;
                     aviso("No se pudo guardar: " + e.getMessage());
-                    mostrarExportar();
                 }
             }
             return;
@@ -7152,17 +7214,23 @@ public class MainActivity extends Activity {
         caja.addView(valorRuta);
 
         LinearLayout botones = botonesOpciones();
-        botones.addView(botonOpcion("Abrir archivo", drawableId("fa_archive"), ACENTO_INVERSO,
+                botones.addView(botonOpcion("Abrir archivo", drawableId("fa_archive"), ACENTO_INVERSO,
                 new Runnable() {
-                    @Override public void run() {
+                    @Override
+                    public void run() {
                         dialog.dismiss();
+                        mostrarExportar();
                         if (documento != null && documento != Uri.EMPTY) abrirDocumento(documento);
                         else abrirArchivo(new File(ruta, nombre));
                     }
                 }));
         botones.addView(botonOpcion("Entendido", drawableId("fa_check"), BS_SUCCESS,
                 new Runnable() {
-                    @Override public void run() { dialog.dismiss(); }
+                    @Override
+                    public void run() {
+                        dialog.dismiss();
+                        mostrarExportar();
+                    }
                 }));
         caja.addView(botones);
         mostrarModal(dialog, caja, 420);
@@ -8428,17 +8496,48 @@ public class MainActivity extends Activity {
         v.addView(etiqueta("Acreditación temporal", 20, true));
         v.addView(etiqueta("Pagos y Transferencias · no se guarda en la base de datos", 14, false));
 
-        TextView nota = new TextView(this);
-        nota.setText("Solo para pagos puntuales que no dependen de los trabajadores. Escriba el "
+        // Card acordeón con instrucciones (igual que Domiciliación de Tarjetas)
+        final LinearLayout acordeonTemp = new LinearLayout(this);
+        acordeonTemp.setOrientation(LinearLayout.VERTICAL);
+        acordeonTemp.setBackground(tarjeta(BARRA, BORDE, 10, 1));
+        final LinearLayout encabezadoAcTemp = new LinearLayout(this);
+        encabezadoAcTemp.setOrientation(LinearLayout.HORIZONTAL);
+        encabezadoAcTemp.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tituloAcTemp = new TextView(this);
+        tituloAcTemp.setText("Instrucciones");
+        tituloAcTemp.setTextSize(13);
+        tituloAcTemp.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloAcTemp.setTextColor(ACENTO);
+        tituloAcTemp.setPadding(dp(14), dp(10), dp(4), dp(10));
+        encabezadoAcTemp.addView(tituloAcTemp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final ImageView chevronAcTemp = new ImageView(this);
+        chevronAcTemp.setImageResource(drawableId("fa_chevron_down"));
+        chevronAcTemp.setPadding(dp(4), dp(10), dp(14), dp(10));
+        encabezadoAcTemp.addView(chevronAcTemp, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        acordeonTemp.addView(encabezadoAcTemp);
+        final TextView cuerpoAcTemp = new TextView(this);
+        cuerpoAcTemp.setText("Solo para pagos puntuales que no dependen de los trabajadores. Escriba el "
                 + "Carné de Identidad, la Cuenta y el Importe de cada persona, y agregue o elimine "
                 + "filas libremente. Al cerrar la aplicación esta lista se pierde: antes de salir "
                 + "exporte el acreditar_otros (DBF v1) o el PDF.");
-        nota.setTextSize(13);
-        nota.setTextColor(TEXTO_SUAVE);
-        nota.setLineSpacing(0, 1.35f);
-        nota.setPadding(dp(14), dp(12), dp(14), dp(12));
-        nota.setBackground(tarjeta(BARRA, BORDE, 10, 1));
-        v.addView(conMargen(nota, 10));
+        cuerpoAcTemp.setTextSize(13);
+        cuerpoAcTemp.setTextColor(TEXTO_SUAVE);
+        cuerpoAcTemp.setLineSpacing(0, 1.35f);
+        cuerpoAcTemp.setPadding(dp(14), 0, dp(14), dp(12));
+        cuerpoAcTemp.setVisibility(View.GONE);
+        acordeonTemp.addView(cuerpoAcTemp);
+        encabezadoAcTemp.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (cuerpoAcTemp.getVisibility() == View.VISIBLE) {
+                    cuerpoAcTemp.setVisibility(View.GONE);
+                    chevronAcTemp.setRotation(0f);
+                } else {
+                    cuerpoAcTemp.setVisibility(View.VISIBLE);
+                    chevronAcTemp.setRotation(180f);
+                }
+            }
+        });
+        v.addView(conMargen(acordeonTemp, 10));
 
         final LinearLayout cajaFilas = new LinearLayout(this);
         cajaFilas.setOrientation(LinearLayout.VERTICAL);
@@ -8581,6 +8680,493 @@ public class MainActivity extends Activity {
             }
         });
         scroll.requestApplyInsets();
+    }
+
+    // ------------------------------------------------------------------
+    // Domiciliación de Tarjetas (DBF para el banco, 16 campos)
+    // ------------------------------------------------------------------
+
+    /** Pantalla de domiciliación de tarjetas: selecciona trabajadores y genera el DBF. */
+    private void mostrarDomiciliacionTarjetas() {
+        pantalla = 4;
+        acreditacionRapida = false;
+        ajustarTeclado(false);
+        seleccionandoAcreditaciones = false;
+        seleccionAcreditaciones.clear();
+        actualizarNav();
+        contenido.removeAllViews();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        final LinearLayout v = columna();
+
+        v.addView(etiqueta("Domiciliación de Tarjetas", 20, true));
+        v.addView(etiqueta("Selecciona trabajadores y genera el archivo DBF para el banco", 14, false));
+
+        // Card acordeón con instrucciones
+        final LinearLayout acordeon = new LinearLayout(this);
+        acordeon.setOrientation(LinearLayout.VERTICAL);
+        acordeon.setBackground(tarjeta(BARRA, BORDE, 10, 1));
+        final LinearLayout encabezadoAc = new LinearLayout(this);
+        encabezadoAc.setOrientation(LinearLayout.HORIZONTAL);
+        encabezadoAc.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tituloAc = new TextView(this);
+        tituloAc.setText("Instrucciones");
+        tituloAc.setTextSize(13);
+        tituloAc.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloAc.setTextColor(ACENTO);
+        tituloAc.setPadding(dp(14), dp(10), dp(4), dp(10));
+        encabezadoAc.addView(tituloAc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final ImageView chevronAc = new ImageView(this);
+        chevronAc.setImageResource(drawableId("fa_chevron_down"));
+        chevronAc.setPadding(dp(4), dp(10), dp(14), dp(10));
+        encabezadoAc.addView(chevronAc, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        acordeon.addView(encabezadoAc);
+        final TextView cuerpoAc = new TextView(this);
+        cuerpoAc.setText("Selecciona los trabajadores cuyos datos se enviarán al banco para domiciliar "
+                + "sus salarios. Solo se exportan los 5 primeros campos del DBF (CI, nombre y "
+                + "apellidos ajustados); el resto queda vacío para que el banco los complete. "
+                + "Los datos deben cumplir: CI de 11 dígitos con fecha de nacimiento real, "
+                + "nombre y apellidos de 3 o mas caracteres.");
+        cuerpoAc.setTextSize(13);
+        cuerpoAc.setTextColor(TEXTO_SUAVE);
+        cuerpoAc.setLineSpacing(0, 1.35f);
+        cuerpoAc.setPadding(dp(14), 0, dp(14), dp(12));
+        cuerpoAc.setVisibility(View.GONE);
+        acordeon.addView(cuerpoAc);
+        encabezadoAc.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (cuerpoAc.getVisibility() == View.VISIBLE) {
+                    cuerpoAc.setVisibility(View.GONE);
+                    chevronAc.setRotation(0f);
+                } else {
+                    cuerpoAc.setVisibility(View.VISIBLE);
+                    chevronAc.setRotation(180f);
+                }
+            }
+        });
+        v.addView(conMargen(acordeon, 10));
+
+        // Resumen
+        final TextView txtListos = new TextView(this);
+        final TextView txtIncompletos = new TextView(this);
+        final TextView txtConCuenta = new TextView(this);
+        final TextView txtSinCuenta = new TextView(this);
+        final TextView txtTotal = new TextView(this);
+        final TextView txtSeleccionados = new TextView(this);
+
+        LinearLayout filaResumen = new LinearLayout(this);
+        filaResumen.setOrientation(LinearLayout.HORIZONTAL);
+        filaResumen.setWeightSum(4);
+        filaResumen.addView(tarjetaResumenDom("Listos", txtListos, ACENTO),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        filaResumen.addView(tarjetaResumenDom("Incompletos", txtIncompletos, BS_DANGER),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        filaResumen.addView(tarjetaResumenDom("Con cuenta", txtConCuenta, 0xFFC084FC),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        filaResumen.addView(tarjetaResumenDom("Sin cuenta", txtSinCuenta, 0xFFFBBF24),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        v.addView(conMargen(filaResumen, 8));
+
+        final Runnable[] refrescar = new Runnable[1];
+
+        // Búsqueda
+        final EditText buscar = campo("Buscar por CI, nombre, apellido o cuenta", 0, null, busquedaDomiciliacion);
+        buscar.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) {
+                busquedaDomiciliacion = s.toString();
+                refrescar[0].run();
+            }
+        });
+        v.addView(conMargen(buscar, 8));
+
+        // Filtros en dos dropdowns lado a lado
+        LinearLayout filaFiltros = new LinearLayout(this);
+        filaFiltros.setOrientation(LinearLayout.HORIZONTAL);
+        filaFiltros.setWeightSum(2);
+
+        final Spinner spDatos = new Spinner(this);
+        String[] opDatos = new String[]{"Datos: Todos", "Solo listos", "Con inconsistencias"};
+        ArrayAdapter<String> adDatos = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, opDatos);
+        adDatos.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spDatos.setAdapter(adDatos);
+        spDatos.setSelection(filtroDatosDomiciliacion);
+        spDatos.setBackgroundColor(Color.TRANSPARENT);
+        spDatos.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (filtroDatosDomiciliacion != position) {
+                    filtroDatosDomiciliacion = position;
+                    mostrarDomiciliacionTarjetas();
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        LinearLayout contD = new LinearLayout(this);
+        contD.setOrientation(LinearLayout.HORIZONTAL);
+        contD.setGravity(Gravity.CENTER_VERTICAL);
+        contD.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        contD.setPadding(dp(8), 0, dp(4), 0);
+        contD.addView(spDatos, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView flechaD = new ImageView(this);
+        flechaD.setImageResource(drawableId("fa_chevron_down"));
+        flechaD.setPadding(0, 0, dp(4), 0);
+        contD.addView(flechaD, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        LinearLayout.LayoutParams lpD = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        lpD.rightMargin = dp(4);
+        filaFiltros.addView(contD, lpD);
+
+        final Spinner spCuenta = new Spinner(this);
+        String[] opCuenta = new String[]{"Cuenta: Todas", "Con cuenta", "Sin cuenta"};
+        ArrayAdapter<String> adCuenta = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, opCuenta);
+        adCuenta.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spCuenta.setAdapter(adCuenta);
+        spCuenta.setSelection(filtroCuentaDomiciliacion);
+        spCuenta.setBackgroundColor(Color.TRANSPARENT);
+        spCuenta.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (filtroCuentaDomiciliacion != position) {
+                    filtroCuentaDomiciliacion = position;
+                    mostrarDomiciliacionTarjetas();
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        LinearLayout contC = new LinearLayout(this);
+        contC.setOrientation(LinearLayout.HORIZONTAL);
+        contC.setGravity(Gravity.CENTER_VERTICAL);
+        contC.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        contC.setPadding(dp(8), 0, dp(4), 0);
+        contC.addView(spCuenta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView flechaC = new ImageView(this);
+        flechaC.setImageResource(drawableId("fa_chevron_down"));
+        flechaC.setPadding(0, 0, dp(4), 0);
+        contC.addView(flechaC, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        filaFiltros.addView(contC, lpC);
+
+        v.addView(conMargen(filaFiltros, 8));
+
+        // Lista
+        final LinearLayout lista = new LinearLayout(this);
+        lista.setOrientation(LinearLayout.VERTICAL);
+        v.addView(lista);
+
+        // Acciones
+        txtSeleccionados.setText("Seleccionados: 0");
+        txtSeleccionados.setTextSize(13);
+        txtSeleccionados.setTextColor(ACENTO);
+        txtSeleccionados.setPadding(0, dp(8), 0, dp(4));
+        v.addView(txtSeleccionados);
+
+        Button marcarTodos = boton("Marcar todos los visibles", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                String b = busquedaDomiciliacion.trim().toLowerCase();
+                for (Trabajador t : db.listaTrabajadores("")) {
+                    if (!Domiciliacion.validar(t).isEmpty()) continue;
+                    boolean tieneCuenta = t.cuenta != null && !t.cuenta.trim().isEmpty();
+                    if (filtroDatosDomiciliacion == 1) { }
+                    if (filtroDatosDomiciliacion == 2) continue;
+                    if (filtroCuentaDomiciliacion == 1 && !tieneCuenta) continue;
+                    if (filtroCuentaDomiciliacion == 2 && tieneCuenta) continue;
+                    String hay = (t.ci + " " + t.nombre + " " + t.apellido1 + " " + t.apellido2 + " " + (t.cuenta == null ? "" : t.cuenta)).toLowerCase();
+                    if (!b.isEmpty() && !hay.contains(b)) continue;
+                    seleccionDomiciliacion.add(t.id);
+                }
+                refrescar[0].run();
+            }
+        });
+        marcarTodos.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        marcarTodos.setTextColor(Color.WHITE);
+
+        Button quitar = boton("Quitar selección", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                seleccionDomiciliacion.clear();
+                refrescar[0].run();
+            }
+        });
+        quitar.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        quitar.setTextColor(TEXTO_SUAVE);
+        v.addView(conMargen(fila(marcarTodos, quitar), 8));
+
+        Button plantilla = boton("DBF Vacía", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                try {
+                    byte[] dbf = Domiciliacion.generarDbf(new ArrayList<Trabajador>());
+                    String nombre = "domiciliacion_plantilla.dbf";
+                    Exporters.guardar(MainActivity.this, nombre, dbf);
+                    solicitarGuardado(nombre, dbf, "Plantilla DBF vacía de domiciliación");
+                } catch (Exception e) { aviso("Error: " + e.getMessage()); }
+            }
+        });
+        plantilla.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
+        plantilla.setTextColor(ACENTO);
+        plantilla.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_print")), null, null, null);
+
+        Button pdfDom = boton("Reporte PDF", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                List<Trabajador> sel = new ArrayList<Trabajador>();
+                for (Trabajador t : db.listaTrabajadores("")) {
+                    if (seleccionDomiciliacion.contains(t.id)) sel.add(t);
+                }
+                if (sel.isEmpty()) { aviso("Seleccione al menos un trabajador"); return; }
+                try {
+                    byte[] pdf = Exporters.generarFichaTrabajadoresPdf(MainActivity.this, sel,
+                            "Ficha Datos - Domiciliación Trabajadores");
+                    lanzarImpresion(pdf, "domiciliacion_tarjetas.pdf", "Ficha Datos - Domiciliación Trabajadores");
+                } catch (IOException e) { aviso("Error al generar el PDF: " + e.getMessage()); }
+            }
+        });
+        pdfDom.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
+        pdfDom.setTextColor(ACENTO);
+        pdfDom.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_print")), null, null, null);
+
+        Button generar = boton("Generar base de datos (DBF)", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                List<Trabajador> sel = new ArrayList<Trabajador>();
+                for (Trabajador t : db.listaTrabajadores("")) {
+                    if (seleccionDomiciliacion.contains(t.id)) sel.add(t);
+                }
+                if (sel.isEmpty()) { aviso("Seleccione al menos un trabajador"); return; }
+                try {
+                    byte[] dbf = Domiciliacion.generarDbf(sel);
+                    String nombre = "domiciliacion_tarjetas_" + Exporters.sufijoFechaHora() + ".dbf";
+                    Exporters.guardar(MainActivity.this, nombre, dbf);
+                    solicitarGuardado(nombre, dbf,
+                            "DBF de domiciliación de tarjetas (" + sel.size() + " registro(s))");
+                } catch (Exception e) { aviso("Error al generar: " + e.getMessage()); }
+            }
+        });
+        generar.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        generar.setTextColor(Color.WHITE);
+        v.addView(conMargen(fila(plantilla, pdfDom), 10));
+        v.addView(conMargen(generar, 10));
+
+        scroll.addView(v);
+        contenido.addView(scroll);
+
+        refrescar[0] = new Runnable() {
+            @Override public void run() {
+                List<Trabajador> todos = db.listaTrabajadores("");
+                // filtrar
+                String b = busquedaDomiciliacion.trim().toLowerCase();
+                List<Trabajador> filtrados = new ArrayList<Trabajador>();
+                int listos = 0, incompletos = 0, conCuenta = 0, sinCuenta = 0;
+                for (Trabajador t : todos) {
+                    List<String> errs = Domiciliacion.validar(t);
+                    boolean valido = errs.isEmpty();
+                    if (valido) listos++; else incompletos++;
+                    boolean tieneCuenta = t.cuenta != null && !t.cuenta.trim().isEmpty();
+                    if (tieneCuenta) conCuenta++; else sinCuenta++;
+                    // search
+                    String hay = (t.ci + " " + t.nombre + " " + t.apellido1 + " "
+                            + t.apellido2 + " " + (t.cuenta == null ? "" : t.cuenta)).toLowerCase();
+                    if (!b.isEmpty() && !hay.contains(b)) continue;
+                    // datos filter
+                    if (filtroDatosDomiciliacion == 1 && !valido) continue;
+                    if (filtroDatosDomiciliacion == 2 && valido) continue;
+                    // cuenta filter
+                    if (filtroCuentaDomiciliacion == 1 && !tieneCuenta) continue;
+                    if (filtroCuentaDomiciliacion == 2 && tieneCuenta) continue;
+                    filtrados.add(t);
+                }
+                // sort by apellido, nombre
+                java.util.Collections.sort(filtrados, new java.util.Comparator<Trabajador>() {
+                    @Override public int compare(Trabajador a, Trabajador b) {
+                        int c = (a.apellido1 == null ? "" : a.apellido1).compareToIgnoreCase(b.apellido1 == null ? "" : b.apellido1);
+                        if (c != 0) return c;
+                        c = (a.nombre == null ? "" : a.nombre).compareToIgnoreCase(b.nombre == null ? "" : b.nombre);
+                        return c;
+                    }
+                });
+                txtListos.setText(String.valueOf(listos));
+                txtIncompletos.setText(String.valueOf(incompletos));
+                txtConCuenta.setText(String.valueOf(conCuenta));
+                txtSinCuenta.setText(String.valueOf(sinCuenta));
+                txtTotal.setText("Total: " + todos.size());
+                txtSeleccionados.setText("Seleccionados: " + seleccionDomiciliacion.size());
+
+                lista.removeAllViews();
+                for (Trabajador t : filtrados) {
+                    final Trabajador tt = t;
+                    List<String> errs = Domiciliacion.validar(t);
+                    boolean valido = errs.isEmpty();
+                    boolean sel = seleccionDomiciliacion.contains(t.id);
+
+                    final LinearLayout card = new LinearLayout(MainActivity.this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setBackground(tarjeta(sel ? ACENTO_INVERSO : PANEL, sel ? 0 : BORDE, 10, sel ? 0 : 1));
+                    card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lpCard.bottomMargin = dp(8);
+                    card.setLayoutParams(lpCard);
+
+                    LinearLayout filaTop = new LinearLayout(MainActivity.this);
+                    filaTop.setOrientation(LinearLayout.HORIZONTAL);
+                    filaTop.setGravity(Gravity.CENTER_VERTICAL);
+                    CheckBox chk = new CheckBox(MainActivity.this);
+                    chk.setChecked(sel);
+                    chk.setEnabled(valido);
+                    chk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                        @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                            if (isChecked) seleccionDomiciliacion.add(tt.id);
+                            else seleccionDomiciliacion.remove(tt.id);
+                            card.setBackground(tarjeta(isChecked ? ACENTO_INVERSO : PANEL,
+                                    isChecked ? 0 : BORDE, 10, isChecked ? 0 : 1));
+                            txtSeleccionados.setText("Seleccionados: " + seleccionDomiciliacion.size());
+                        }
+                    });
+                    filaTop.addView(chk, new LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    TextView nombre = new TextView(MainActivity.this);
+                    nombre.setText((t.nombre == null ? "" : t.nombre) + " "
+                            + (t.apellido1 == null ? "" : t.apellido1) + " "
+                            + (t.apellido2 == null ? "" : t.apellido2));
+                    nombre.setTextSize(14);
+                    nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+                    nombre.setTextColor(valido ? TEXTO : TEXTO_SUAVE);
+                    filaTop.addView(nombre, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    TextView badge = new TextView(MainActivity.this);
+                    badge.setText(valido ? "Listo" : "Incompleto");
+                    badge.setTextSize(10);
+                    badge.setTypeface(null, android.graphics.Typeface.BOLD);
+                    badge.setTextColor(Color.WHITE);
+                    badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                    badge.setBackground(tarjeta(valido ? ACENTO : BS_DANGER, 0, 12, 0));
+                    filaTop.addView(badge);
+                    card.addView(filaTop);
+
+                    TextView ci = new TextView(MainActivity.this);
+                    ci.setText("CI: " + (t.ci == null ? "" : t.ci));
+                    ci.setTextSize(12);
+                    ci.setTextColor(TEXTO_SUAVE);
+                    ci.setPadding(dp(32), dp(2), 0, 0);
+                    card.addView(ci);
+
+                    // DBF preview
+                    try {
+                        Domiciliacion.Registro reg = Domiciliacion.preparar(t);
+                        TextView dbf = new TextView(MainActivity.this);
+                        dbf.setText("DBF · NOMBRE: " + reg.valores[1] + "  ·  NOMB_APELL: " + reg.valores[4]);
+                        dbf.setTextSize(11);
+                        dbf.setTypeface(android.graphics.Typeface.MONOSPACE);
+                        dbf.setTextColor(0xFF34D399);
+                        dbf.setPadding(dp(32), dp(2), 0, dp(4));
+                        card.addView(dbf);
+                    } catch (Exception ignored) { }
+
+                    if (!valido) {
+                        TextView err = new TextView(MainActivity.this);
+                        err.setText("• " + TextUtils.join(" · ", errs));
+                        err.setTextSize(11);
+                        err.setTextColor(0xFFF87171);
+                        err.setPadding(dp(32), dp(2), 0, 0);
+                        card.addView(err);
+                    }
+
+                    // tap card to show full DBF detail
+                    card.setOnClickListener(new View.OnClickListener() {
+                        @Override public void onClick(View view) {
+                            mostrarDetalleDbf(tt);
+                        }
+                    });
+
+                    lista.addView(card);
+                }
+                if (filtrados.isEmpty()) {
+                    TextView vacio = new TextView(MainActivity.this);
+                    vacio.setText("Sin resultados con los filtros aplicados.");
+                    vacio.setTextSize(13);
+                    vacio.setTextColor(TEXTO_SUAVE);
+                    vacio.setGravity(Gravity.CENTER);
+                    vacio.setPadding(0, dp(20), 0, dp(20));
+                    lista.addView(vacio);
+                }
+            }
+        };
+        refrescar[0].run();
+    }
+
+    private LinearLayout tarjetaResumenDom(String titulo, TextView valor, int color) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(tarjeta(PANEL, BORDE, 8, 1));
+        c.setPadding(dp(8), dp(6), dp(8), dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        lp.rightMargin = dp(4);
+        c.setLayoutParams(lp);
+        TextView t = new TextView(this);
+        t.setText(titulo);
+        t.setTextSize(10);
+        t.setTextColor(TEXTO_SUAVE);
+        c.addView(t);
+        valor.setTextSize(18);
+        valor.setTypeface(null, android.graphics.Typeface.BOLD);
+        valor.setTextColor(color);
+        c.addView(valor);
+        return c;
+    }
+
+    private Button botonFiltroDom(String texto, boolean activo) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setTextSize(11);
+        b.setAllCaps(false);
+        b.setBackground(tarjeta(activo ? ACENTO_INVERSO : BARRA, activo ? 0 : BORDE, 8, activo ? 0 : 1));
+        b.setTextColor(activo ? Color.WHITE : TEXTO_SUAVE);
+        b.setPadding(dp(4), dp(6), dp(4), dp(6));
+        return b;
+    }
+
+    /** Muestra el detalle completo del registro DBF de un trabajador. */
+    private void mostrarDetalleDbf(Trabajador t) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        LinearLayout caja = cajaOpciones("DBF DOMICILIACIÓN", "Registro del trabajador",
+                (t.nombre == null ? "" : t.nombre) + " " + (t.apellido1 == null ? "" : t.apellido1)
+                        + " " + (t.apellido2 == null ? "" : t.apellido2),
+                ACENTO, "fa_credit_card");
+        Domiciliacion.Registro reg = Domiciliacion.preparar(t);
+        for (int i = 0; i < Domiciliacion.CAMPOS.length; i++) {
+            LinearLayout fila = new LinearLayout(this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            fila.setPadding(0, dp(2), 0, dp(2));
+            TextView k = new TextView(this);
+            k.setText(Domiciliacion.CAMPOS[i] + " (" + Domiciliacion.ANCHOS[i] + ")");
+            k.setTextSize(11);
+            k.setTypeface(android.graphics.Typeface.MONOSPACE);
+            k.setTextColor(TEXTO_SUAVE);
+            k.setLayoutParams(new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView val = new TextView(this);
+            val.setText("\"" + reg.valores[i] + "\"");
+            val.setTextSize(11);
+            val.setTypeface(android.graphics.Typeface.MONOSPACE);
+            val.setTextColor(0xFF34D399);
+            fila.addView(k);
+            fila.addView(val);
+            caja.addView(fila);
+        }
+        List<String> errs = Domiciliacion.validar(t);
+        if (!errs.isEmpty()) {
+            TextView e = new TextView(this);
+            e.setText("Inconsistencias: " + TextUtils.join(" · ", errs));
+            e.setTextSize(12);
+            e.setTextColor(0xFFF87171);
+            e.setPadding(0, dp(8), 0, 0);
+            caja.addView(e);
+        }
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("Cerrar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
     }
 
     /** Pinta las filas editables de la acreditación temporal y recalcula el total. */
@@ -10424,7 +11010,6 @@ public class MainActivity extends Activity {
             }
             pendienteDatos = null;
             pendienteNombre = null;
-            mostrarExportar();
         }
     }
 
@@ -10539,11 +11124,13 @@ public class MainActivity extends Activity {
             if (salida != null) {
                 try { salida.close(); } catch (IOException ignorado) { }
             }
-            pendienteDatos = null;
+                        pendienteDatos = null;
             pendienteNombre = null;
-            mostrarExportar();
         }
     }
+
+
+
 
     /**
      * Si el nombre ya existe, devuelve base_1.ext, base_2.ext... usando siempre
