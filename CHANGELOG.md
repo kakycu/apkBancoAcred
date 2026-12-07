@@ -1,5 +1,19 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 36 (v1.0.5-b36)
+
+- **Domiciliación de Tarjetas**: opción nueva en el menú lateral, justo debajo de **Acreditación temporal (Pagos y Transferencias)**, para enviar al banco los datos de los trabajadores cuyos salarios se domiciliarán en tarjeta. Trabaja sobre las fichas de **TRABAJADORES** y no modifica la base de datos.
+- **Selección sobre el listado**: buscador por CI, nombre, apellido o cuenta; dos desplegables con chevron (**Datos**: todos, solo listos, con inconsistencias; **Cuenta**: todas, con cuenta, sin cuenta); filas marcadas en el color de acento; **Marcar todos los visibles**, que respeta el buscador y los filtros, y **Quitar selección**. Las tarjetas **Listos**, **Incompletos**, **Con cuenta** y **Sin cuenta** resumen el listado y, al tocar una fila, se abre el detalle de los 16 campos del DBF.
+- **Validación**: solo se consideran listos los trabajadores con CI de 11 dígitos y fecha de nacimiento real, y nombre y apellidos de 3 o más caracteres; las instrucciones de la pantalla se pliegan en un acordeón con chevron.
+- **DBF Vacía**: genera la plantilla `domiciliacion_plantilla.dbf` con los 16 campos y sin registros, para que el banco la complete.
+- **Generar base de datos (DBF)**: crea la DBF de los trabajadores seleccionados en Windows-1252; solo llena los 5 primeros campos (CI, nombre y apellidos ajustados) y deja vacío el resto, con la fecha y la hora en el nombre del archivo.
+- **Reporte PDF**: imprime la ficha de los seleccionados con el título **Ficha Datos - Domiciliación Trabajadores**.
+- **Retorno a EXPORTAR**: al guardar una DBF, incluida la vacía, la aplicación vuelve a la pestaña **EXPORTAR** en lugar de quedarse en la pantalla actual.
+- **Centro de ayuda al día**: tres artículos nuevos de **Domiciliación de Tarjetas** en **Funciones del sistema** (qué es y cómo abrirla; cómo seleccionar y validar; cómo exportar la DBF, la plantilla y el PDF) y mención de la opción en «¿Dónde encuentro las diferentes opciones?».
+- **Acordeón en Acreditación temporal**: sus instrucciones usan el mismo acordeón con chevron que las de Domiciliación.
+- **Cambio de tema sin interrupciones**: al cambiar entre **Oscuro** y **Azul** la aplicación conserva la pantalla activa, la selección y los filtros, y no repite la comprobación de actualizaciones.
+- Incluye todo lo de **b35**: acceso directo en la pantalla de inicio y portada de tarjetas.
+
 ## 1.0.5 — compilación 35 (v1.0.5-b35)
 
 - **Acceso directo en la pantalla de inicio**: al entrar por primera vez, la app ofrece crear un acceso directo con los botones **Crear** y **Ahora no**. Al pulsar **Crear**, el sistema muestra su confirmación y el acceso queda como un icono más en la pantalla de inicio (Android 8 o superior).

@@ -1,3 +1,19 @@
+## BancoAcred 1.0.5 (b36)
+
+El número **b36** indica la trigésima sexta compilación dentro de la versión 1.0.5.
+
+- **Domiciliación de Tarjetas**: nueva opción en el menú lateral, debajo de **Acreditación temporal (Pagos y Transferencias)**, para enviar al banco los datos de los trabajadores cuyos salarios se domiciliarán en tarjeta.
+- **Elegir a quién exportar**: busque por CI, nombre, apellido o cuenta y filtre con los desplegables **Datos** y **Cuenta**. Las filas marcadas toman el color de acento; **Marcar todos los visibles** respeta el buscador y los filtros, y **Quitar selección** los desmarca. Arriba, las tarjetas **Listos**, **Incompletos**, **Con cuenta** y **Sin cuenta** resumen el listado, y tocar una fila muestra los 16 campos del DBF.
+- **Datos revisados antes de exportar**: el carné debe tener 11 dígitos con una fecha de nacimiento real, y el nombre y los apellidos, 3 o más caracteres. Las instrucciones se pliegan con la flecha para no ocupar espacio.
+- **DBF Vacía**: genera la plantilla `domiciliacion_plantilla.dbf` con los 16 campos y sin registros, lista para completar.
+- **Generar base de datos (DBF)**: crea el archivo con los trabajadores seleccionados; solo se llenan el carné, el nombre y los apellidos ajustados, y el resto de los campos queda vacío para que el banco lo complete.
+- **Reporte PDF**: la ficha de los seleccionados se imprime con el título **Ficha Datos - Domiciliación Trabajadores**.
+- **Vuelta a EXPORTAR**: al guardar la DBF, también la vacía, la aplicación regresa sola a la pestaña **EXPORTAR**.
+- **Ayuda actualizada**: en **Funciones del sistema** hay tres respuestas nuevas de **Domiciliación de Tarjetas**, y el listado del menú lateral ya la menciona.
+- **Instrucciones desplegables también en Acreditación temporal**: se pliegan con la misma flecha que las de Domiciliación.
+- **Cambiar de tema sin perder el trabajo**: al pasar de **Oscuro** a **Azul** se mantiene la pantalla, la selección y los filtros, y no se vuelve a comprobar si hay actualizaciones.
+- Incluye todo lo de **b35**: acceso directo en la pantalla de inicio y portada de tarjetas.
+
 ## BancoAcred 1.0.5 (b35)
 
 El número **b35** indica la trigésima quinta compilación dentro de la versión 1.0.5.
