@@ -414,13 +414,24 @@ public class MainActivity extends Activity {
         if (contenido == null) return;
         if (!chequeoAlEntrarHecho) {
             chequeoAlEntrarHecho = true;
-            // Pequeña espera para que la ventana esté lista y el diálogo pueda mostrarse.
-            contenido.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (!isFinishing() && !isDestroyed()) comprobarActualizacionAlEntrar();
-                }
-            }, 800);
-        } else if (System.currentTimeMillis() - ultimaConsultaMs
+            if (AccesoDirecto.debePreguntar(this)) {
+                // Primera entrada: se pide el acceso directo antes de comprobar
+                // actualizaciones, para que los dos modales no se pisen.
+                contenido.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!isFinishing() && !isDestroyed()) mostrarDialogoAccesoDirecto();
+                    }
+                }, 600);
+            } else {
+                // Pequeña espera para que la ventana esté lista y el diálogo pueda mostrarse.
+                contenido.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!isFinishing() && !isDestroyed()) comprobarActualizacionAlEntrar();
+                    }
+                }, 800);
+            }
+        } else if (ultimaConsultaMs > 0
+                && System.currentTimeMillis() - ultimaConsultaMs
                 > 6L * 60L * 60L * 1000L) {
             // Sesiones muy largas: se vuelve a comprobar cada 6 horas.
             comprobarActualizacion();
@@ -2518,6 +2529,83 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    /** Acción del menú lateral para volver a pedir el acceso directo. */
+    private void crearAccesoDirectoDesdeMenu() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            aviso("Disponible en Android 8 o superior");
+        } else if (!AccesoDirecto.disponible(this)) {
+            aviso("Tu launcher no permite crear accesos directos");
+        } else if (!AccesoDirecto.pedir(this)) {
+            aviso("No se pudo crear el acceso directo");
+        }
+    }
+
+    /** Primer arranque: ofrece crear el acceso directo en la pantalla de inicio. */
+    private void mostrarDialogoAccesoDirecto() {
+        if (isFinishing() || isDestroyed()) return;
+        AccesoDirecto.marcarPreguntado(this);
+
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        LinearLayout caja = tarjetaDialogo();
+        caja.addView(circuloIcono("fa_house", ACENTO, true), marcoParams());
+        caja.addView(tituloDialogo("Acceso directo"), tituloParams());
+
+        TextView texto = new TextView(this);
+        texto.setText("Crea un acceso directo en la pantalla de inicio para abrir Visiones BancoAcred con un solo toque.");
+        texto.setTextSize(14);
+        texto.setTextColor(TEXTO_SUAVE);
+        texto.setGravity(Gravity.CENTER);
+        texto.setLineSpacing(dp(3), 1f);
+        caja.addView(texto, subParams());
+
+        LinearLayout fila = new LinearLayout(this);
+        fila.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpFila = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpFila.topMargin = dp(20);
+
+        Button ahoraNo = botonDialogo("Ahora no", 0, 0, false);
+        ahoraNo.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                continuarChequeoAlEntrar();
+            }
+        });
+        LinearLayout.LayoutParams lpNo = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        lpNo.rightMargin = dp(6);
+        fila.addView(ahoraNo, lpNo);
+
+        Button crear = botonDialogo("Crear", ACENTO, ACENTO_SUAVE, true);
+        crear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                if (!AccesoDirecto.pedir(MainActivity.this)) {
+                    aviso("El launcher no permite crear accesos directos");
+                }
+                continuarChequeoAlEntrar();
+            }
+        });
+        LinearLayout.LayoutParams lpSi = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        lpSi.leftMargin = dp(6);
+        fila.addView(crear, lpSi);
+
+        caja.addView(fila, lpFila);
+        mostrarDialogo(dialog, caja);
+    }
+
+    /** Tras resolver el acceso directo, continúa con la comprobación automática. */
+    private void continuarChequeoAlEntrar() {
+        if (contenido == null || isFinishing() || isDestroyed()) return;
+        contenido.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!isFinishing() && !isDestroyed()) comprobarActualizacionAlEntrar();
+            }
+        }, 600);
+    }
+
     private void mostrarDialogo(final Dialog dialog, final View caja) {
         dialog.setContentView(caja);
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
@@ -2724,6 +2812,9 @@ public class MainActivity extends Activity {
         agregarSliderTema(lista, cerrar);
 
         lista.addView(separadorMenu());
+        agregarItemMenu(lista, cerrar, "Crear acceso directo", "fa_house", 0, new Runnable() {
+            @Override public void run() { crearAccesoDirectoDesdeMenu(); }
+        }, false, null);
         agregarItemMenu(lista, cerrar, "Ayuda", "fa_circle_question", 0, new Runnable() {
             @Override public void run() { mostrarAyuda(); }
         }, false, null);

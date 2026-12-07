@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 35 (v1.0.5-b35)
+
+- **Acceso directo en la pantalla de inicio**: al entrar por primera vez, la app ofrece crear un acceso directo con los botones **Crear** y **Ahora no**. Al pulsar **Crear**, el sistema muestra su confirmación y el acceso queda como un icono más en la pantalla de inicio (Android 8 o superior).
+- **Repetir desde el menú lateral**: la opción **Crear acceso directo** permite volver a pedirlo si se rechazó o si se borró el icono.
+- **Nueva portada de presentación**: la pantalla inicial usa la tarjeta de Visiones BancoAcred a tamaño completo, con ancho y alto adaptados a pantallas verticales y horizontales.
+- **Primer arranque más ordenado**: el aviso del acceso directo se muestra antes de la comprobación automática de actualizaciones, para que ambos diálogos no se superpongan.
+- Incluye todo lo de **b34**: aviso de versión antigua, foto del autor a pantalla completa y comprobación automática al entrar.
+
 ## 1.0.5 — compilación 34 (v1.0.5-b34)
 
 - **Aviso claro al intentar instalar una versión antigua**: si el APK descargado es anterior a la versión instalada (por ejemplo, una compilación de prueba más nueva), la app lo explica en lugar de abrir el instalador y terminar en **No se instaló**.

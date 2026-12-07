@@ -50,7 +50,11 @@ public class PortadaActivity extends Activity {
 
         ImageView icono = new ImageView(this);
         // Arte original completo: el icono del launcher está recortado a cuadrado.
-        int idIcono = getResources().getIdentifier("portada_icono", "drawable", getPackageName());
+        // Se prefiere la tarjeta de presentación si está disponible.
+        int idIcono = getResources().getIdentifier("portada_tarjetas", "drawable", getPackageName());
+        if (idIcono == 0) {
+            idIcono = getResources().getIdentifier("portada_icono", "drawable", getPackageName());
+        }
         if (idIcono == 0) {
             idIcono = getResources().getIdentifier("ic_launcher", "mipmap", getPackageName());
         }
@@ -61,10 +65,20 @@ public class PortadaActivity extends Activity {
             arte = icono.getDrawable();
         }
         if (arte != null && arte.getIntrinsicWidth() > 0) {
-            // Alto calculado de la proporción real: nunca se corta ninguna línea del arte.
-            int ancho = 170 * dp;
+            // Ancho fluido: la tarjeta se ve grande sin cortarse en pantallas
+            // estrechas ni empujar el texto fuera en horizontal.
+            int anchoPantalla = getResources().getDisplayMetrics().widthPixels;
+            int altoPantalla = getResources().getDisplayMetrics().heightPixels;
+            boolean horizontal = anchoPantalla > altoPantalla;
+            int ancho = Math.min(horizontal ? 340 * dp : 280 * dp, anchoPantalla - 64 * dp);
             int alto = Math.round(ancho * (float) arte.getIntrinsicHeight()
                     / arte.getIntrinsicWidth());
+            int altoMax = Math.round(altoPantalla * (horizontal ? 0.50f : 0.42f));
+            if (alto > altoMax) {
+                alto = altoMax;
+                ancho = Math.round(alto * arte.getIntrinsicWidth()
+                        / (float) arte.getIntrinsicHeight());
+            }
             raiz.addView(icono, new LinearLayout.LayoutParams(ancho, alto));
         }
 

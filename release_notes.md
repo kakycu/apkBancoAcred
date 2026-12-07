@@ -1,3 +1,13 @@
+## BancoAcred 1.0.5 (b35)
+
+El número **b35** indica la trigésima quinta compilación dentro de la versión 1.0.5.
+
+- **Acceso directo en la pantalla de inicio**: al entrar por primera vez, la app ofrece crear un acceso directo con los botones **Crear** y **Ahora no**. Al pulsar **Crear**, el sistema muestra su confirmación y el acceso queda como un icono más en la pantalla de inicio (Android 8 o superior).
+- **Repetir desde el menú**: la opción **Crear acceso directo** del menú lateral permite volver a pedirlo si se rechazó o si se borró el icono.
+- **Nueva portada de presentación**: la pantalla inicial muestra la tarjeta de Visiones BancoAcred a tamaño completo, adaptada a pantallas verticales y horizontales.
+- **Primer arranque más ordenado**: el aviso del acceso directo aparece antes de la comprobación de actualizaciones, para que los diálogos no se superpongan.
+- Incluye todo lo de **b34**: aviso de versión antigua, foto del autor a pantalla completa y comprobación automática al entrar.
+
 ## BancoAcred 1.0.5 (b34)
 
 El número **b34** indica la trigésima cuarta compilación dentro de la versión 1.0.5.
