@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 37 (v1.0.5-b37)
+
+- **Iconos en el modal de Acceso Directo**: los botones **Ahora no** y **Crear** llevan icono, igual que el resto de los botones de la app (**X** y signo **más**).
+- **Ventana de los modales**: el modal se abre con su tamaño final desde el primer momento, para que los toques caigan justo sobre los botones que se ven.
+- Incluye todo lo de **b36**: Domiciliación de Tarjetas, selección de trabajadores y exportación de DBF y PDF.
+
 ## 1.0.5 — compilación 36 (v1.0.5-b36)
 
 - **Domiciliación de Tarjetas**: opción nueva en el menú lateral, justo debajo de **Acreditación temporal (Pagos y Transferencias)**, para enviar al banco los datos de los trabajadores cuyos salarios se domiciliarán en tarjeta. Trabaja sobre las fichas de **TRABAJADORES** y no modifica la base de datos.

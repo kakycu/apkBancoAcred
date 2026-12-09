@@ -2562,6 +2562,11 @@ public class MainActivity extends Activity {
     }
 
     private Button botonDialogo(String texto, int inicio, int fin, boolean relleno) {
+        return botonDialogo(texto, inicio, fin, relleno, null);
+    }
+
+    private Button botonDialogo(String texto, int inicio, int fin, boolean relleno,
+                                String nombreIcono) {
         Button b = new Button(this);
         b.setText(texto);
         b.setAllCaps(false);
@@ -2582,6 +2587,14 @@ public class MainActivity extends Activity {
                     android.util.TypedValue.COMPLEX_UNIT_SP);
         }
         b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        int idIcono = nombreIcono == null ? 0 : drawableId(nombreIcono);
+        if (idIcono != 0) {
+            Drawable icono = getDrawable(idIcono).mutate();
+            icono.setColorFilter(relleno ? Color.WHITE : 0xFFD0D0DC, PorterDuff.Mode.SRC_IN);
+            icono.setBounds(0, 0, dp(15), dp(15));
+            b.setCompoundDrawables(icono, null, null, null);
+            b.setCompoundDrawablePadding(dp(7));
+        }
         if (relleno) {
             GradientDrawable fondo = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR, new int[]{inicio, fin});
@@ -2637,7 +2650,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lpFila.topMargin = dp(20);
 
-        Button ahoraNo = botonDialogo("Ahora no", 0, 0, false);
+        Button ahoraNo = botonDialogo("Ahora no", 0, 0, false, "fa_xmark");
         ahoraNo.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
@@ -2648,7 +2661,7 @@ public class MainActivity extends Activity {
         lpNo.rightMargin = dp(6);
         fila.addView(ahoraNo, lpNo);
 
-        Button crear = botonDialogo("Crear", ACENTO, ACENTO_SUAVE, true);
+        Button crear = botonDialogo("Crear", ACENTO, ACENTO_SUAVE, true, "fa_plus");
         crear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
@@ -6495,28 +6508,30 @@ public class MainActivity extends Activity {
     private void mostrarModal(final Dialog dialog, View contenidoModal, int anchoDp) {
         ScrollView scroller = new ScrollView(this);
         scroller.setBackgroundColor(Color.TRANSPARENT);
+        scroller.setFillViewport(false);
         scroller.addView(contenidoModal, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         dialog.setContentView(scroller);
 
-        final int ancho = Math.min(dp(anchoDp),
-                getResources().getDisplayMetrics().widthPixels - dp(24));
+        final android.util.DisplayMetrics medidas = getResources().getDisplayMetrics();
+        final int ancho = Math.min(dp(anchoDp), medidas.widthPixels - dp(24));
+        final int altoMaximo = medidas.heightPixels - dp(48);
+        // Se mide antes de mostrar: la ventana nace con su tamaño final, así el
+        // área que recibe los toques coincide con la tarjeta que se ve.
+        scroller.measure(android.view.View.MeasureSpec.makeMeasureSpec(ancho,
+                        android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(altoMaximo,
+                        android.view.View.MeasureSpec.AT_MOST));
+        final int alto = Math.min(scroller.getMeasuredHeight(), altoMaximo);
+
         final Window ventana = dialog.getWindow();
         if (ventana != null) {
             ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             ventana.setGravity(Gravity.CENTER);
             ventana.setDimAmount(0.65f);
-            ventana.setLayout(ancho, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ventana.setLayout(ancho, alto > 0 ? alto : ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialog.show();
-        scroller.post(new Runnable() {
-            @Override public void run() {
-                if (ventana == null) return;
-                int maximo = getResources().getDisplayMetrics().heightPixels - dp(32);
-                int deseado = contenidoModal.getHeight() + dp(4);
-                ventana.setLayout(ancho, Math.min(deseado, maximo));
-            }
-        });
     }
 
     /**
