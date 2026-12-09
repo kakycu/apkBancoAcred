@@ -7324,16 +7324,16 @@ public class MainActivity extends Activity {
     }
 
     /** Modal de duplicados: tarjeta propia, sin AlertDialog nativo. */
-    private void avisoModal(String titulo, String mensaje) {
+    private void avisoModal(String titulo, CharSequence mensaje) {
         avisoModal("AVISO DE DUPLICADO", titulo, mensaje);
     }
 
     /** Modal propio de aviso, con etiqueta configurable. */
-    private void avisoModal(String etiquetaAviso, String titulo, String mensaje) {
+    private void avisoModal(String etiquetaAviso, String titulo, CharSequence mensaje) {
         avisoModal(etiquetaAviso, titulo, mensaje, BS_DANGER, "fa_xmark");
     }
 
-    private void avisoModal(String etiquetaAviso, String titulo, String mensaje,
+    private void avisoModal(String etiquetaAviso, String titulo, CharSequence mensaje,
                             int color, String nombreIcono) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(true);
@@ -7504,12 +7504,12 @@ public class MainActivity extends Activity {
         mostrarModal(dialog, caja, 380);
     }
 
-    private void confirmarEliminar(String titulo, String mensaje, final Runnable accion) {
+    private void confirmarEliminar(String titulo, CharSequence mensaje, final Runnable accion) {
         confirmarEliminar(titulo, mensaje, "Eliminar", accion);
     }
 
     /** Modal de sí/no con el lenguaje visual de la app (no destructivo). */
-    private void preguntar(String etiqueta, String titulo, String mensaje,
+    private void preguntar(String etiqueta, String titulo, CharSequence mensaje,
                            String textoSi, final Runnable alSi) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(true);
@@ -7561,14 +7561,32 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Compone un texto con tramos alternos: los impares (1, 3, 5...) salen en negrita.
+     * Se usa para resaltar los nombres de los trabajadores dentro de los modales.
+     */
+    private CharSequence conNegrita(Object... tramos) {
+        SpannableStringBuilder texto = new SpannableStringBuilder();
+        for (int i = 0; i < tramos.length; i++) {
+            int inicio = texto.length();
+            texto.append(String.valueOf(tramos[i]));
+            if (i % 2 == 1) {
+                texto.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), inicio,
+                        texto.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return texto;
+    }
+
+    /**
      * Aviso al acreditar a un trabajador cuya ficha no tiene cuenta bancaria:
      * ofrece ir a su edición para escribir el número de cuenta.
      */
     private void confirmarCuentaPendiente(final Trabajador t) {
-        preguntar("CUENTA BANCARIA PENDIENTE", "Trabajador sin cuenta asignada",
-                "El trabajador " + t.nombreCompleto() + " no tiene cuenta asignada en la "
-                        + "base de datos de trabajadores. ¿Desea editar para implementar la "
-                        + "entrada del número de la cuenta?",
+        preguntar("CUENTA BANCARIA PENDIENTE", "Trabajador sin cuenta asociada",
+                conNegrita("El trabajador ", t.nombreCompleto(),
+                        " no tiene cuenta asignada en la base de datos de trabajadores. "
+                                + "¿Desea editar para implementar la entrada del número de la "
+                                + "cuenta?"),
                 "SÍ, editar", new Runnable() {
                     @Override public void run() {
                         pantalla = 0;
@@ -7580,26 +7598,111 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * Aviso al acreditar trabajadores sin cuenta: si falta uno, se nombra a ese; si
+     * faltan varios, se enumeran todos en una lista con desplazamiento y con cada
+     * nombre en negrita.
+     */
+    private void confirmarCuentasPendientes(final List<Trabajador> pendientes) {
+        if (pendientes.size() == 1) {
+            confirmarCuentaPendiente(pendientes.get(0));
+            return;
+        }
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+        caja.setPadding(dp(20), dp(20), dp(20), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(ACENTO);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        TextView etiquetaVista = new TextView(this);
+        etiquetaVista.setText("CUENTA BANCARIA PENDIENTE");
+        etiquetaVista.setTextSize(11);
+        etiquetaVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiquetaVista.setTextColor(ACENTO);
+        etiquetaVista.setPadding(0, dp(12), 0, 0);
+        caja.addView(etiquetaVista);
+
+        TextView tituloVista = new TextView(this);
+        tituloVista.setText("Trabajador sin cuenta asociada");
+        tituloVista.setTextSize(19);
+        tituloVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloVista.setTextColor(TEXTO);
+        caja.addView(tituloVista);
+
+        TextView mensajeVista = new TextView(this);
+        mensajeVista.setText(conNegrita("Estos ", String.valueOf(pendientes.size()),
+                " trabajadores tienen importe y no tienen cuenta asignada en la base de "
+                        + "datos de trabajadores. Complete la cuenta de cada uno antes de "
+                        + "guardar la acreditación:"));
+        mensajeVista.setTextSize(15);
+        mensajeVista.setTextColor(TEXTO_SUAVE);
+        mensajeVista.setPadding(0, dp(14), 0, dp(8));
+        caja.addView(mensajeVista);
+
+        LinearLayout columna = new LinearLayout(this);
+        columna.setOrientation(LinearLayout.VERTICAL);
+        for (Trabajador p : pendientes) {
+            TextView nombre = new TextView(this);
+            nombre.setText("•  " + p.nombreCompleto());
+            nombre.setTextSize(15);
+            nombre.setTypeface(null, android.graphics.Typeface.BOLD);
+            nombre.setTextColor(TEXTO);
+            nombre.setPadding(0, dp(5), 0, dp(5));
+            columna.addView(nombre);
+        }
+
+        ScrollView lista = new ScrollView(this);
+        lista.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        lista.setPadding(dp(10), dp(6), dp(10), dp(6));
+        lista.addView(columna, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Con pocos nombres la lista se ajusta; con muchos se detiene y se desplaza.
+        caja.addView(lista, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.min(dp(220), dp(20) + dp(30) * pendientes.size())));
+
+        Button si = boton("SÍ, editarlos", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                pantalla = 0;
+                campoBusqueda = null;
+                filtroCuentaTrabajadores = 3;   // solo los que no tienen cuenta
+                actualizarNav();
+                mostrarTrabajadores();
+            }
+        });
+        Button no = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        LinearLayout botones = fila(si, no);
+        LinearLayout.LayoutParams lpBotones = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpBotones.topMargin = dp(14);
+        caja.addView(botones, lpBotones);
+
+        mostrarModal(dialog, caja, 420);
+    }
+
+    /**
      * No se permite exportar mientras haya trabajadores acreditados sin cuenta
-     * bancaria: sin ese dato la acreditación salarial no es efectiva.
+     * bancaria: sin ese dato la acreditación salarial no es efectiva. Usa el mismo
+     * aviso que al acreditar, con la lista de todos los que faltan.
      */
     private boolean exportacionAcreditacionesPermitida() {
         List<Trabajador> pendientes = db.listaTrabajadores("", "sin", "con", null);
         if (pendientes.isEmpty()) return true;
-        String detalle = pendientes.size() == 1
-                ? pendientes.get(0).nombreCompleto()
-                : pendientes.size() + " trabajadores acreditados";
-        avisoModal("EXPORTACIÓN BLOQUEADA", "Faltan cuentas bancarias",
-                "Aún existen trabajadores que se han acreditado y les falta el campo "
-                        + "fundamental de cuenta bancaria para que la acreditación salarial "
-                        + "sea efectiva (" + detalle + "). Complete la cuenta de todos los "
-                        + "trabajadores antes de exportar.",
-                BS_DANGER, "fa_triangle_exclamation");
+        confirmarCuentasPendientes(pendientes);
         return false;
     }
 
     /** Modal de borrado con tarjeta propia, mismo lenguaje visual que el de salida. */
-    private void confirmarEliminar(String titulo, String mensaje, String etiquetaConfirmar,
+    private void confirmarEliminar(String titulo, CharSequence mensaje, String etiquetaConfirmar,
                                    final Runnable accion) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(true);
@@ -7669,17 +7772,17 @@ public class MainActivity extends Activity {
     /** Confirmación de borrado de trabajador, avisando si tiene acreditaciones ligadas. */
     private void confirmarEliminarTrabajador(final Trabajador t) {
         final List<Acreditacion> vinculadas = db.acreditacionesDeTrabajador(t.id, t.ci);
-        String mensaje;
+        CharSequence mensaje;
         String etiqueta = "Eliminar";
 
         if (vinculadas.isEmpty()) {
-            mensaje = "¿Está seguro de que desea eliminar a: " + t.nombreCompleto()
-                    + "? Esta acción no se puede deshacer.";
+            mensaje = conNegrita("¿Está seguro de que desea eliminar a: ", t.nombreCompleto(),
+                    "? Esta acción no se puede deshacer.");
         } else {
             etiqueta = "SÍ, eliminar";
-            mensaje = "¿Está seguro de que desea eliminar a: " + t.nombreCompleto() + "? "
-                    + "El trabajador existe en las acreditaciones con Importe a Acreditar. "
-                    + "Si selecciona SÍ, eliminar, también se eliminará su acreditación correspondiente.";
+            mensaje = conNegrita("¿Está seguro de que desea eliminar a: ", t.nombreCompleto(),
+                    "? El trabajador existe en las acreditaciones con Importe a Acreditar. "
+                            + "Si selecciona SÍ, eliminar, también se eliminará su acreditación correspondiente.");
         }
 
         confirmarEliminar("Eliminar trabajador", mensaje, etiqueta, new Runnable() {
@@ -7700,8 +7803,8 @@ public class MainActivity extends Activity {
         Trabajador worker = a.trabajadorId > 0 ? db.trabajadorPorId(a.trabajadorId) : null;
         String nombre = worker == null ? "CI " + a.ci : worker.nombreCompleto();
         confirmarEliminar("Eliminar fila",
-                "¿Está seguro de que desea eliminar la acreditación de: " + nombre
-                        + "? Esta acción no se puede deshacer.",
+                conNegrita("¿Está seguro de que desea eliminar la acreditación de: ", nombre,
+                        "? Esta acción no se puede deshacer."),
                 new Runnable() {
                     @Override public void run() {
                         db.eliminarAcreditacion(a.id);
@@ -8464,16 +8567,16 @@ public class MainActivity extends Activity {
                     ci.setError("Ya existe");
                     String otro = db.nombreTrabajadorPorCi(sCi, idActual);
                     avisoModal("CI duplicado",
-                            "El CI " + sCi + " ya pertenece a " + nombreSeguro(otro)
-                                    + ". No pueden existir dobles.");
+                            conNegrita("El CI " + sCi + " ya pertenece a ",
+                                    nombreSeguro(otro), ". No pueden existir dobles."));
                     return;
                 }
                 if (!sCuenta.isEmpty() && db.existeCuentaTrabajador(sCuenta, idActual)) {
                     cuenta.setError("Ya existe");
                     String otro = db.nombreTrabajadorPorCuenta(sCuenta, idActual);
                     avisoModal("Cuenta duplicada",
-                            "La cuenta " + sCuenta + " ya pertenece a " + nombreSeguro(otro)
-                                    + ". No pueden existir dobles.");
+                            conNegrita("La cuenta " + sCuenta + " ya pertenece a ",
+                                    nombreSeguro(otro), ". No pueden existir dobles."));
                     return;
                 }
 
@@ -10057,8 +10160,8 @@ public class MainActivity extends Activity {
                             ? db.nombreAcreditacionPorCi(sCi, idActual)
                             : db.nombreAcreditacionPorCuenta(sCuenta, idActual);
                     avisoModal("No se puede acreditar",
-                            "Ya existe una acreditación con " + cual + " de "
-                                    + nombreSeguro(otro) + ". No pueden existir dobles.");
+                            conNegrita("Ya existe una acreditación con " + cual + " de ",
+                                    nombreSeguro(otro), ". No pueden existir dobles."));
                     return;
                 }
 
@@ -10077,9 +10180,10 @@ public class MainActivity extends Activity {
                     String otro = db.nombreAcreditacionPorCi(sCi, idActual);
                     if (otro.isEmpty()) otro = db.nombreAcreditacionPorCuenta(sCuenta, idActual);
                     avisoModal("No se puede acreditar",
-                            "Ya existe una acreditación de " + nombreSeguro(otro)
-                                    + " con ese carné de identidad o cuenta bancaria. "
-                                    + "No pueden existir dobles.");
+                            conNegrita("Ya existe una acreditación de ",
+                                    nombreSeguro(otro),
+                                    " con ese carné de identidad o cuenta bancaria. "
+                                            + "No pueden existir dobles."));
                 }
             }
         });
@@ -10250,14 +10354,17 @@ public class MainActivity extends Activity {
                 int guardados = 0;
                 EditText primerInvalido = null;
                 // Ningún trabajador con importe puede quedarse sin cuenta bancaria:
-                // se avisa y se ofrece completar su ficha antes de guardar.
+                // se avisa y se ofrece completar su ficha antes de guardar. Si son varios,
+                // el modal los enumera todos en una lista con desplazamiento.
+                List<Trabajador> sinCuenta = new ArrayList<>();
                 for (int i = 0; i < trabajadores.size(); i++) {
                     if (importes.get(i).getText().toString().trim().isEmpty()) continue;
                     Trabajador t = trabajadores.get(i);
-                    if (t.cuenta == null || t.cuenta.trim().isEmpty()) {
-                        confirmarCuentaPendiente(t);
-                        return;
-                    }
+                    if (t.cuenta == null || t.cuenta.trim().isEmpty()) sinCuenta.add(t);
+                }
+                if (!sinCuenta.isEmpty()) {
+                    confirmarCuentasPendientes(sinCuenta);
+                    return;
                 }
                 for (int i = 0; i < trabajadores.size(); i++) {
                     EditText campoImporte = importes.get(i);
@@ -10290,8 +10397,8 @@ public class MainActivity extends Activity {
                         guardados++;
                     } catch (Exception e) {
                         avisoModal("No se pudo acreditar",
-                                "El CI o la cuenta de " + t.nombreCompleto()
-                                        + " ya pertenece a otra acreditación.");
+                                conNegrita("El CI o la cuenta de ", t.nombreCompleto(),
+                                        " ya pertenece a otra acreditación."));
                     }
                 }
                 if (primerInvalido != null) {
