@@ -6408,7 +6408,8 @@ public class MainActivity extends Activity {
         mensajeVista.setPadding(0, dp(14), 0, dp(18));
         caja.addView(mensajeVista);
 
-        Button si = boton("Sí", new View.OnClickListener() {
+        // Los tres botones comparten tamaño, padding e icono: solo cambian el color.
+        final Button si = boton("Sí", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
                 db.reiniciarBaseDatos();
@@ -6420,16 +6421,39 @@ public class MainActivity extends Activity {
             }
         });
         si.setBackground(tarjeta(PELIGRO, 0, 8, 0));
-        Button no = boton("No", new View.OnClickListener() {
+        si.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_check")), null, null, null);
+        final Button no = boton("No", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 dialog.dismiss();
                 aviso("Los datos se conservaron");
             }
         });
-        Button cancelar = boton("Cancelar", new View.OnClickListener() {
+        no.setBackground(tarjeta(BARRA, 0, 8, 0));
+        no.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_xmark")), null, null, null);
+        final Button cancelar = boton("Cancelar", new View.OnClickListener() {
             @Override public void onClick(View v) { dialog.dismiss(); }
         });
+        cancelar.setBackground(tarjeta(0xFF2E2E3E, 0, 8, 0));
+        cancelar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_xmark")), null, null, null);
         caja.addView(fila(si, no, cancelar));
+
+        // Debajo de los tres: guarda una copia de la base antes de decidir.
+        Button salvar = boton("Salvar Datos Antes", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                exportarBaseDatos();
+            }
+        });
+        salvar.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        salvar.setCompoundDrawablesWithIntrinsicBounds(
+                iconoBlanco(drawableId("fa_save")), null, null, null);
+        LinearLayout.LayoutParams lpSalvar = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        lpSalvar.topMargin = dp(10);
+        caja.addView(salvar, lpSalvar);
 
         mostrarModal(dialog, caja, 400);
     }

@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 1.0.5 — compilación 38 (v1.0.5-b38)
+
+- **Modal Todo Nuevo, botones iguales**: **Sí**, **No** y **Cancelar** miden lo mismo y comparten estilo; solo cambian el color, el icono y el texto.
+- **Salvar Datos Antes**: botón nuevo debajo de los tres anteriores. Guarda una copia de la base de datos antes de decidir si se reinicia.
+- Incluye todo lo de **b37**: iconos en el modal de Acceso Directo y toques exactos en los modales.
+
 ## 1.0.5 — compilación 37 (v1.0.5-b37)
 
 - **Iconos en el modal de Acceso Directo**: los botones **Ahora no** y **Crear** llevan icono, igual que el resto de los botones de la app (**X** y signo **más**).
