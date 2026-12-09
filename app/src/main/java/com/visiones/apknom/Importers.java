@@ -119,7 +119,8 @@ public final class Importers {
                         + "(AAMMDD#####). Valor: " + ci + ".");
                 continue;
             }
-            if (!Validaciones.cuentaValida(cuenta)) {
+            // La cuenta es opcional en la ficha: si viene en blanco se acepta.
+            if (cuenta.length() > 0 && !Validaciones.cuentaValida(cuenta)) {
                 r.errores.add("Fila " + (i + 1) + ": la cuenta debe tener 14 o 16 dígitos.");
                 continue;
             }
@@ -127,7 +128,8 @@ public final class Importers {
                 r.errores.add("Fila " + (i + 1) + ": ya existe un trabajador con CI " + ci + ".");
                 continue;
             }
-            if (cuentasVistas.contains(cuenta) || db.existeCuentaTrabajador(cuenta, 0)) {
+            if (cuenta.length() > 0
+                    && (cuentasVistas.contains(cuenta) || db.existeCuentaTrabajador(cuenta, 0))) {
                 r.errores.add("Fila " + (i + 1) + ": ya existe un trabajador con esa cuenta.");
                 continue;
             }

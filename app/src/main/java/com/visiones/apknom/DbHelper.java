@@ -17,7 +17,7 @@ import java.util.List;
 public class DbHelper extends SQLiteOpenHelper {
 
     public static final String DB_NAME = "visiones_apknom.db";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
 
     public static final String T_TRABAJADORES = "trabajadores";
     public static final String T_ACREDITACIONES = "acreditaciones";
@@ -36,7 +36,10 @@ public class DbHelper extends SQLiteOpenHelper {
                 "ci TEXT NOT NULL," +
                 "cuenta TEXT NOT NULL)");
         db.execSQL("CREATE UNIQUE INDEX idx_trabajadores_ci ON " + T_TRABAJADORES + "(ci)");
-        db.execSQL("CREATE UNIQUE INDEX idx_trabajadores_cuenta ON " + T_TRABAJADORES + "(cuenta)");
+        // La cuenta bancaria es opcional: el índice solo vigila las cuentas escritas,
+        // así varias fichas pueden quedar en blanco sin chocar entre ellas.
+        db.execSQL("CREATE UNIQUE INDEX idx_trabajadores_cuenta ON " + T_TRABAJADORES
+                + "(cuenta) WHERE cuenta IS NOT NULL AND cuenta <> ''");
 
         db.execSQL("CREATE TABLE " + T_ACREDITACIONES + " (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -74,6 +77,14 @@ public class DbHelper extends SQLiteOpenHelper {
                     + T_ACREDITACIONES + "(ci)");
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_acreditaciones_cuenta ON "
                     + T_ACREDITACIONES + "(cuenta)");
+        }
+        if (oldVersion < 5) {
+            // La cuenta bancaria de la ficha pasa a ser opcional. Se rehace el índice
+            // único para que solo compare las cuentas escritas: dos o más fichas pueden
+            // dejar la cuenta en blanco, pero dos cuentas iguales siguen sin permitirse.
+            db.execSQL("DROP INDEX IF EXISTS idx_trabajadores_cuenta");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_trabajadores_cuenta ON "
+                    + T_TRABAJADORES + "(cuenta) WHERE cuenta IS NOT NULL AND cuenta <> ''");
         }
     }
 
@@ -357,6 +368,16 @@ public class DbHelper extends SQLiteOpenHelper {
      * El orden siempre se toma de una lista blanca para evitar inyección SQL.
      */
     public List<Trabajador> listaTrabajadores(String filtro, String tamCuenta, String orden) {
+        return listaTrabajadores(filtro, tamCuenta, null, orden);
+    }
+
+    /**
+     * Igual que la versión de tres argumentos, con filtro por acreditación:
+     * "con" deja solo los trabajadores con alguna acreditación y "sin" los que
+     * no tienen ninguna.
+     */
+    public List<Trabajador> listaTrabajadores(String filtro, String tamCuenta,
+                                             String acreditacion, String orden) {
         List<Trabajador> lista = new ArrayList<>();
         StringBuilder sql = new StringBuilder(
                 "SELECT id,nombre,apellido1,apellido2,ci,cuenta FROM " + T_TRABAJADORES);
@@ -373,6 +394,19 @@ public class DbHelper extends SQLiteOpenHelper {
         if ("14".equals(tamCuenta) || "16".equals(tamCuenta)) {
             sql.append(primeraCondicion ? " WHERE " : " AND ").append("LENGTH(cuenta)=?");
             args.add(tamCuenta);
+            primeraCondicion = false;
+        }
+        if ("sin".equals(tamCuenta)) {
+            sql.append(primeraCondicion ? " WHERE " : " AND ")
+                    .append("(cuenta IS NULL OR TRIM(cuenta)='')");
+            primeraCondicion = false;
+        }
+        if ("con".equals(acreditacion) || "sin".equals(acreditacion)) {
+            sql.append(primeraCondicion ? " WHERE " : " AND ")
+                    .append("con".equals(acreditacion) ? "" : "NOT ")
+                    .append("EXISTS (SELECT 1 FROM " + T_ACREDITACIONES + " ac"
+                            + " WHERE ac.trabajador_id=" + T_TRABAJADORES + ".id)");
+            primeraCondicion = false;
         }
 
         String orderBy = "apellido1,nombre";
@@ -556,6 +590,11 @@ public class DbHelper extends SQLiteOpenHelper {
         if ("14".equals(tamCuenta) || "16".equals(tamCuenta)) {
             sql.append(primeraCondicion ? " WHERE " : " AND ").append("LENGTH(a.cuenta)=?");
             args.add(tamCuenta);
+            primeraCondicion = false;
+        }
+        if ("sin".equals(tamCuenta)) {
+            sql.append(primeraCondicion ? " WHERE " : " AND ")
+                    .append("(a.cuenta IS NULL OR TRIM(a.cuenta)='')");
             primeraCondicion = false;
         }
         if (rangoImporte != null) {

@@ -160,6 +160,8 @@ public class MainActivity extends Activity {
     private String busquedaAcreditaciones = "";
     private int filtroCuentaAcreditaciones = 0;
     private int rangoImporteAcreditaciones = 0;
+    private int filtroCuentaTrabajadores = 0;      // 0 todas, 1 14, 2 16, 3 sin cuenta
+    private int filtroAcreditacionTrabajadores = 0; // 0 todos, 1 con, 2 sin acreditación
 
     // Orden por columna: al tocar el título se ordena por ese campo; otro toque invierte.
     private int columnaOrdenTrabajadores = 0;
@@ -168,7 +170,10 @@ public class MainActivity extends Activity {
     private boolean ascAcreditaciones = true;
 
     private static final String[] FILTRO_CUENTA = {
-            "Todas las cuentas", "Cuenta 14 dígitos", "Cuenta 16 dígitos"
+            "Todas las cuentas", "Cuenta 14 dígitos", "Cuenta 16 dígitos", "Sin cuenta"
+    };
+    private static final String[] FILTRO_ACREDITACION = {
+            "Todos los trabajadores", "Con acreditación", "Sin acreditación"
     };
     private static final String[] RANGO_IMPORTE = {
             "Todos los importes", "Hasta 1000.00", "1000.01 a 3000.00", "Más de 3000.00"
@@ -252,6 +257,9 @@ public class MainActivity extends Activity {
     private boolean seleccionandoAcreditaciones = false;
     private final Set<Long> seleccionAcreditaciones = new HashSet<>();
     private int paginaAcreditaciones = 0;
+    // Marcas a conservar cuando Android recrea la actividad (cambio de tema).
+    private boolean restaurarSeleccionTrabajadores = false;
+    private boolean restaurarSeleccionAcreditaciones = false;
     // Input de búsqueda de la pestaña activa; se enfoca al tocar TRABAJADORES o ACREDITACIONES.
     private EditText campoBusqueda;
 
@@ -408,6 +416,21 @@ public class MainActivity extends Activity {
             busquedaDomiciliacion = savedInstanceState.getString("busqDom", busquedaDomiciliacion);
             filtroDatosDomiciliacion = savedInstanceState.getInt("filtroDatosDom", filtroDatosDomiciliacion);
             filtroCuentaDomiciliacion = savedInstanceState.getInt("filtroCuentaDom", filtroCuentaDomiciliacion);
+
+            // Las marcas de las tablas también sobreviven al cambio de tema.
+            seleccionTrabajadores.clear();
+            long[] selT = savedInstanceState.getLongArray("selTrab");
+            if (selT != null) for (long id : selT) seleccionTrabajadores.add(id);
+            seleccionandoTrabajadores = savedInstanceState.getBoolean("selTrabMode", false)
+                    && !seleccionTrabajadores.isEmpty();
+            restaurarSeleccionTrabajadores = seleccionandoTrabajadores;
+
+            seleccionAcreditaciones.clear();
+            long[] selA = savedInstanceState.getLongArray("selAcr");
+            if (selA != null) for (long id : selA) seleccionAcreditaciones.add(id);
+            seleccionandoAcreditaciones = savedInstanceState.getBoolean("selAcrMode", false)
+                    && !seleccionAcreditaciones.isEmpty();
+            restaurarSeleccionAcreditaciones = seleccionandoAcreditaciones;
         }
         int pantallaRestaurar = (savedInstanceState != null) ? savedInstanceState.getInt("pantalla", 0) : 0;
         if (pantallaRestaurar == 4) mostrarDomiciliacionTarjetas();
@@ -477,6 +500,18 @@ public class MainActivity extends Activity {
         outState.putString("busqDom", busquedaDomiciliacion);
         outState.putInt("filtroDatosDom", filtroDatosDomiciliacion);
         outState.putInt("filtroCuentaDom", filtroCuentaDomiciliacion);
+
+        outState.putBoolean("selTrabMode", seleccionandoTrabajadores);
+        long[] selT = new long[seleccionTrabajadores.size()];
+        int s = 0;
+        for (long id : seleccionTrabajadores) selT[s++] = id;
+        outState.putLongArray("selTrab", selT);
+
+        outState.putBoolean("selAcrMode", seleccionandoAcreditaciones);
+        long[] selA = new long[seleccionAcreditaciones.size()];
+        int t = 0;
+        for (long id : seleccionAcreditaciones) selA[t++] = id;
+        outState.putLongArray("selAcr", selA);
     }
 
     /**
@@ -4532,7 +4567,8 @@ public class MainActivity extends Activity {
                     "En TRABAJADORES pulse + NUEVO TRABAJADOR y complete nombre y apellidos, NID y "
                             + "cuenta. Para modificar, toque la fila o el lápiz; para borrar, mantenga "
                             + "pulsada la fila o use el cubo. El buscador y el orden por columna se "
-                            + "conservan al volver."),
+                            + "conservan al volver. La cuenta bancaria es opcional: si el trabajador "
+                            + "todavía no tiene tarjeta, el campo puede dejarse en blanco."),
             new ArticuloAyuda("Acreditaciones: ¿cómo registrar un importe?",
                     "En ACREDITACIONES pulse + NUEVA ACREDITACIÓN y elija el trabajador, la cuenta "
                             + "de 14 o 16 dígitos y el importe a acreditar. Puede filtrar por tipo de "
@@ -6631,6 +6667,33 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Botón de paginación con la flecha FontAwesome dibujada (no caracteres). */
+    private Button botonPagina(String texto, boolean atras) {
+        Button b = boton(texto, null);
+        Drawable flecha = iconoBlanco(drawableId(atras ? "fa_arrow_left" : "fa_arrow_right"));
+        if (flecha != null) flecha.setBounds(0, 0, dp(18), dp(18));
+        b.setCompoundDrawables(atras ? flecha : null, null, atras ? null : flecha, null);
+        b.setCompoundDrawablePadding(dp(8));
+        return b;
+    }
+
+    /** Icono de basura de la columna de acciones de las tablas. */
+    private ImageButton botonBasura(int color, final Runnable alTocar) {
+        ImageButton b = new ImageButton(this);
+        b.setImageDrawable(iconoColor(drawableId("fa_trash"), color));
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setPadding(dp(6), dp(6), dp(6), dp(6));
+        b.setContentDescription("Eliminar");
+        // En un ListView, un hijo enfocable desactiva el toque largo de la fila
+        // (mantener pulsado para editar o eliminar). El cubo no debe tomar foco.
+        b.setFocusable(false);
+        b.setFocusableInTouchMode(false);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { alTocar.run(); }
+        });
+        return b;
+    }
+
     /** Botón de paginación con aspecto deshabilitado cuando no aplica. */
     private void estadoPaginacion(Button boton, boolean habilitado) {
         boton.setEnabled(habilitado);
@@ -6802,14 +6865,17 @@ public class MainActivity extends Activity {
             final int col = i;
             TextView t = celdaTabla(titulos[i], true);
             t.setTextColor(ACENTO);
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    if (columna[0] == col) ascendente[0] = !ascendente[0];
-                    else { columna[0] = col; ascendente[0] = true; }
-                    alCambiar.run();
-                }
-            });
-            efectoPresionado(t);
+            // La columna de acciones (título vacío) no ordena la tabla.
+            if (titulos[i] != null && titulos[i].length() > 0) {
+                t.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (columna[0] == col) ascendente[0] = !ascendente[0];
+                        else { columna[0] = col; ascendente[0] = true; }
+                        alCambiar.run();
+                    }
+                });
+                efectoPresionado(t);
+            }
             celdas[i] = t;
             fila.addView(t, new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, pesos[i]));
@@ -6931,13 +6997,154 @@ public class MainActivity extends Activity {
         return e;
     }
 
+    /** Campo transparente que vive dentro de la lupa flotante de las listas. */
+    private EditText campoBusquedaFlotante(String hint, String valor) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(TEXTO_SUAVE);
+        e.setTextColor(TEXTO);
+        e.setTextSize(15);
+        e.setSingleLine(true);
+        e.setBackgroundColor(Color.TRANSPARENT);
+        e.setPadding(dp(16), 0, dp(4), 0);
+        e.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        if (valor != null) e.setText(valor);
+        return e;
+    }
+
+    /**
+     * Coloca la lista dentro de un marco con la lupa flotante de la búsqueda,
+     * con la misma lógica de Acreditación rápida: al tocarla se despliega el
+     * campo hacia la izquierda, la x lo vacía y lo cierra, y se puede arrastrar
+     * hacia arriba para no tapar la fila que se está mirando.
+     */
+    private FrameLayout listaConLupa(final View lista, final EditText campo,
+                                     final Runnable alVaciar) {
+        final FrameLayout marco = new FrameLayout(this);
+        marco.addView(lista, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout barra = new LinearLayout(this);
+        barra.setOrientation(LinearLayout.HORIZONTAL);
+        barra.setGravity(Gravity.CENTER_VERTICAL);
+        barra.setBackground(tarjeta(PANEL, ACENTO, 26, 1));
+        if (Build.VERSION.SDK_INT >= 21) barra.setElevation(dp(10));
+
+        campo.setVisibility(View.GONE);
+        barra.addView(campo, new LinearLayout.LayoutParams(0, dp(46), 1f));
+
+        final ImageButton lupa = new ImageButton(this);
+        lupa.setImageDrawable(iconoColor(drawableId("fa_magnifying_glass"), ACENTO));
+        lupa.setBackgroundColor(Color.TRANSPARENT);
+        lupa.setPadding(dp(14), dp(14), dp(14), dp(14));
+        lupa.setContentDescription("Buscar en la lista");
+        barra.addView(lupa, new LinearLayout.LayoutParams(dp(52), dp(52)));
+
+        // La lupa queda siempre arriba, para que no la tape el teclado ni el
+        // contenido al desplazarse.
+        final FrameLayout.LayoutParams lpBarra = new FrameLayout.LayoutParams(
+                dp(52), dp(52), Gravity.TOP | Gravity.END);
+        lpBarra.setMargins(0, dp(10), dp(14), 0);
+        marco.addView(barra, lpBarra);
+
+        final boolean[] abierto = {false};
+        final boolean[] enfocarAlAbrir = {true};
+        final Runnable alternar = new Runnable() {
+            @Override public void run() {
+                if (!abierto[0]) {
+                    abierto[0] = true;
+                    int ancho = Math.max(dp(220), marco.getWidth() - dp(28));
+                    campo.setVisibility(View.VISIBLE);
+                    animarAncho(barra, dp(52), ancho);
+                    lupa.setImageDrawable(iconoColor(drawableId("fa_xmark"), ACENTO));
+                    if (enfocarAlAbrir[0]) enfocarCampo(campo);
+                } else {
+                    abierto[0] = false;
+                    if (alVaciar != null && campo.length() > 0) alVaciar.run();
+                    campo.setText("");
+                    campo.setVisibility(View.GONE);
+                    ocultarTeclado();
+                    animarAncho(barra, barra.getWidth(), dp(52));
+                    lupa.setImageDrawable(iconoColor(
+                            drawableId("fa_magnifying_glass"), ACENTO));
+                }
+            }
+        };
+
+        // Un toque corto abre o cierra el buscador; al arrastrar la lupa solo se
+        // cambia su margen superior (la lista de debajo no se desplaza).
+        final int umbral = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+        final float[] inicioY = new float[1];
+        final int[] inicioMargen = new int[1];
+        final boolean[] arrastrando = {false};
+        lupa.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View vista, MotionEvent evento) {
+                FrameLayout.LayoutParams lp =
+                        (FrameLayout.LayoutParams) barra.getLayoutParams();
+                if (lp == null) return false;
+                switch (evento.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        if (marco.getParent() instanceof ViewGroup) {
+                            ((ViewGroup) marco.getParent())
+                                    .requestDisallowInterceptTouchEvent(true);
+                        }
+                        inicioY[0] = evento.getRawY();
+                        inicioMargen[0] = lp.topMargin;
+                        arrastrando[0] = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float avance = evento.getRawY() - inicioY[0];
+                        if (!arrastrando[0] && Math.abs(avance) > umbral) {
+                            arrastrando[0] = true;
+                        }
+                        if (arrastrando[0]) {
+                            int maximo = Math.max(0,
+                                    marco.getHeight() - barra.getHeight() - dp(10));
+                            int nuevo = inicioMargen[0] + (int) avance;
+                            lp.topMargin = Math.max(0, Math.min(maximo, nuevo));
+                            barra.setLayoutParams(lp);
+                        }
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (!arrastrando[0]) alternar.run();
+                        return true;
+                }
+                return false;
+            }
+        });
+
+        // Si la búsqueda venía de la otra pestaña, la barra se abre mostrándola
+        // (sin teclado), para que el filtro activo nunca quede oculto.
+        if (campo.length() > 0) {
+            marco.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View v, int izquierda, int arriba,
+                                                     int derecha, int abajo,
+                                                     int izqAntes, int arribaAntes,
+                                                     int derAntes, int abajoAntes) {
+                    if (marco.getWidth() <= 0) return;
+                    marco.removeOnLayoutChangeListener(this);
+                    enfocarAlAbrir[0] = false;
+                    alternar.run();
+                    enfocarAlAbrir[0] = true;
+                }
+            });
+        }
+        return marco;
+    }
+
     /**
      * Spinner con el mismo tema oscuro que el resto de tarjetas y el chevron
      * a la derecha, para que se vea que es un desplegable. El fondo propio
      * sustituye al del sistema, que es el que dibuja la flecha por defecto.
      */
-    private Spinner spinnerFiltro(String[] opciones, int seleccion) {
-        Spinner s = new Spinner(this);
+    /**
+     * Adaptador con el tema de la app para los desplegables. Se crea uno nuevo
+     * cada vez que cambian las opciones: en Android reciente la lista interna de
+     * un ArrayAdapter hecho con un arreglo es de tamaño fijo y clear()/add()
+     * lanzan UnsupportedOperationException.
+     */
+    private ArrayAdapter<String> adaptadorFiltro(String[] opciones) {
         ArrayAdapter<String> adaptador = new ArrayAdapter<String>(
                 this, android.R.layout.simple_spinner_item, opciones) {
             @Override public View getView(int pos, View convertible, ViewGroup padre) {
@@ -6963,7 +7170,12 @@ public class MainActivity extends Activity {
             }
         };
         adaptador.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(adaptador);
+        return adaptador;
+    }
+
+    private Spinner spinnerFiltro(String[] opciones, int seleccion) {
+        Spinner s = new Spinner(this);
+        s.setAdapter(adaptadorFiltro(opciones));
         s.setBackground(tarjeta(BARRA, BORDE, 6, 1));
         s.setPopupBackgroundDrawable(tarjeta(PANEL, BORDE, 8, 1));
         s.setSelection(seleccion, false);
@@ -6973,6 +7185,14 @@ public class MainActivity extends Activity {
     private String tamCuentaSeleccion(int pos) {
         if (pos == 1) return "14";
         if (pos == 2) return "16";
+        if (pos == 3) return "sin";
+        return null;
+    }
+
+    /** Clave del filtro por acreditación: con, sin o ninguna (todos). */
+    private String acreditacionSeleccion(int pos) {
+        if (pos == 1) return "con";
+        if (pos == 2) return "sin";
         return null;
     }
 
@@ -7288,6 +7508,96 @@ public class MainActivity extends Activity {
         confirmarEliminar(titulo, mensaje, "Eliminar", accion);
     }
 
+    /** Modal de sí/no con el lenguaje visual de la app (no destructivo). */
+    private void preguntar(String etiqueta, String titulo, String mensaje,
+                           String textoSi, final Runnable alSi) {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setBackground(tarjeta(PANEL, ACENTO, 16, 2));
+        caja.setPadding(dp(20), dp(20), dp(20), dp(16));
+
+        View franja = new View(this);
+        franja.setBackgroundColor(ACENTO);
+        caja.addView(franja, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        TextView etiquetaVista = new TextView(this);
+        etiquetaVista.setText(etiqueta);
+        etiquetaVista.setTextSize(11);
+        etiquetaVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        etiquetaVista.setTextColor(ACENTO);
+        etiquetaVista.setPadding(0, dp(12), 0, 0);
+        caja.addView(etiquetaVista);
+
+        TextView tituloVista = new TextView(this);
+        tituloVista.setText(titulo);
+        tituloVista.setTextSize(19);
+        tituloVista.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloVista.setTextColor(TEXTO);
+        caja.addView(tituloVista);
+
+        TextView mensajeVista = new TextView(this);
+        mensajeVista.setText(mensaje);
+        mensajeVista.setTextSize(15);
+        mensajeVista.setTextColor(TEXTO_SUAVE);
+        mensajeVista.setPadding(0, dp(14), 0, dp(18));
+        caja.addView(mensajeVista);
+
+        Button si = boton(textoSi, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dialog.dismiss();
+                alSi.run();
+            }
+        });
+        Button no = boton("Cancelar", new View.OnClickListener() {
+            @Override public void onClick(View v) { dialog.dismiss(); }
+        });
+        caja.addView(fila(si, no));
+
+        mostrarModal(dialog, caja, 400);
+    }
+
+    /**
+     * Aviso al acreditar a un trabajador cuya ficha no tiene cuenta bancaria:
+     * ofrece ir a su edición para escribir el número de cuenta.
+     */
+    private void confirmarCuentaPendiente(final Trabajador t) {
+        preguntar("CUENTA BANCARIA PENDIENTE", "Trabajador sin cuenta asignada",
+                "El trabajador " + t.nombreCompleto() + " no tiene cuenta asignada en la "
+                        + "base de datos de trabajadores. ¿Desea editar para implementar la "
+                        + "entrada del número de la cuenta?",
+                "SÍ, editar", new Runnable() {
+                    @Override public void run() {
+                        pantalla = 0;
+                        campoBusqueda = null;
+                        actualizarNav();
+                        editarTrabajador(t);
+                    }
+                });
+    }
+
+    /**
+     * No se permite exportar mientras haya trabajadores acreditados sin cuenta
+     * bancaria: sin ese dato la acreditación salarial no es efectiva.
+     */
+    private boolean exportacionAcreditacionesPermitida() {
+        List<Trabajador> pendientes = db.listaTrabajadores("", "sin", "con", null);
+        if (pendientes.isEmpty()) return true;
+        String detalle = pendientes.size() == 1
+                ? pendientes.get(0).nombreCompleto()
+                : pendientes.size() + " trabajadores acreditados";
+        avisoModal("EXPORTACIÓN BLOQUEADA", "Faltan cuentas bancarias",
+                "Aún existen trabajadores que se han acreditado y les falta el campo "
+                        + "fundamental de cuenta bancaria para que la acreditación salarial "
+                        + "sea efectiva (" + detalle + "). Complete la cuenta de todos los "
+                        + "trabajadores antes de exportar.",
+                BS_DANGER, "fa_triangle_exclamation");
+        return false;
+    }
+
     /** Modal de borrado con tarjeta propia, mismo lenguaje visual que el de salida. */
     private void confirmarEliminar(String titulo, String mensaje, String etiquetaConfirmar,
                                    final Runnable accion) {
@@ -7363,11 +7673,12 @@ public class MainActivity extends Activity {
         String etiqueta = "Eliminar";
 
         if (vinculadas.isEmpty()) {
-            mensaje = "¿Eliminar a " + t.nombreCompleto()
+            mensaje = "¿Está seguro de que desea eliminar a: " + t.nombreCompleto()
                     + "? Esta acción no se puede deshacer.";
         } else {
             etiqueta = "SÍ, eliminar";
-            mensaje = "El trabajador existe en las acreditaciones con Importe a Acreditar. "
+            mensaje = "¿Está seguro de que desea eliminar a: " + t.nombreCompleto() + "? "
+                    + "El trabajador existe en las acreditaciones con Importe a Acreditar. "
                     + "Si selecciona SÍ, eliminar, también se eliminará su acreditación correspondiente.";
         }
 
@@ -7382,6 +7693,22 @@ public class MainActivity extends Activity {
                 mostrarTrabajadores();
             }
         });
+    }
+
+    /** Confirmación de borrado de una acreditación, nombrando al trabajador. */
+    private void confirmarEliminarAcreditacion(final Acreditacion a) {
+        Trabajador worker = a.trabajadorId > 0 ? db.trabajadorPorId(a.trabajadorId) : null;
+        String nombre = worker == null ? "CI " + a.ci : worker.nombreCompleto();
+        confirmarEliminar("Eliminar fila",
+                "¿Está seguro de que desea eliminar la acreditación de: " + nombre
+                        + "? Esta acción no se puede deshacer.",
+                new Runnable() {
+                    @Override public void run() {
+                        db.eliminarAcreditacion(a.id);
+                        aviso("Fila eliminada");
+                        mostrarAcreditaciones();
+                    }
+                });
     }
 
     private GradientDrawable circulo(int color) {
@@ -7779,8 +8106,13 @@ public class MainActivity extends Activity {
         pantalla = 0;
         acreditacionRapida = false;
         ajustarTeclado(false);
-        seleccionandoTrabajadores = false;
-        seleccionTrabajadores.clear();
+        // Al recrearse por el cambio de tema se conservan las marcas; al
+        // navegar normalmente la selección se reinicia.
+        if (restaurarSeleccionTrabajadores) restaurarSeleccionTrabajadores = false;
+        else {
+            seleccionandoTrabajadores = false;
+            seleccionTrabajadores.clear();
+        }
         paginaTrabajadores = 0;
         actualizarNav();
         contenido.removeAllViews();
@@ -7789,16 +8121,24 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta("Ficha de Trabajadores ("
-                + db.listaTrabajadores("").size() + ")", 20, true));
-        v.addView(etiqueta("Campos: Nombre, 1er Apellido, 2do Apellido, CI y Cuenta bancaria (14 o 16 dígitos).", 14, false));
+        TextView tituloTrabajadores = etiqueta("Ficha de Trabajadores ("
+                + db.listaTrabajadores("").size() + ")", 20, true);
+        // Deja libre la esquina donde flota la lupa de búsqueda.
+        tituloTrabajadores.setPadding(0, 0, dp(60), 0);
+        v.addView(tituloTrabajadores);
+        v.addView(etiqueta("Campos: Nombre, 1er Apellido, 2do Apellido, CI y Cuenta bancaria (14 o 16 dígitos, opcional).", 14, false));
 
-        final EditText buscar = campoConIcono("Buscar por nombre, apellido, CI o cuenta…",
-                busquedaTrabajadores, drawableId("fa_users"));
+        final EditText buscar = campoBusquedaFlotante(
+                "Buscar por nombre, apellido, CI o cuenta…", busquedaTrabajadores);
         campoBusqueda = buscar;
 
-        v.addView(buscar);
-        v.addView(etiqueta("Toque el título de una columna para ordenar por ese campo.",
+        final Spinner filtroCuentaT = spinnerFiltro(FILTRO_CUENTA, filtroCuentaTrabajadores);
+        final Spinner filtroAcred = spinnerFiltro(FILTRO_ACREDITACION,
+                filtroAcreditacionTrabajadores);
+
+        v.addView(fila(filtroCuentaT, filtroAcred));
+        v.addView(etiqueta("Filtros: tipo de cuenta y acreditación. "
+                + "Toque el título de una columna para ordenar por ese campo.",
                 13, false));
 
         Button nuevo = boton("+ Nuevo trabajador", new View.OnClickListener() {
@@ -7816,7 +8156,7 @@ public class MainActivity extends Activity {
                 android.R.layout.simple_list_item_1) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
-                Trabajador x = getItem(position);
+                final Trabajador x = getItem(position);
                 boolean marcado = seleccionandoTrabajadores && seleccionTrabajadores.contains(x.id);
                 LinearLayout fila = new LinearLayout(MainActivity.this);
                 fila.setOrientation(LinearLayout.HORIZONTAL);
@@ -7828,8 +8168,12 @@ public class MainActivity extends Activity {
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3f));
                 fila.addView(celdaTabla(x.ci, false, 12.5f),
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f));
-                fila.addView(celdaTabla(x.cuenta, false, 11f),
+                fila.addView(celdaTabla(x.cuenta == null || x.cuenta.trim().isEmpty()
+                                ? "—" : x.cuenta, false, 11f),
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.3f));
+                fila.addView(botonBasura(marcado ? Color.WHITE : PELIGRO, new Runnable() {
+                            @Override public void run() { confirmarEliminarTrabajador(x); }
+                        }), new LinearLayout.LayoutParams(dp(30), dp(30)));
                 efectoPresionado(fila);
                 return fila;
             }
@@ -7837,11 +8181,11 @@ public class MainActivity extends Activity {
 
         final TextView paginaInfo = etiqueta("", 13, false);
         paginaInfo.setGravity(Gravity.CENTER);
-        final Button anterior = boton("‹ Anterior", null);
-        final Button siguiente = boton("Siguiente ›", null);
+        final Button anterior = botonPagina("Anterior", true);
+        final Button siguiente = botonPagina("Siguiente", false);
 
-        final String[] titulos = {"Trabajador", "CI", "Cuenta"};
-        final float[] pesos = {3f, 1.7f, 2.3f};
+        final String[] titulos = {"Trabajador", "CI", "Cuenta", ""};
+        final float[] pesos = {3f, 1.7f, 2.3f, 0.9f};
         final int[] columna = {columnaOrdenTrabajadores};
         final boolean[] asc = {ascTrabajadores};
         final TextView[] celdas = new TextView[titulos.length];
@@ -7851,7 +8195,9 @@ public class MainActivity extends Activity {
                 columnaOrdenTrabajadores = columna[0];
                 ascTrabajadores = asc[0];
                 List<Trabajador> todos = db.listaTrabajadores(buscar.getText().toString(),
-                        null, ordenTrabajadores());
+                        tamCuentaSeleccion(filtroCuentaT.getSelectedItemPosition()),
+                        acreditacionSeleccion(filtroAcred.getSelectedItemPosition()),
+                        ordenTrabajadores());
                 int total = todos.size();
                 int paginas = Math.max(1, (total + FILAS_POR_PAGINA - 1) / FILAS_POR_PAGINA);
                 if (paginaTrabajadores >= paginas) paginaTrabajadores = paginas - 1;
@@ -7944,7 +8290,9 @@ public class MainActivity extends Activity {
         final Button todosSel = boton("Seleccionar todos", new View.OnClickListener() {
             @Override public void onClick(View view) {
                 for (Trabajador t : db.listaTrabajadores(buscar.getText().toString(),
-                        null, ordenTrabajadores())) {
+                        tamCuentaSeleccion(filtroCuentaT.getSelectedItemPosition()),
+                        acreditacionSeleccion(filtroAcred.getSelectedItemPosition()),
+                        ordenTrabajadores())) {
                     seleccionTrabajadores.add(t.id);
                 }
                 refrescar.run();
@@ -7963,6 +8311,11 @@ public class MainActivity extends Activity {
 
         v.addView(conMargen(fila(nuevo, seleccionar), 10));
         v.addView(conMargen(accionesTrabajadores, 8));
+        // Si las marcas vienen de un cambio de tema, la barra de selección
+        // aparece ya desplegada en lugar de quedar oculta.
+        if (seleccionandoTrabajadores) {
+            actualizarBotonSeleccion(seleccionar, accionesTrabajadores, true);
+        }
 
         // Separador visible: la tabla no queda pegada a los botones de arriba.
         View separador = new View(this);
@@ -8013,15 +8366,32 @@ public class MainActivity extends Activity {
             }
         });
 
-        activarBorrado(buscar, new Runnable() {
-            @Override public void run() {
-                busquedaTrabajadores = "";
-                buscar.setText("");
-                columna[0] = 0;
-                asc[0] = true;
+        AdapterView.OnItemSelectedListener cambioFiltroT = new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> padre, View vista, int pos, long id) {
+                if (padre == filtroCuentaT) filtroCuentaTrabajadores = pos;
+                else filtroAcreditacionTrabajadores = pos;
+                paginaTrabajadores = 0;
                 refrescar.run();
             }
-        });
+            @Override public void onNothingSelected(AdapterView<?> padre) { }
+        };
+        filtroCuentaT.setOnItemSelectedListener(cambioFiltroT);
+        filtroAcred.setOnItemSelectedListener(cambioFiltroT);
+
+        // Al cerrar la lupa con la x se limpian también los filtros y el orden.
+        final Runnable limpiarBusquedaT = new Runnable() {
+            @Override public void run() {
+                busquedaTrabajadores = "";
+                filtroCuentaTrabajadores = 0;
+                filtroAcreditacionTrabajadores = 0;
+                filtroCuentaT.setSelection(0, false);
+                filtroAcred.setSelection(0, false);
+                columna[0] = 0;
+                asc[0] = true;
+                paginaTrabajadores = 0;
+                refrescar.run();
+            }
+        };
 
         LinearLayout.LayoutParams lpListaTrabajadores = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(400));
@@ -8030,8 +8400,11 @@ public class MainActivity extends Activity {
         v.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
         refrescar.run();
         scroll.addView(v);
-        contenido.addView(scroll, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // La lupa flota sobre toda la pantalla, siempre visible arriba.
+        contenido.addView(listaConLupa(scroll, buscar, limpiarBusquedaT),
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void editarTrabajador(final Trabajador original) {
@@ -8046,7 +8419,7 @@ public class MainActivity extends Activity {
         final EditText ap1 = campo("1er Apellido *", 60, null, original == null ? "" : original.apellido1);
         final EditText ap2 = campo("2do Apellido", 60, null, original == null ? "" : original.apellido2);
         final EditText ci = campo("No. CI *", 11, "0123456789", original == null ? "" : original.ci);
-        final EditText cuenta = campo("No. Cuenta Bancaria (14 o 16 dígitos) *", 16, "0123456789",
+        final EditText cuenta = campo("No. Cuenta Bancaria (14 o 16 dígitos, opcional)", 16, "0123456789",
                 original == null ? "" : original.cuenta);
 
         v.addView(etiqueta("Nombre *", 14, false));
@@ -8058,7 +8431,7 @@ public class MainActivity extends Activity {
         v.addView(etiqueta("No. CI *", 14, false));
         v.addView(ci);
 
-        v.addView(etiqueta("No. Cuenta Bancaria (14 o 16 dígitos) *", 14, false));
+        v.addView(etiqueta("No. Cuenta Bancaria (14 o 16 dígitos, opcional)", 14, false));
         v.addView(cuenta);
 
         Button guardar = boton("Guardar", new View.OnClickListener() {
@@ -8080,8 +8453,9 @@ public class MainActivity extends Activity {
                     ci.setError("CI no válido");
                     return;
                 }
-                if (!sCuenta.matches("\\d{14}|\\d{16}")) {
-                    cuenta.setError("La cuenta debe tener 14 o 16 dígitos");
+                // La cuenta puede quedar en blanco: no todos los trabajadores tienen tarjeta.
+                if (!sCuenta.isEmpty() && !sCuenta.matches("\\d{14}|\\d{16}")) {
+                    cuenta.setError("La cuenta debe tener 14 o 16 dígitos (o dejarse en blanco)");
                     return;
                 }
 
@@ -8094,7 +8468,7 @@ public class MainActivity extends Activity {
                                     + ". No pueden existir dobles.");
                     return;
                 }
-                if (db.existeCuentaTrabajador(sCuenta, idActual)) {
+                if (!sCuenta.isEmpty() && db.existeCuentaTrabajador(sCuenta, idActual)) {
                     cuenta.setError("Ya existe");
                     String otro = db.nombreTrabajadorPorCuenta(sCuenta, idActual);
                     avisoModal("Cuenta duplicada",
@@ -8154,8 +8528,11 @@ public class MainActivity extends Activity {
         pantalla = 1;
         acreditacionRapida = false;
         ajustarTeclado(false);
-        seleccionandoAcreditaciones = false;
-        seleccionAcreditaciones.clear();
+        if (restaurarSeleccionAcreditaciones) restaurarSeleccionAcreditaciones = false;
+        else {
+            seleccionandoAcreditaciones = false;
+            seleccionAcreditaciones.clear();
+        }
         paginaAcreditaciones = 0;
         actualizarNav();
         contenido.removeAllViews();
@@ -8164,12 +8541,15 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta("Acreditaciones Bancarias ("
-                + db.listaAcreditaciones().size() + ")", 20, true));
+        TextView tituloAcreditaciones = etiqueta("Acreditaciones Bancarias ("
+                + db.listaAcreditaciones().size() + ")", 20, true);
+        // Deja libre la esquina donde flota la lupa de búsqueda.
+        tituloAcreditaciones.setPadding(0, 0, dp(60), 0);
+        v.addView(tituloAcreditaciones);
         v.addView(etiqueta("Tabla: No. CI · No. Cuenta · Importe. Toque una fila para editarla; mantenga pulsada para eliminarla.", 14, false));
 
-        final EditText buscar = campoConIcono("Buscar por CI, cuenta, importe o trabajador…",
-                busquedaAcreditaciones, drawableId("fa_money"));
+        final EditText buscar = campoBusquedaFlotante(
+                "Buscar por CI, cuenta, importe o trabajador…", busquedaAcreditaciones);
         campoBusqueda = buscar;
         final Spinner filtroCuenta = spinnerFiltro(FILTRO_CUENTA, filtroCuentaAcreditaciones);
         final Spinner rango = spinnerFiltro(RANGO_IMPORTE, rangoImporteAcreditaciones);
@@ -8183,7 +8563,7 @@ public class MainActivity extends Activity {
                 android.R.layout.simple_list_item_1) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
-                Acreditacion a = getItem(position);
+                final Acreditacion a = getItem(position);
                 boolean marcado = seleccionandoAcreditaciones
                         && seleccionAcreditaciones.contains(a.id);
                 LinearLayout fila = new LinearLayout(MainActivity.this);
@@ -8202,6 +8582,9 @@ public class MainActivity extends Activity {
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2.2f));
                 fila.addView(celdaTabla(Exporters.importe2(a.importe), false, 12.5f),
                         new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+                fila.addView(botonBasura(marcado ? Color.WHITE : PELIGRO, new Runnable() {
+                            @Override public void run() { confirmarEliminarAcreditacion(a); }
+                        }), new LinearLayout.LayoutParams(dp(30), dp(30)));
                 efectoPresionado(fila);
                 return fila;
             }
@@ -8209,8 +8592,8 @@ public class MainActivity extends Activity {
 
         final TextView paginaInfo = etiqueta("", 13, false);
         paginaInfo.setGravity(Gravity.CENTER);
-        final Button anterior = boton("‹ Anterior", null);
-        final Button siguiente = boton("Siguiente ›", null);
+        final Button anterior = botonPagina("Anterior", true);
+        final Button siguiente = botonPagina("Siguiente", false);
 
         final TextView valorTotal = etiqueta("", 13, true);
         valorTotal.setGravity(Gravity.RIGHT);
@@ -8232,8 +8615,8 @@ public class MainActivity extends Activity {
         pie.addView(valorTotal, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final String[] titulos = {"Trabajador", "CI", "Cuenta", "Importe"};
-        final float[] pesos = {2.8f, 1.9f, 2.2f, 1.4f};
+        final String[] titulos = {"Trabajador", "CI", "Cuenta", "Importe", ""};
+        final float[] pesos = {2.8f, 1.9f, 2.2f, 1.4f, 0.9f};
         final int[] columna = {columnaOrdenAcreditaciones};
         final boolean[] asc = {ascAcreditaciones};
         final TextView[] celdas = new TextView[titulos.length];
@@ -8289,30 +8672,32 @@ public class MainActivity extends Activity {
             }
         });
 
-        v.addView(buscar);
         v.addView(etiqueta("Filtros: tipo de cuenta y rango de importe. "
                 + "Para ordenar, toque el título de una columna.", 13, false));
         v.addView(fila(filtroCuenta, rango));
 
-        activarBorrado(buscar, new Runnable() {
+        // Al cerrar la lupa con la x se limpian también los filtros y el orden.
+        final Runnable limpiarBusquedaA = new Runnable() {
             @Override public void run() {
                 busquedaAcreditaciones = "";
-                buscar.setText("");
                 filtroCuentaAcreditaciones = 0;
                 rangoImporteAcreditaciones = 0;
                 columna[0] = 0;
                 asc[0] = true;
                 filtroCuenta.setSelection(0, false);
                 rango.setSelection(0, false);
+                paginaAcreditaciones = 0;
                 refrescar.run();
             }
-        });
+        };
 
         Button nueva = boton("+ Nueva fila", new View.OnClickListener() {
             @Override public void onClick(View view) { editarAcreditacion(null); }
         });
         Button irExportar = boton("Exportar", new View.OnClickListener() {
-            @Override public void onClick(View view) { modalExportar(); }
+            @Override public void onClick(View view) {
+                if (exportacionAcreditacionesPermitida()) modalExportar();
+            }
         });
         Button autoTodos = boton("+ Acreditar todos los trabajadores", new View.OnClickListener() {
             @Override public void onClick(View view) { mostrarAcreditarTodos(); }
@@ -8398,6 +8783,9 @@ public class MainActivity extends Activity {
         v.addView(conMargen(temporal, 10));
         v.addView(conMargen(accionesAcreditaciones, 8));
         v.addView(conMargen(contador, 8));
+        if (seleccionandoAcreditaciones) {
+            actualizarBotonSeleccion(seleccionar, accionesAcreditaciones, true);
+        }
 
         v.addView(cabeceraOrdenable(titulos, pesos, columna, asc, celdas,
                 new Runnable() {
@@ -8425,17 +8813,7 @@ public class MainActivity extends Activity {
                     refrescar.run();
                     return true;
                 }
-                final Acreditacion a = adapter.getItem(pos);
-                confirmarEliminar("Eliminar fila",
-                        "¿Eliminar la acreditación de CI " + a.ci
-                                + "? Esta acción no se puede deshacer.",
-                        new Runnable() {
-                            @Override public void run() {
-                                db.eliminarAcreditacion(a.id);
-                                aviso("Fila eliminada");
-                                mostrarAcreditaciones();
-                            }
-                        });
+                confirmarEliminarAcreditacion(adapter.getItem(pos));
                 return true;
             }
         });
@@ -8469,8 +8847,11 @@ public class MainActivity extends Activity {
         refrescar.run();
 
         scroll.addView(v);
-        contenido.addView(scroll, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // La lupa flota sobre toda la pantalla, siempre visible arriba.
+        contenido.addView(listaConLupa(scroll, buscar, limpiarBusquedaA),
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     // ------------------------------------------------------------------
@@ -8493,7 +8874,28 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         final LinearLayout v = columna();
 
-        v.addView(etiqueta("Acreditación temporal", 20, true));
+        // Cabecera con Volver, igual que en Acreditación rápida.
+        LinearLayout cabeceraTemp = new LinearLayout(this);
+        cabeceraTemp.setOrientation(LinearLayout.HORIZONTAL);
+        cabeceraTemp.setGravity(Gravity.CENTER_VERTICAL);
+        Button volverTemp = boton("Volver", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                ocultarTeclado();
+                mostrarAcreditaciones();
+            }
+        });
+        volverTemp.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        volverTemp.setTextColor(TEXTO);
+        volverTemp.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_arrow_left"), TEXTO), null, null, null);
+        volverTemp.setCompoundDrawablePadding(dp(8));
+        cabeceraTemp.addView(volverTemp, new LinearLayout.LayoutParams(dp(110), dp(44)));
+        LinearLayout.LayoutParams lpTituloTemp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTituloTemp.leftMargin = dp(12);
+        lpTituloTemp.rightMargin = dp(66);
+        cabeceraTemp.addView(etiqueta("Acreditación temporal", 20, true), lpTituloTemp);
+        v.addView(cabeceraTemp);
         v.addView(etiqueta("Pagos y Transferencias · no se guarda en la base de datos", 14, false));
 
         // Card acordeón con instrucciones (igual que Domiciliación de Tarjetas)
@@ -9017,9 +9419,9 @@ public class MainActivity extends Activity {
                         @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                             if (isChecked) seleccionDomiciliacion.add(tt.id);
                             else seleccionDomiciliacion.remove(tt.id);
-                            card.setBackground(tarjeta(isChecked ? ACENTO_INVERSO : PANEL,
-                                    isChecked ? 0 : BORDE, 10, isChecked ? 0 : 1));
-                            txtSeleccionados.setText("Seleccionados: " + seleccionDomiciliacion.size());
+                            // Se repinta la lista: las filas marcadas usan texto blanco
+                            // para que resalte sobre el fondo de acento.
+                            refrescar[0].run();
                         }
                     });
                     filaTop.addView(chk, new LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -9029,7 +9431,7 @@ public class MainActivity extends Activity {
                             + (t.apellido2 == null ? "" : t.apellido2));
                     nombre.setTextSize(14);
                     nombre.setTypeface(null, android.graphics.Typeface.BOLD);
-                    nombre.setTextColor(valido ? TEXTO : TEXTO_SUAVE);
+                    nombre.setTextColor(sel ? Color.WHITE : (valido ? TEXTO : TEXTO_SUAVE));
                     filaTop.addView(nombre, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                     TextView badge = new TextView(MainActivity.this);
                     badge.setText(valido ? "Listo" : "Incompleto");
@@ -9044,7 +9446,7 @@ public class MainActivity extends Activity {
                     TextView ci = new TextView(MainActivity.this);
                     ci.setText("CI: " + (t.ci == null ? "" : t.ci));
                     ci.setTextSize(12);
-                    ci.setTextColor(TEXTO_SUAVE);
+                    ci.setTextColor(sel ? Color.WHITE : TEXTO_SUAVE);
                     ci.setPadding(dp(32), dp(2), 0, 0);
                     card.addView(ci);
 
@@ -9055,7 +9457,7 @@ public class MainActivity extends Activity {
                         dbf.setText("DBF · NOMBRE: " + reg.valores[1] + "  ·  NOMB_APELL: " + reg.valores[4]);
                         dbf.setTextSize(11);
                         dbf.setTypeface(android.graphics.Typeface.MONOSPACE);
-                        dbf.setTextColor(0xFF34D399);
+                        dbf.setTextColor(sel ? Color.WHITE : 0xFF34D399);
                         dbf.setPadding(dp(32), dp(2), 0, dp(4));
                         card.addView(dbf);
                     } catch (Exception ignored) { }
@@ -9493,7 +9895,11 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(FONDO);
         LinearLayout v = columna();
 
-        v.addView(etiqueta(original == null ? "Nueva fila de acreditación" : "Editar fila", 20, true));
+        TextView tituloFila = etiqueta(original == null
+                ? "Nueva fila de acreditación" : "Editar fila", 20, true);
+        // Deja libre la esquina donde flota la lupa que filtra el desplegable.
+        tituloFila.setPadding(0, 0, dp(64), 0);
+        v.addView(tituloFila);
 
         final EditText ci = campo("No. CI *", 11, "0123456789", original == null ? "" : original.ci);
         final EditText cuenta = campo("No. Cuenta (14 o 16 dígitos) *", 16, "0123456789",
@@ -9501,14 +9907,16 @@ public class MainActivity extends Activity {
         final EditText importe = campo("Importe a Acreditar", 20, "0123456789.",
                 original == null ? "" : original.importe);
 
-        // Desplegable con los trabajadores ya registrados en la base de datos.
-        final List<Trabajador> trabajadores = db.listaTrabajadores("");
-        String[] opciones = new String[trabajadores.size() + 1];
+        // Desplegable con los trabajadores ya registrados, ordenados por nombre
+        // y apellidos.
+        final List<Trabajador> trabajadores = db.listaTrabajadores("", null, "apellido");
+        final List<Trabajador> visibles = new ArrayList<Trabajador>(trabajadores);
+        String[] opciones = new String[visibles.size() + 1];
         opciones[0] = trabajadores.isEmpty()
                 ? "-- No hay trabajadores registrados --"
                 : "-- Seleccione un trabajador registrado --";
-        for (int i = 0; i < trabajadores.size(); i++) {
-            Trabajador t = trabajadores.get(i);
+        for (int i = 0; i < visibles.size(); i++) {
+            Trabajador t = visibles.get(i);
             opciones[i + 1] = t.nombreCompleto() + " · CI " + t.ci;
         }
         final Spinner selector = spinnerFiltro(opciones, 0);
@@ -9517,26 +9925,72 @@ public class MainActivity extends Activity {
         selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View vista, int pos, long id) {
                 if (cargando[0]) return;
-                if (pos > 0 && pos <= trabajadores.size()) {
-                    Trabajador t = trabajadores.get(pos - 1);
+                if (pos > 0 && pos <= visibles.size()) {
+                    Trabajador t = visibles.get(pos - 1);
                     ci.setText(t.ci);
                     cuenta.setText(t.cuenta);
                     idTrabajador[0] = t.id;
-                } else {
-                    idTrabajador[0] = 0;
                 }
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
         if (original != null && original.trabajadorId > 0) {
-            for (int i = 0; i < trabajadores.size(); i++) {
-                if (trabajadores.get(i).id == original.trabajadorId) {
+            for (int i = 0; i < visibles.size(); i++) {
+                if (visibles.get(i).id == original.trabajadorId) {
                     selector.setSelection(i + 1, false);
                     break;
                 }
             }
         }
         cargando[0] = false;
+
+        // La lupa flotante filtra el desplegable de trabajadores por nombre,
+        // CI o cuenta sin tener que subir hasta él.
+        final EditText buscarTrabajador = campoBusquedaFlotante(
+                "Buscar trabajador, CI o cuenta…", "");
+        final Runnable filtrarTrabajadores = new Runnable() {
+            @Override public void run() {
+                String q = buscarTrabajador.getText().toString().trim()
+                        .toLowerCase(Locale.getDefault());
+                visibles.clear();
+                for (Trabajador t : trabajadores) {
+                    String cuentaTexto = t.cuenta == null ? "" : t.cuenta;
+                    if (q.isEmpty()
+                            || t.nombreCompleto().toLowerCase(Locale.getDefault()).contains(q)
+                            || t.ci.toLowerCase(Locale.getDefault()).contains(q)
+                            || cuentaTexto.toLowerCase(Locale.getDefault()).contains(q)) {
+                        visibles.add(t);
+                    }
+                }
+                String[] nuevas = new String[visibles.size() + 1];
+                nuevas[0] = trabajadores.isEmpty()
+                        ? "-- No hay trabajadores registrados --"
+                        : visibles.isEmpty()
+                                ? "-- Sin coincidencias --"
+                                : "-- Seleccione un trabajador registrado --";
+                for (int i = 0; i < visibles.size(); i++) {
+                    Trabajador t = visibles.get(i);
+                    nuevas[i + 1] = t.nombreCompleto() + " · CI " + t.ci;
+                }
+                selector.setAdapter(adaptadorFiltro(nuevas));
+                // Si el trabajador elegido sigue en la lista filtrada, se conserva.
+                if (idTrabajador[0] > 0) {
+                    for (int i = 0; i < visibles.size(); i++) {
+                        if (visibles.get(i).id == idTrabajador[0]) {
+                            selector.setSelection(i + 1, false);
+                            break;
+                        }
+                    }
+                }
+            }
+        };
+        buscarTrabajador.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                filtrarTrabajadores.run();
+            }
+        });
 
         if (!trabajadores.isEmpty()) {
             ci.setEnabled(false);
@@ -9565,6 +10019,14 @@ public class MainActivity extends Activity {
                 if (!trabajadores.isEmpty() && idTrabajador[0] == 0) {
                     aviso("Seleccione un trabajador registrado");
                     return;
+                }
+                // La ficha del trabajador debe tener cuenta antes de acreditarlo.
+                for (Trabajador t : trabajadores) {
+                    if (t.id == idTrabajador[0]
+                            && (t.cuenta == null || t.cuenta.trim().isEmpty())) {
+                        confirmarCuentaPendiente(t);
+                        return;
+                    }
                 }
                 if (!ciValido(sCi)) {
                     ci.setError("CI no válido");
@@ -9650,8 +10112,10 @@ public class MainActivity extends Activity {
 
         prepararFormulario(scroll, v, selector, ci, cuenta, importe);
         scroll.addView(v);
-        contenido.addView(scroll, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        contenido.addView(listaConLupa(scroll, buscarTrabajador, null),
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
         enfocarCampo(ci.isEnabled() ? ci : importe);
     }
 
@@ -9706,6 +10170,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lpTitulo.leftMargin = dp(12);
+        // Deja libre la esquina donde flota la lupa de búsqueda.
+        lpTitulo.rightMargin = dp(66);
         cabecera.addView(titulo, lpTitulo);
         // Volver y el título también se desplazan: así, con el teclado abierto o
         // el teléfono girado, la lista conserva toda la altura posible y se
@@ -9723,10 +10189,13 @@ public class MainActivity extends Activity {
 
         for (int i = 0; i < trabajadores.size(); i++) {
             Trabajador t = trabajadores.get(i);
+            // Sin cuenta bancaria la fila va en rojo: no se podrá acreditar.
+            final boolean sinCuenta = t.cuenta == null || t.cuenta.trim().isEmpty();
             final LinearLayout fila = new LinearLayout(this);
             fila.setOrientation(LinearLayout.HORIZONTAL);
             fila.setGravity(Gravity.CENTER_VERTICAL);
-            fila.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+            fila.setBackground(sinCuenta ? tarjeta(PELIGRO, 0, 8, 0)
+                    : tarjeta(BARRA, BORDE, 8, 1));
             fila.setPadding(dp(10), dp(8), dp(10), dp(8));
 
             LinearLayout datos = new LinearLayout(this);
@@ -9734,13 +10203,14 @@ public class MainActivity extends Activity {
             TextView nombre = new TextView(this);
             nombre.setText(t.nombreCompleto());
             nombre.setTextSize(14);
-            nombre.setTextColor(TEXTO);
+            nombre.setTextColor(sinCuenta ? Color.WHITE : TEXTO);
             nombre.setTypeface(null, android.graphics.Typeface.BOLD);
             TextView detalle = new TextView(this);
             List<Acreditacion> ya = db.acreditacionesDeTrabajador(t.id, t.ci);
-            detalle.setText("CI " + t.ci + " · Cuenta " + t.cuenta);
+            detalle.setText("CI " + t.ci + " · Cuenta "
+                    + (sinCuenta ? "(sin cuenta)" : t.cuenta));
             detalle.setTextSize(11);
-            detalle.setTextColor(TEXTO_SUAVE);
+            detalle.setTextColor(sinCuenta ? 0xFFFFD7D9 : TEXTO_SUAVE);
             datos.addView(nombre);
             datos.addView(detalle);
             fila.addView(datos, new LinearLayout.LayoutParams(
@@ -9758,7 +10228,8 @@ public class MainActivity extends Activity {
                     fila.setBackground(tieneFoco
                             ? tarjeta(mezclarConFondo(ACENTO, 0.24f),
                                     ACENTO, 8, 2)
-                            : tarjeta(BARRA, BORDE, 8, 1));
+                            : sinCuenta ? tarjeta(PELIGRO, 0, 8, 0)
+                                    : tarjeta(BARRA, BORDE, 8, 1));
                     if (tieneFoco) mantenerFilaVisible(scroll, fila);
                 }
             });
@@ -9778,6 +10249,16 @@ public class MainActivity extends Activity {
             @Override public void onClick(View view) {
                 int guardados = 0;
                 EditText primerInvalido = null;
+                // Ningún trabajador con importe puede quedarse sin cuenta bancaria:
+                // se avisa y se ofrece completar su ficha antes de guardar.
+                for (int i = 0; i < trabajadores.size(); i++) {
+                    if (importes.get(i).getText().toString().trim().isEmpty()) continue;
+                    Trabajador t = trabajadores.get(i);
+                    if (t.cuenta == null || t.cuenta.trim().isEmpty()) {
+                        confirmarCuentaPendiente(t);
+                        return;
+                    }
+                }
                 for (int i = 0; i < trabajadores.size(); i++) {
                     EditText campoImporte = importes.get(i);
                     String texto = campoImporte.getText().toString().trim();
@@ -9955,9 +10436,11 @@ public class MainActivity extends Activity {
         lupa.setContentDescription("Buscar en la lista");
         barraBusqueda.addView(lupa, new LinearLayout.LayoutParams(dp(52), dp(52)));
 
+        // La lupa queda siempre arriba, para que no la tape el teclado ni el
+        // contenido al desplazarse.
         final FrameLayout.LayoutParams lpBarra = new FrameLayout.LayoutParams(
-                dp(52), dp(52), Gravity.BOTTOM | Gravity.END);
-        lpBarra.setMargins(0, 0, dp(14), dp(14));
+                dp(52), dp(52), Gravity.TOP | Gravity.END);
+        lpBarra.setMargins(0, dp(10), dp(14), 0);
         marcoLista.addView(barraBusqueda, lpBarra);
 
         final boolean[] buscadorAbierto = {false};
@@ -9984,7 +10467,7 @@ public class MainActivity extends Activity {
 
         // La lupa se puede arrastrar hacia arriba o hacia abajo para que no tape
         // la fila que se está mirando. Un toque corto (sin mover) abre o cierra
-        // el buscador; al arrastrarla se cambia solo su margen inferior.
+        // el buscador; al arrastrarla se cambia solo su margen superior.
         final int umbralToque = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         final float[] inicioY = new float[1];
         final int[] inicioMargen = new int[1];
@@ -9997,7 +10480,7 @@ public class MainActivity extends Activity {
                 switch (evento.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         inicioY[0] = evento.getRawY();
-                        inicioMargen[0] = lp.bottomMargin;
+                        inicioMargen[0] = lp.topMargin;
                         arrastrando[0] = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
@@ -10008,8 +10491,8 @@ public class MainActivity extends Activity {
                         if (arrastrando[0]) {
                             int maximo = Math.max(0,
                                     marcoLista.getHeight() - barraBusqueda.getHeight() - dp(10));
-                            int nuevo = inicioMargen[0] - (int) avance;
-                            lp.bottomMargin = Math.max(0, Math.min(maximo, nuevo));
+                            int nuevo = inicioMargen[0] + (int) avance;
+                            lp.topMargin = Math.max(0, Math.min(maximo, nuevo));
                             barraBusqueda.setLayoutParams(lp);
                         }
                         return true;
@@ -10913,7 +11396,8 @@ public class MainActivity extends Activity {
         final String rutaImplicita = Build.VERSION.SDK_INT >= 29
                 ? "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS + "/"
                         + CARPETA_EXPORTACION
-                : "/storage/emulated/0/" + CARPETA_EXPORTACION;
+                : "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS + "/"
+                        + CARPETA_EXPORTACION;
         LinearLayout implicita = new LinearLayout(this);
         implicita.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams lpImplicita = new LinearLayout.LayoutParams(
@@ -11022,7 +11506,10 @@ public class MainActivity extends Activity {
     private void guardarEnBancoAcred() {
         if (pendienteDatos == null || pendienteNombre == null) return;
         final String nombre = pendienteNombre;
-        String ruta = "/storage/emulated/0/" + CARPETA_EXPORTACION;
+        String ruta = Build.VERSION.SDK_INT >= 29
+                ? "/storage/emulated/0/" + CARPETA_EXPORTACION
+                : "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS + "/"
+                        + CARPETA_EXPORTACION;
         java.io.OutputStream salida = null;
         Uri documento = null;
         boolean pendienteMediaStore = false;
@@ -11063,6 +11550,9 @@ public class MainActivity extends Activity {
                 }
                 // 2) Respaldo permitido por el sistema en Android 10+.
                 if (documento == null) {
+                    File documentsDir = new File(Environment.getExternalStorageDirectory(),
+                            Environment.DIRECTORY_DOCUMENTS);
+                    if (!documentsDir.exists()) documentsDir.mkdirs();
                     ruta = "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS
                             + "/" + CARPETA_EXPORTACION;
                     Set<String> existentes = nombresEnMediaStore(
@@ -11091,7 +11581,11 @@ public class MainActivity extends Activity {
                 }
                 salida = getContentResolver().openOutputStream(documento, "w");
             } else {
-                File carpeta = new File(Environment.getExternalStorageDirectory(), CARPETA_EXPORTACION);
+                File documentsDir = new File(Environment.getExternalStorageDirectory(),
+                        Environment.DIRECTORY_DOCUMENTS);
+                if (!documentsDir.exists() && !documentsDir.mkdirs())
+                    throw new IOException("No se pudo crear la carpeta Documents");
+                File carpeta = new File(documentsDir, CARPETA_EXPORTACION);
                 if (!carpeta.exists() && !carpeta.mkdirs())
                     throw new IOException("No se pudo crear la carpeta");
                 Set<String> existentes = new HashSet<String>();
