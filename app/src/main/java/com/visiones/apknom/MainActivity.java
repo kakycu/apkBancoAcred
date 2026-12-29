@@ -4666,6 +4666,25 @@ public class MainActivity extends Activity {
                             + "REPORTE PDF imprime la ficha de los seleccionados con el título "
                             + "«Ficha Datos - Domiciliación Trabajadores». Al terminar de guardar, "
                             + "la aplicación vuelve a la pestaña EXPORTAR."),
+            new ArticuloAyuda("Domiciliación · Otros: ¿qué es y cómo abrirla?",
+                    "Sirve para domiciliar personas que no están registradas en TRABAJADORES. "
+                            + "Se abre desde el menú lateral, opción DOMICILIACIÓN DE TARJETAS, "
+                            + "eligiendo la opción 2 (Domiciliar Otros). No usa la base de datos ni "
+                            + "guarda las filas: son temporales y se pierden al cerrar la aplicación, "
+                            + "por eso hay que exportar antes de salir."),
+            new ArticuloAyuda("Domiciliación · Otros: ¿cómo agregar y validar filas?",
+                    "Pulse + AGREGAR FILA para añadir una fila y escriba el Carné de Identidad, "
+                            + "los Nombres, el 1er Apellido y el 2do Apellido de cada persona. "
+                            + "Las filas repetidas en Carné o en Cuenta se marcan en rojo. "
+                            + "VACIAR LISTA borra todas las filas tras confirmar. Antes de exportar "
+                            + "se valida que haya al menos una fila y que no haya duplicados."),
+            new ArticuloAyuda("Domiciliación · Otros: ¿cómo exportar?",
+                    "EXPORTAR DBF (domiciliación otros) genera el DBF con las filas escritas, "
+                            + "con nombre domiciliacion_otros_ddmmaa_hhmmssam|pm.dbf, y guarda "
+                            + "junto a él su código CRC en un archivo con el mismo nombre y "
+                            + "extensión .crc. EXPORTAR PDF imprime la ficha con el título "
+                            + "«Ficha Datos - Domiciliación Otros». Al terminar de guardar, la "
+                            + "aplicación vuelve a la pestaña EXPORTAR."),
             new ArticuloAyuda("Generador de CRC: ¿cómo obtener el código de una DBF?",
                     "Abra GENERADOR DE CRC desde el menú lateral (es independiente de Domiciliación "
                             + "de Tarjetas), pulse SELECCIONAR ARCHIVO DBF y elija la tabla. La "
