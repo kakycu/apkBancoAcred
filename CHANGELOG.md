@@ -1,3 +1,9 @@
+## 1.0.5 — compilación 41 (v1.0.5-b41)
+
+- **Domiciliación · Otros**: nueva opción en el menú de domiciliación para registrar personas que no están en TRABAJADORES. Se escriben Carné, Nombres, 1er y 2do Apellido en filas editables (con validación de duplicados en Carné y Cuenta), se exportan a DBF (con su código CRC) o a PDF, y no se guardan en la base de datos.
+- **Selector de tipo de domiciliación**: al abrir "Domiciliación de Tarjetas" se pregunta si se domicilian trabajadores de la base de datos o "Otros", con opción de volver.
+- Incluye todo lo de **b40**: pie de página fijo y acreditación temporal sin duplicados.
+
 ## 1.0.5 — compilación 40 (v1.0.5-b40)
 
 - **Pie de página fijo**: en TRABAJADORES y ACREDITACIONES la paginación (y el TOTAL GENERAL en Acreditaciones) queda anclada abajo mientras solo se desplaza el contenido de la lista.

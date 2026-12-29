@@ -149,6 +149,9 @@ public class MainActivity extends Activity {
 
     // Domiciliación de Tarjetas
     private final Set<Long> seleccionDomiciliacion = new HashSet<Long>();
+    // Filas manuales de «Domiciliar Otros» (no se guardan en la base de datos).
+    private final List<Trabajador> filasDomiciliacionOtros = new ArrayList<Trabajador>();
+    private int filaEnfocarDomOtros = -1;
     private String busquedaDomiciliacion = "";
     private int filtroDatosDomiciliacion = 0;   // 0 todos, 1 listos, 2 incompletos
     private int filtroCuentaDomiciliacion = 0;  // 0 todas, 1 con cuenta, 2 sin cuenta
@@ -445,7 +448,8 @@ public class MainActivity extends Activity {
             restaurarSeleccionAcreditaciones = seleccionandoAcreditaciones;
         }
         int pantallaRestaurar = (savedInstanceState != null) ? savedInstanceState.getInt("pantalla", 0) : 0;
-        if (pantallaRestaurar == 4) mostrarDomiciliacionTarjetas();
+        if (pantallaRestaurar == 5) mostrarDomiciliacionOtros();
+        else if (pantallaRestaurar == 4) mostrarDomiciliacionTarjetas();
         else if (pantallaRestaurar == 3) mostrarAcreditacionTemporal();
         else if (pantallaRestaurar == 1) mostrarAcreditaciones();
         else if (pantallaRestaurar == 2) mostrarExportar();
@@ -2893,9 +2897,11 @@ public class MainActivity extends Activity {
         }, pantalla == 3, filasTemporales.isEmpty() ? null
                 : String.valueOf(filasTemporales.size()));
         agregarItemMenu(lista, cerrar, "Domiciliación de Tarjetas", "fa_credit_card", 0, new Runnable() {
-            @Override public void run() { mostrarDomiciliacionTarjetas(); }
-        }, pantalla == 4, seleccionDomiciliacion.isEmpty() ? null
-                : String.valueOf(seleccionDomiciliacion.size()));
+            @Override public void run() { preguntarTipoDomiciliacion(); }
+        }, pantalla == 4 || pantalla == 5,
+                (seleccionDomiciliacion.isEmpty() && filasDomiciliacionOtros.isEmpty()) ? null
+                        : String.valueOf(seleccionDomiciliacion.size()
+                                + filasDomiciliacionOtros.size()));
         agregarItemMenu(lista, cerrar, "Generador de CRC", "fa_wrench", 0, new Runnable() {
             @Override public void run() { mostrarGeneradorCrc(); }
         }, false, null);
@@ -9376,6 +9382,444 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
     // Domiciliación de Tarjetas (DBF para el banco, 16 campos)
     // ------------------------------------------------------------------
+
+    /** Pregunta qué tipo de domiciliación se va a realizar. */
+    private void preguntarTipoDomiciliacion() {
+        final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        dialog.setCancelable(true);
+        LinearLayout caja = cajaOpciones("DOMICILIACIÓN DE TARJETAS", "¿Qué desea domiciliar?",
+                "Elija si va a domiciliar trabajadores registrados en la base de datos o "
+                        + "personas que no están en ella (Otros).",
+                ACENTO, "fa_credit_card");
+        LinearLayout botones = botonesOpciones();
+        botones.addView(botonOpcion("1. Domiciliar trabajadores en base de datos",
+                drawableId("fa_users"), ACENTO_INVERSO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        mostrarDomiciliacionTarjetas();
+                    }
+                }));
+        botones.addView(botonOpcion("2. Domiciliar Otros",
+                drawableId("fa_user_plus"), ACENTO_INVERSO, new Runnable() {
+                    @Override public void run() {
+                        dialog.dismiss();
+                        mostrarDomiciliacionOtros();
+                    }
+                }));
+        botones.addView(botonOpcion("Cancelar", drawableId("fa_xmark"), BARRA, new Runnable() {
+            @Override public void run() { dialog.dismiss(); }
+        }));
+        caja.addView(botones);
+        mostrarModal(dialog, caja, 420);
+    }
+
+    // ------------------------------------------------------------------
+    // Domiciliación de Tarjetas · Otros (filas manuales, sin base de datos)
+    // ------------------------------------------------------------------
+
+    /** Pantalla de domiciliación para personas que no están en TRABAJADORES. */
+    private void mostrarDomiciliacionOtros() {
+        pantalla = 5;
+        acreditacionRapida = false;
+        ajustarTeclado(true);
+        actualizarNav();
+        contenido.removeAllViews();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(FONDO);
+        final LinearLayout v = columna();
+
+        LinearLayout cabecera = new LinearLayout(this);
+        cabecera.setOrientation(LinearLayout.HORIZONTAL);
+        cabecera.setGravity(Gravity.CENTER_VERTICAL);
+        Button volver = boton("Volver", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                ocultarTeclado();
+                preguntarTipoDomiciliacion();
+            }
+        });
+        volver.setBackground(tarjeta(BARRA, BORDE, 8, 1));
+        volver.setTextColor(TEXTO);
+        volver.setCompoundDrawablesWithIntrinsicBounds(
+                iconoColor(drawableId("fa_arrow_left"), TEXTO), null, null, null);
+        volver.setCompoundDrawablePadding(dp(8));
+        cabecera.addView(volver, new LinearLayout.LayoutParams(dp(110), dp(44)));
+        LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lpTitulo.leftMargin = dp(12);
+        lpTitulo.rightMargin = dp(66);
+        cabecera.addView(etiqueta("Domiciliación · Otros", 20, true), lpTitulo);
+        v.addView(cabecera);
+        v.addView(etiqueta("Personas que no están en TRABAJADORES · no se guarda en la base de datos", 14, false));
+
+        // Card acordeón con instrucciones (igual que Acreditación temporal)
+        final LinearLayout acordeon = new LinearLayout(this);
+        acordeon.setOrientation(LinearLayout.VERTICAL);
+        acordeon.setBackground(tarjeta(BARRA, BORDE, 10, 1));
+        final LinearLayout encabezadoAc = new LinearLayout(this);
+        encabezadoAc.setOrientation(LinearLayout.HORIZONTAL);
+        encabezadoAc.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView tituloAc = new TextView(this);
+        tituloAc.setText("Instrucciones");
+        tituloAc.setTextSize(13);
+        tituloAc.setTypeface(null, android.graphics.Typeface.BOLD);
+        tituloAc.setTextColor(ACENTO);
+        tituloAc.setPadding(dp(14), dp(10), dp(4), dp(10));
+        encabezadoAc.addView(tituloAc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final ImageView chevronAc = new ImageView(this);
+        chevronAc.setImageResource(drawableId("fa_chevron_down"));
+        chevronAc.setPadding(dp(4), dp(10), dp(14), dp(10));
+        encabezadoAc.addView(chevronAc, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        acordeon.addView(encabezadoAc);
+        final TextView cuerpoAc = new TextView(this);
+        cuerpoAc.setText("Solo para personas que no están registradas en TRABAJADORES. Escriba el "
+                + "Carné de Identidad, los Nombres, el 1er Apellido y el 2do Apellido de cada "
+                + "persona, y agregue o elimine filas libremente. Al cerrar la aplicación esta "
+                + "lista se pierde: antes de salir exporte el DBF o el PDF.");
+        cuerpoAc.setTextSize(13);
+        cuerpoAc.setTextColor(TEXTO_SUAVE);
+        cuerpoAc.setLineSpacing(0, 1.35f);
+        cuerpoAc.setPadding(dp(14), 0, dp(14), dp(12));
+        cuerpoAc.setVisibility(View.GONE);
+        acordeon.addView(cuerpoAc);
+        encabezadoAc.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (cuerpoAc.getVisibility() == View.VISIBLE) {
+                    cuerpoAc.setVisibility(View.GONE);
+                    chevronAc.setRotation(0f);
+                } else {
+                    cuerpoAc.setVisibility(View.VISIBLE);
+                    chevronAc.setRotation(180f);
+                }
+            }
+        });
+        v.addView(conMargen(acordeon, 10));
+
+        final LinearLayout cajaFilas = new LinearLayout(this);
+        cajaFilas.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView totalVista = etiqueta("", 15, true);
+        totalVista.setGravity(Gravity.RIGHT);
+        totalVista.setTextColor(ACENTO);
+        totalVista.setPadding(0, dp(6), dp(4), dp(6));
+
+        final Runnable[] refrescar = new Runnable[1];
+        refrescar[0] = new Runnable() {
+            @Override public void run() {
+                pintarFilasDomiciliacionOtros(cajaFilas, totalVista, refrescar[0]);
+            }
+        };
+
+        LinearLayout tabla = new LinearLayout(this);
+        tabla.setOrientation(LinearLayout.VERTICAL);
+        tabla.setBackground(tarjeta(PANEL, BORDE, 10, 1));
+        tabla.setPadding(dp(6), dp(6), dp(6), dp(6));
+        LinearLayout cabeceraTabla = new LinearLayout(this);
+        cabeceraTabla.setOrientation(LinearLayout.HORIZONTAL);
+        cabeceraTabla.setGravity(Gravity.CENTER_VERTICAL);
+        cabeceraTabla.setPadding(dp(2), 0, dp(2), dp(6));
+        cabeceraTabla.addView(celdaTabla("No.", true, 11f), new LinearLayout.LayoutParams(
+                dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+        cabeceraTabla.addView(celdaTabla("Carné", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+        cabeceraTabla.addView(celdaTabla("Nombres", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.8f));
+        cabeceraTabla.addView(celdaTabla("1er Apell.", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f));
+        cabeceraTabla.addView(celdaTabla("2do Apell.", true, 11f), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f));
+        cabeceraTabla.addView(new View(this), new LinearLayout.LayoutParams(dp(44), 1));
+        tabla.addView(cabeceraTabla);
+        tabla.addView(cajaFilas);
+        v.addView(conMargen(tabla, 8));
+        v.addView(totalVista);
+
+        Button agregar = boton("+ Agregar fila", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (!validarFilasDomiciliacionOtros(false)) return;
+                Trabajador t = new Trabajador();
+                t.ci = "";
+                t.nombre = "";
+                t.apellido1 = "";
+                t.apellido2 = "";
+                filasDomiciliacionOtros.add(t);
+                filaEnfocarDomOtros = filasDomiciliacionOtros.size() - 1;
+                refrescar[0].run();
+            }
+        });
+        agregar.setTextSize(13);
+        agregar.setBackground(tarjeta(ACENTO_INVERSO, 0, 24, 0));
+        agregar.setTextColor(Color.WHITE);
+        agregar.setElevation(dp(3));
+        agregar.setSingleLine(true);
+        agregar.setMinWidth(0);
+        agregar.setMinimumWidth(0);
+
+        Button vaciar = boton("Vaciar lista", new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                if (filasDomiciliacionOtros.isEmpty()) return;
+                confirmarEliminar("Vaciar domiciliación · Otros",
+                        "¿Eliminar las " + filasDomiciliacionOtros.size()
+                                + " fila(s) de la domiciliación de otros? No se guarda nada "
+                                + "en la base de datos.", "SÍ, vaciar", new Runnable() {
+                            @Override public void run() {
+                                filasDomiciliacionOtros.clear();
+                                refrescar[0].run();
+                            }
+                        });
+            }
+        });
+        vaciar.setTextSize(13);
+        vaciar.setBackground(tarjeta(BARRA, BORDE, 24, 1));
+        vaciar.setTextColor(TEXTO_SUAVE);
+        vaciar.setElevation(dp(1));
+        vaciar.setSingleLine(true);
+        vaciar.setMinWidth(0);
+        vaciar.setMinimumWidth(0);
+        v.addView(conMargen(fila(agregar, vaciar), 12));
+
+        Button dbf = boton("Exportar DBF (domiciliación otros)", new View.OnClickListener() {
+            @Override public void onClick(View view) { exportarDomiciliacionOtrosDbf(); }
+        });
+        dbf.setBackground(tarjeta(ACENTO_INVERSO, 0, 8, 0));
+        dbf.setTextColor(Color.WHITE);
+
+        Button pdf = boton("Exportar PDF", new View.OnClickListener() {
+            @Override public void onClick(View view) { exportarDomiciliacionOtrosPdf(); }
+        });
+        pdf.setBackground(tarjeta(BARRA, ACENTO, 8, 1));
+        pdf.setTextColor(ACENTO);
+        v.addView(conMargen(dbf, 14));
+        v.addView(conMargen(pdf, 10));
+        v.addView(etiqueta("El DBF se guarda como domiciliacion_otros_ddmmaa_hhmmssam|pm.dbf "
+                + "y su código CRC en un archivo con el mismo nombre (.crc).", 12, false));
+
+        scroll.addView(v);
+        contenido.addView(scroll);
+        aplicarTecladoTemporal(scroll, v);
+        refrescar[0].run();
+    }
+
+    /** Pinta las filas editables de «Domiciliar Otros» y actualiza el contador. */
+    private void pintarFilasDomiciliacionOtros(final LinearLayout caja, final TextView totalVista,
+                                               final Runnable refrescar) {
+        caja.removeAllViews();
+        if (filasDomiciliacionOtros.isEmpty()) {
+            TextView vacio = etiqueta("Sin filas todavía. Pulse «Agregar fila» para comenzar.",
+                    13, false);
+            vacio.setGravity(Gravity.CENTER);
+            vacio.setPadding(0, dp(16), 0, dp(16));
+            caja.addView(vacio);
+        }
+        for (int i = 0; i < filasDomiciliacionOtros.size(); i++) {
+            final Trabajador t = filasDomiciliacionOtros.get(i);
+            LinearLayout fila = new LinearLayout(this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            fila.setGravity(Gravity.CENTER_VERTICAL);
+            fila.setPadding(0, dp(4), 0, dp(4));
+
+            TextView numero = celdaTabla(String.valueOf(i + 1), false, 12f);
+            numero.setGravity(Gravity.CENTER);
+            fila.addView(numero, new LinearLayout.LayoutParams(
+                    dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final EditText ci = campoTabla("Carné", t.ci, 11, "0123456789");
+            final EditText nombre = campoTabla("Nombres", t.nombre, 60, null);
+            final EditText ap1 = campoTabla("1er Apell.", t.apellido1, 60, null);
+            final EditText ap2 = campoTabla("2do Apell.", t.apellido2, 60, null);
+
+            ci.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    t.ci = s.toString();
+                    int dup = filaDuplicadaDomOtros(t);
+                    if (dup >= 0) ci.setError("Carné repetido en la fila " + (dup + 1));
+                    else ci.setError(null);
+                }
+            });
+            nombre.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    t.nombre = s.toString();
+                }
+            });
+            ap1.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    t.apellido1 = s.toString();
+                }
+            });
+            ap2.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable s) {
+                    t.apellido2 = s.toString();
+                }
+            });
+
+            int dupInicial = filaDuplicadaDomOtros(t);
+            if (dupInicial >= 0) ci.setError("Carné repetido en la fila " + (dupInicial + 1));
+
+            LinearLayout.LayoutParams lpCi = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f);
+            lpCi.rightMargin = dp(3);
+            fila.addView(ci, lpCi);
+            LinearLayout.LayoutParams lpNombre = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.8f);
+            lpNombre.rightMargin = dp(3);
+            fila.addView(nombre, lpNombre);
+            LinearLayout.LayoutParams lpAp1 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f);
+            lpAp1.rightMargin = dp(3);
+            fila.addView(ap1, lpAp1);
+            LinearLayout.LayoutParams lpAp2 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f);
+            lpAp2.rightMargin = dp(3);
+            fila.addView(ap2, lpAp2);
+
+            ImageButton borrar = new ImageButton(this);
+            borrar.setImageResource(drawableId("fa_trash"));
+            borrar.setColorFilter(0xFFFF6B75);
+            borrar.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FF6B75),
+                    tarjeta(BARRA, BORDE, 8, 1), null));
+            borrar.setPadding(dp(10), dp(10), dp(10), dp(10));
+            borrar.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            final int numeroFila = i + 1;
+            borrar.setContentDescription("Eliminar fila " + numeroFila);
+            borrar.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    if (filaDomiciliacionOtrosVacia(t)) {
+                        filasDomiciliacionOtros.remove(t);
+                        refrescar.run();
+                        return;
+                    }
+                    confirmarEliminar("Eliminar la fila " + numeroFila,
+                            "¿Eliminar la fila " + numeroFila + " de la domiciliación de otros? "
+                                    + "Esta acción no se puede deshacer y la lista no se guarda "
+                                    + "en la base de datos.",
+                            "SÍ, eliminar", new Runnable() {
+                                @Override public void run() {
+                                    filasDomiciliacionOtros.remove(t);
+                                    refrescar.run();
+                                }
+                            });
+                }
+            });
+            fila.addView(borrar, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            caja.addView(fila);
+            if (i == filaEnfocarDomOtros) {
+                filaEnfocarDomOtros = -1;
+                caja.post(new Runnable() {
+                    @Override public void run() {
+                        ci.requestFocus();
+                        ci.setSelection(ci.getText().length());
+                        InputMethodManager teclado = (InputMethodManager)
+                                getSystemService(INPUT_METHOD_SERVICE);
+                        if (teclado != null) {
+                            teclado.hideSoftInputFromWindow(ci.getWindowToken(), 0);
+                        }
+                    }
+                });
+            }
+        }
+        totalVista.setText("REGISTROS: " + filasDomiciliacionOtros.size());
+    }
+
+    private boolean filaDomiciliacionOtrosVacia(Trabajador t) {
+        if (t == null) return true;
+        return vacio(t.ci) && vacio(t.nombre) && vacio(t.apellido1) && vacio(t.apellido2);
+    }
+
+    /** Índice de otra fila de «Otros» con el mismo Carné, o -1. */
+    private int filaDuplicadaDomOtros(Trabajador actual) {
+        if (actual == null || vacio(actual.ci)) return -1;
+        String valor = actual.ci.trim();
+        for (int i = 0; i < filasDomiciliacionOtros.size(); i++) {
+            Trabajador otra = filasDomiciliacionOtros.get(i);
+            if (otra == actual) continue;
+            if (!vacio(otra.ci) && otra.ci.trim().equals(valor)) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Valida las filas manuales de «Domiciliar Otros». Si exigirFilas es false
+     * (al agregar una fila nueva) permite que la lista esté vacía.
+     */
+    private boolean validarFilasDomiciliacionOtros(boolean exigirFilas) {
+        if (filasDomiciliacionOtros.isEmpty()) {
+            if (exigirFilas) {
+                aviso("Agregue al menos una fila a la domiciliación de otros");
+                return false;
+            }
+            return true;
+        }
+        for (int i = 0; i < filasDomiciliacionOtros.size(); i++) {
+            Trabajador t = filasDomiciliacionOtros.get(i);
+            String ci = t.ci == null ? "" : t.ci.trim();
+            String nombre = t.nombre == null ? "" : t.nombre.trim();
+            String ap1 = t.apellido1 == null ? "" : t.apellido1.trim();
+            String ap2 = t.apellido2 == null ? "" : t.apellido2.trim();
+            int fila = i + 1;
+            if (ci.isEmpty() || nombre.isEmpty() || ap1.isEmpty() || ap2.isEmpty()) {
+                avisoModal("DOMICILIACIÓN · OTROS", "Fila " + fila + " incompleta",
+                        "Fila " + fila + ": complete el Carné, los Nombres, el 1er Apellido "
+                                + "y el 2do Apellido, o elimine la fila.");
+                return false;
+            }
+            for (int j = 0; j < i; j++) {
+                Trabajador anterior = filasDomiciliacionOtros.get(j);
+                String ciAnterior = anterior.ci == null ? "" : anterior.ci.trim();
+                if (ci.equals(ciAnterior)) {
+                    avisoModal("DOMICILIACIÓN · OTROS", "Carné repetido",
+                            "Fila " + fila + ": el Carné " + ci + " ya está en la fila "
+                                    + (j + 1) + ". No pueden repetirse Carnés.");
+                    return false;
+                }
+            }
+            t.ci = ci;
+            t.nombre = nombre;
+            t.apellido1 = ap1;
+            t.apellido2 = ap2;
+            List<String> errs = Domiciliacion.validar(t);
+            if (!errs.isEmpty()) {
+                avisoModal("DOMICILIACIÓN · OTROS", "Fila " + fila + " · Datos",
+                        "Fila " + fila + ": " + TextUtils.join(" · ", errs));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void exportarDomiciliacionOtrosDbf() {
+        if (!validarFilasDomiciliacionOtros(true)) return;
+        try {
+            byte[] dbf = Domiciliacion.generarDbf(filasDomiciliacionOtros);
+            String nombre = "domiciliacion_otros_" + Exporters.sufijoFechaHora() + ".dbf";
+            Exporters.guardar(this, nombre, dbf);
+            solicitarGuardado(nombre, dbf,
+                    "DBF de domiciliación de otros (" + filasDomiciliacionOtros.size()
+                            + " registro(s))", true);
+        } catch (Exception e) {
+            aviso("Error al generar: " + e.getMessage());
+        }
+    }
+
+    private void exportarDomiciliacionOtrosPdf() {
+        if (!validarFilasDomiciliacionOtros(true)) return;
+        try {
+            byte[] pdf = Exporters.generarFichaTrabajadoresPdf(this, filasDomiciliacionOtros,
+                    "Ficha Datos - Domiciliación Otros");
+            String nombre = "domiciliacion_otros_" + Exporters.sufijoFechaHora() + ".pdf";
+            Exporters.guardar(this, nombre, pdf);
+            solicitarGuardado(nombre, pdf, "PDF de domiciliación de otros");
+        } catch (Exception e) {
+            aviso("Error al generar el PDF: " + e.getMessage());
+        }
+    }
 
     /** Pantalla de domiciliación de tarjetas: selecciona trabajadores y genera el DBF. */
     private void mostrarDomiciliacionTarjetas() {
