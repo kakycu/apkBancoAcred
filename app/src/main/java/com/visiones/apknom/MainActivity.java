@@ -8652,11 +8652,28 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(400));
         lpListaTrabajadores.topMargin = dp(10);
         v.addView(lista, lpListaTrabajadores);
-        v.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
         refrescar.run();
         scroll.addView(v);
+
+        // El pie con la paginación queda fijo abajo; solo se desplaza el contenido.
+        LinearLayout pieTrabajadores = new LinearLayout(this);
+        pieTrabajadores.setOrientation(LinearLayout.VERTICAL);
+        pieTrabajadores.setBackgroundColor(FONDO);
+        View lineaPieTrabajadores = new View(this);
+        lineaPieTrabajadores.setBackgroundColor(BORDE);
+        pieTrabajadores.addView(lineaPieTrabajadores, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        pieTrabajadores.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
+
+        LinearLayout cuerpoTrabajadores = new LinearLayout(this);
+        cuerpoTrabajadores.setOrientation(LinearLayout.VERTICAL);
+        cuerpoTrabajadores.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        cuerpoTrabajadores.addView(pieTrabajadores, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // La lupa flota sobre toda la pantalla, siempre visible arriba.
-        contenido.addView(listaConLupa(scroll, buscar, limpiarBusquedaT),
+        contenido.addView(listaConLupa(cuerpoTrabajadores, buscar, limpiarBusquedaT),
                 new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
@@ -9097,13 +9114,30 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(400));
         lpListaAcreditaciones.topMargin = dp(10);
         v.addView(lista, lpListaAcreditaciones);
-        v.addView(conMargen(pie, 8));
-        v.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
         refrescar.run();
 
         scroll.addView(v);
+
+        // El total general y la paginación quedan fijos abajo; solo se desplaza el contenido.
+        LinearLayout pieAcreditaciones = new LinearLayout(this);
+        pieAcreditaciones.setOrientation(LinearLayout.VERTICAL);
+        pieAcreditaciones.setBackgroundColor(FONDO);
+        View lineaPieAcreditaciones = new View(this);
+        lineaPieAcreditaciones.setBackgroundColor(BORDE);
+        pieAcreditaciones.addView(lineaPieAcreditaciones, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        pieAcreditaciones.addView(conMargen(pie, 8));
+        pieAcreditaciones.addView(conMargen(fila(anterior, paginaInfo, siguiente), 10));
+
+        LinearLayout cuerpoAcreditaciones = new LinearLayout(this);
+        cuerpoAcreditaciones.setOrientation(LinearLayout.VERTICAL);
+        cuerpoAcreditaciones.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        cuerpoAcreditaciones.addView(pieAcreditaciones, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // La lupa flota sobre toda la pantalla, siempre visible arriba.
-        contenido.addView(listaConLupa(scroll, buscar, limpiarBusquedaA),
+        contenido.addView(listaConLupa(cuerpoAcreditaciones, buscar, limpiarBusquedaA),
                 new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
@@ -9858,6 +9892,9 @@ public class MainActivity extends Activity {
                 @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void afterTextChanged(android.text.Editable s) {
                     a.ci = s.toString();
+                    int dup = filaDuplicadaTemporal(a, true);
+                    if (dup >= 0) ci.setError("Carné repetido en la fila " + (dup + 1));
+                    else ci.setError(null);
                 }
             });
             cuenta.addTextChangedListener(new TextWatcher() {
@@ -9865,6 +9902,9 @@ public class MainActivity extends Activity {
                 @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void afterTextChanged(android.text.Editable s) {
                     a.cuenta = s.toString();
+                    int dup = filaDuplicadaTemporal(a, false);
+                    if (dup >= 0) cuenta.setError("Cuenta repetida en la fila " + (dup + 1));
+                    else cuenta.setError(null);
                 }
             });
             importe.addTextChangedListener(new TextWatcher() {
@@ -9876,6 +9916,13 @@ public class MainActivity extends Activity {
                             Exporters.total(filasTemporales).toPlainString()));
                 }
             });
+
+            int dupCiInicial = filaDuplicadaTemporal(a, true);
+            if (dupCiInicial >= 0) ci.setError("Carné repetido en la fila " + (dupCiInicial + 1));
+            int dupCuentaInicial = filaDuplicadaTemporal(a, false);
+            if (dupCuentaInicial >= 0) {
+                cuenta.setError("Cuenta repetida en la fila " + (dupCuentaInicial + 1));
+            }
 
             LinearLayout.LayoutParams lpCi = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f);
@@ -9975,6 +10022,24 @@ public class MainActivity extends Activity {
         return valor == null || valor.trim().isEmpty();
     }
 
+    /**
+     * Devuelve el índice (0-based) de otra fila temporal que repite el mismo
+     * Carné o la misma Cuenta, o -1 si no hay repetición.
+     */
+    private int filaDuplicadaTemporal(Acreditacion actual, boolean carnet) {
+        if (actual == null) return -1;
+        String valor = carnet ? actual.ci : actual.cuenta;
+        if (vacio(valor)) return -1;
+        valor = valor.trim();
+        for (int i = 0; i < filasTemporales.size(); i++) {
+            Acreditacion otra = filasTemporales.get(i);
+            if (otra == actual) continue;
+            String otroValor = carnet ? otra.ci : otra.cuenta;
+            if (!vacio(otroValor) && otroValor.trim().equals(valor)) return i;
+        }
+        return -1;
+    }
+
     /** Revisa que todas las filas tengan Carné, Cuenta e Importe válidos. */
     private boolean validarTemporales() {
         if (filasTemporales.isEmpty()) {
@@ -9997,6 +10062,23 @@ public class MainActivity extends Activity {
                         "Fila " + fila + ": complete el Carné, la Cuenta y el Importe, "
                                 + "o elimine la fila antes de exportar.");
                 return false;
+            }
+            for (int j = 0; j < i; j++) {
+                Acreditacion anterior = filasTemporales.get(j);
+                String ciAnterior = anterior.ci == null ? "" : anterior.ci.trim();
+                String cuentaAnterior = anterior.cuenta == null ? "" : anterior.cuenta.trim();
+                if (ci.equals(ciAnterior)) {
+                    avisoModal("ACREDITACIÓN TEMPORAL", "Carné repetido",
+                            "Fila " + fila + ": el Carné " + ci + " ya está en la fila "
+                                    + (j + 1) + ". No pueden repetirse Carnés.");
+                    return false;
+                }
+                if (cuenta.equals(cuentaAnterior)) {
+                    avisoModal("ACREDITACIÓN TEMPORAL", "Cuenta repetida",
+                            "Fila " + fila + ": la Cuenta " + cuenta + " ya está en la fila "
+                                    + (j + 1) + ". No pueden repetirse Cuentas.");
+                    return false;
+                }
             }
             if (!ciValido(ci)) {
                 String motivo = Validaciones.motivoCiInvalido(ci);
