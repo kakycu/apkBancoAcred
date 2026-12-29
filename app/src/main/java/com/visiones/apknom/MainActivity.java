@@ -4662,7 +4662,7 @@ public class MainActivity extends Activity {
                             + "solo llena los 5 primeros campos (CI, nombre y apellidos ajustados) y "
                             + "deja vacío el resto para que el banco los complete; el archivo lleva la "
                             + "fecha y la hora en el nombre. Junto a cada DBF se guarda también su "
-                            + "código CRC en un archivo con el mismo nombre y extensión .crc. "
+                            + "código CRC en un archivo con el mismo nombre y extensión .txt. "
                             + "REPORTE PDF imprime la ficha de los seleccionados con el título "
                             + "«Ficha Datos - Domiciliación Trabajadores». Al terminar de guardar, "
                             + "la aplicación vuelve a la pestaña EXPORTAR."),
@@ -4682,7 +4682,7 @@ public class MainActivity extends Activity {
                     "EXPORTAR DBF (domiciliación otros) genera el DBF con las filas escritas, "
                             + "con nombre domiciliacion_otros_ddmmaa_hhmmssam|pm.dbf, y guarda "
                             + "junto a él su código CRC en un archivo con el mismo nombre y "
-                            + "extensión .crc. EXPORTAR PDF imprime la ficha con el título "
+                            + "extensión .txt. EXPORTAR PDF imprime la ficha con el título "
                             + "«Ficha Datos - Domiciliación Otros». Al terminar de guardar, la "
                             + "aplicación vuelve a la pestaña EXPORTAR."),
             new ArticuloAyuda("Generador de CRC: ¿cómo obtener el código de una DBF?",
@@ -9611,7 +9611,7 @@ public class MainActivity extends Activity {
         v.addView(conMargen(dbf, 14));
         v.addView(conMargen(pdf, 10));
         v.addView(etiqueta("El DBF se guarda como domiciliacion_otros_ddmmaa_hhmmssam|pm.dbf "
-                + "y su código CRC en un archivo con el mismo nombre (.crc).", 12, false));
+                + "y su código CRC en un archivo con el mismo nombre (.txt).", 12, false));
 
         scroll.addView(v);
         contenido.addView(scroll);
@@ -12192,7 +12192,7 @@ public class MainActivity extends Activity {
 
     /**
      * Pide el destino de exportación. Si conCrc es true (DBF de Domiciliación),
-     * después de guardar el archivo se crea junto a él un .crc con su código.
+     * después de guardar el archivo se crea junto a él un .txt con su código.
      */
     private void solicitarGuardado(final String nombre, final byte[] datos, String detalle,
                                    final boolean conCrc) {
@@ -12201,7 +12201,7 @@ public class MainActivity extends Activity {
         dialog.setCanceledOnTouchOutside(false);
 
         LinearLayout caja = cajaOpciones("DESTINO DE EXPORTACIÓN", "Guardar en el teléfono",
-                detalle + (conCrc ? ". También se guardará su código CRC en un archivo con el mismo nombre (.crc)." : "")
+                detalle + (conCrc ? ". También se guardará su código CRC en un archivo con el mismo nombre (.txt)." : "")
                         + " Guarde en " + CARPETA_EXPORTACION
                         + " o elija otra carpeta para " + nombre
                         + ". Si ya existe, se numerará automáticamente.",
@@ -12314,12 +12314,15 @@ public class MainActivity extends Activity {
             if (conCrc) {
                 try {
                     crcCodigo = calcularCrcGuardado(documento, nombreReal, datos.length);
-                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreReal) + ".crc";
+                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreReal) + ".txt";
                     String nombreCrc = nombreLibre(arbol, nombreCrcDeseado);
                     Uri documentoCrc = DocumentsContract.createDocument(resolver, carpeta,
                             "application/octet-stream", nombreCrc);
                     if (documentoCrc == null) throw new IOException("No se pudo crear el archivo CRC");
-                    byte[] bytesCrc = crcCodigo.getBytes(StandardCharsets.UTF_8);
+                    String fechaCrc = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",
+                            java.util.Locale.getDefault()).format(new java.util.Date());
+                    byte[] bytesCrc = construirTextoCrcTxt(crcCodigo, nombreReal, fechaCrc,
+                            rutaGuardada, nombreCrc).getBytes(StandardCharsets.UTF_8);
                     java.io.OutputStream salidaCrc = null;
                     try {
                         salidaCrc = resolver.openOutputStream(documentoCrc, "w");
@@ -12522,14 +12525,17 @@ public class MainActivity extends Activity {
                     } else {
                         crc = calcularCrcGuardado(documento, nombreFinal, datos.length);
                     }
-                    byte[] bytesCrc = crc.getBytes(StandardCharsets.UTF_8);
-                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreFinal) + ".crc";
+                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreFinal) + ".txt";
                     if (carpetaDoc != null && arbolRaiz != null) {
                         String nombreCrc = nombreLibreEnCarpeta(arbolRaiz, carpetaDoc,
                                 nombreCrcDeseado);
                         Uri docCrc = DocumentsContract.createDocument(getContentResolver(),
                                 carpetaDoc, "application/octet-stream", nombreCrc);
                         if (docCrc == null) throw new IOException("No se pudo crear el archivo CRC");
+                        String fechaCrc = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",
+                                java.util.Locale.getDefault()).format(new java.util.Date());
+                        byte[] bytesCrc = construirTextoCrcTxt(crc, nombreFinal, fechaCrc,
+                                ruta, nombreCrc).getBytes(StandardCharsets.UTF_8);
                         java.io.OutputStream salidaCrc = null;
                         try {
                             salidaCrc = getContentResolver().openOutputStream(docCrc, "w");
@@ -12547,6 +12553,10 @@ public class MainActivity extends Activity {
                     } else if (relPathMedia != null) {
                         Set<String> existentes = nombresEnMediaStore(relPathMedia);
                         String nombreCrc = nombreEnumerado(nombreCrcDeseado, existentes);
+                        String fechaCrc = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",
+                                java.util.Locale.getDefault()).format(new java.util.Date());
+                        byte[] bytesCrc = construirTextoCrcTxt(crc, nombreFinal, fechaCrc,
+                                ruta, nombreCrc).getBytes(StandardCharsets.UTF_8);
                         ContentValues valoresCrc = new ContentValues();
                         valoresCrc.put(MediaStore.Files.FileColumns.DISPLAY_NAME, nombreCrc);
                         valoresCrc.put(MediaStore.Files.FileColumns.MIME_TYPE,
@@ -12582,6 +12592,10 @@ public class MainActivity extends Activity {
                             for (File f : archivos) existentes.add(f.getName());
                         }
                         String nombreCrc = nombreEnumerado(nombreCrcDeseado, existentes);
+                        String fechaCrc = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",
+                                java.util.Locale.getDefault()).format(new java.util.Date());
+                        byte[] bytesCrc = construirTextoCrcTxt(crc, nombreFinal, fechaCrc,
+                                ruta, nombreCrc).getBytes(StandardCharsets.UTF_8);
                         File archivoCrc = new File(carpetaArchivo, nombreCrc);
                         FileOutputStream salidaCrc = null;
                         try {
