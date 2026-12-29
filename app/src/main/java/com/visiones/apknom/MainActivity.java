@@ -12,6 +12,7 @@ import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -34,6 +35,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.PorterDuff;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -46,6 +48,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.print.PageRange;
 import android.print.PrintAttributes;
@@ -110,6 +113,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -233,11 +237,19 @@ public class MainActivity extends Activity {
     private static final int REQ_IMPORT_ACREDITACIONES = 2002;
     private static final int REQ_GUARDAR = 2003;
     private static final int REQ_IMPORT_BASE_DATOS = 2004;
+    private static final int REQ_CRC_ARCHIVO = 2005;
+    private static final int REQ_CRC_TXT = 2006;
     private static final String PREFS_EXPORTADOS = "visiones_exportados";
     private static final String CARPETA_EXPORTACION = "BancoAcred";
 
     private byte[] pendienteDatos;
     private String pendienteNombre;
+    private boolean pendienteCrc;
+    private String pendienteCrcTxtCodigo;
+    private String pendienteCrcTxtDbf;
+    private String pendienteCrcTxtNombre;
+    private CrcGeneradorUi crcUi;
+    private Dialog crcOverlayDialog;
     // Formato elegido en EXPORTAR; se conserva al reconstruir la pantalla tras guardar.
     private int formatoExportarSeleccionado = Exporters.FMT_DBF_V1;
     private final Set<String> seleccionArchivos = new HashSet<String>();
@@ -2884,6 +2896,9 @@ public class MainActivity extends Activity {
             @Override public void run() { mostrarDomiciliacionTarjetas(); }
         }, pantalla == 4, seleccionDomiciliacion.isEmpty() ? null
                 : String.valueOf(seleccionDomiciliacion.size()));
+        agregarItemMenu(lista, cerrar, "Generador de CRC", "fa_wrench", 0, new Runnable() {
+            @Override public void run() { mostrarGeneradorCrc(); }
+        }, false, null);
         lista.addView(seccionMenu("PROCESAMIENTO DE LOS DATOS"));
         agregarItemMenu(lista, cerrar, "EXPORTAR DATOS", "fa_export", 0, new Runnable() {
             @Override public void run() { modalExportar(); }
@@ -4640,9 +4655,19 @@ public class MainActivity extends Activity {
                             + "BASE DE DATOS (DBF) crea la DBF con los trabajadores seleccionados: "
                             + "solo llena los 5 primeros campos (CI, nombre y apellidos ajustados) y "
                             + "deja vacío el resto para que el banco los complete; el archivo lleva la "
-                            + "fecha y la hora en el nombre. REPORTE PDF imprime la ficha de los "
-                            + "seleccionados con el título «Ficha Datos - Domiciliación Trabajadores». "
-                            + "Al terminar de guardar, la aplicación vuelve a la pestaña EXPORTAR."),
+                            + "fecha y la hora en el nombre. Junto a cada DBF se guarda también su "
+                            + "código CRC en un archivo con el mismo nombre y extensión .crc. "
+                            + "REPORTE PDF imprime la ficha de los seleccionados con el título "
+                            + "«Ficha Datos - Domiciliación Trabajadores». Al terminar de guardar, "
+                            + "la aplicación vuelve a la pestaña EXPORTAR."),
+            new ArticuloAyuda("Generador de CRC: ¿cómo obtener el código de una DBF?",
+                    "Abra GENERADOR DE CRC desde el menú lateral (es independiente de Domiciliación "
+                            + "de Tarjetas), pulse SELECCIONAR ARCHIVO DBF y elija la tabla. La "
+                            + "aplicación calcula el mismo código que gencrc.exe, lo muestra en "
+                            + "pantalla y permite copiarlo con COPIAR. Con MOSTRAR/OCULTAR DEPURACIÓN "
+                            + "puede ver la fecha, la hora y el tamaño usados, y escribir valores "
+                            + "manuales para recalcular: si se dejan vacíos se toman del archivo "
+                            + "tal cual (nombre, tamaño y hora de modificación), igual que gencrc.exe."),
             new ArticuloAyuda("¿Qué hace + ACREDITAR TODOS LOS TRABAJADORES?",
                     "Genera una fila de acreditación por cada ficha de trabajador usando su cuenta. "
                             + "Antes de confirmar, revise el listado completo con el dedo: el botón "
@@ -6226,8 +6251,60 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     pendienteDatos = null;
                     pendienteNombre = null;
+                    pendienteCrc = false;
                     aviso("No se pudo guardar: " + e.getMessage());
                 }
+            }
+            return;
+        }
+        if (requestCode == REQ_CRC_ARCHIVO) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                if (crcUi != null) crcUi.procesarArchivo(data.getData());
+            }
+            return;
+        }
+        if (requestCode == REQ_CRC_TXT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null
+                    && pendienteCrcTxtCodigo != null) {
+                Uri destino = data.getData();
+                String nombreArchivo = nombreDeUri(destino);
+                if (nombreArchivo == null || nombreArchivo.isEmpty()) {
+                    nombreArchivo = pendienteCrcTxtNombre == null
+                            ? "CRC_" + pendienteCrcTxtCodigo + ".txt"
+                            : pendienteCrcTxtNombre;
+                }
+                String rutaCompleta = rutaCompletaDeUri(destino, nombreArchivo);
+                String rutaCarpeta = rutaCompleta;
+                if (rutaCarpeta.startsWith("/")) {
+                    int corte = rutaCarpeta.lastIndexOf('/');
+                    if (corte > 0) rutaCarpeta = rutaCarpeta.substring(0, corte);
+                }
+                String fecha = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss",
+                        java.util.Locale.getDefault()).format(new java.util.Date());
+                String contenido = construirTextoCrcTxt(pendienteCrcTxtCodigo,
+                        pendienteCrcTxtDbf, fecha, rutaCarpeta, nombreArchivo);
+                java.io.OutputStream salida = null;
+                try {
+                    salida = getContentResolver().openOutputStream(destino, "wt");
+                    if (salida != null) {
+                        salida.write(contenido.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        salida.flush();
+                        aviso("CRC exportado a TXT");
+                    }
+                } catch (Exception e) {
+                    aviso("No se pudo guardar el TXT: " + e.getMessage());
+                } finally {
+                    if (salida != null) {
+                        try { salida.close(); } catch (Exception ignorado) { }
+                    }
+                    pendienteCrcTxtCodigo = null;
+                    pendienteCrcTxtDbf = null;
+                    pendienteCrcTxtNombre = null;
+                }
+            } else {
+                pendienteCrcTxtCodigo = null;
+                pendienteCrcTxtDbf = null;
+                pendienteCrcTxtNombre = null;
             }
             return;
         }
@@ -7436,13 +7513,21 @@ public class MainActivity extends Activity {
 
     /** Confirmación de guardado: nombre del archivo y ruta exacta de exportación. */
     private void modalGuardado(final String nombre, final String ruta, final Uri documento) {
+        modalGuardado(nombre, ruta, documento, null, null);
+    }
+
+    /** Confirmación de guardado con el código CRC que acompaña a un DBF. */
+    private void modalGuardado(final String nombre, final String ruta, final Uri documento,
+                               final String crcNombre, final String crcCodigo) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
+        String detalle = crcCodigo != null
+                ? "¿Desea abrir el archivo ahora? El archivo y su código CRC quedaron guardados en el teléfono."
+                : "¿Desea abrir el archivo ahora? El archivo quedó guardado en el teléfono.";
         LinearLayout caja = cajaOpciones("EXPORTACIÓN COMPLETADA", "Archivo guardado",
-                "¿Desea abrir el archivo ahora? El archivo quedó guardado en el teléfono.",
-                BS_SUCCESS, "fa_check");
+                detalle, BS_SUCCESS, "fa_check");
 
         TextView etiquetaArchivo = new TextView(this);
         etiquetaArchivo.setText("Archivo:");
@@ -7471,6 +7556,34 @@ public class MainActivity extends Activity {
         valorRuta.setTextSize(14);
         valorRuta.setTextColor(TEXTO);
         caja.addView(valorRuta);
+
+        if (crcCodigo != null) {
+            TextView etiquetaCrc = new TextView(this);
+            etiquetaCrc.setText("Código CRC:");
+            etiquetaCrc.setTextSize(12);
+            etiquetaCrc.setTypeface(null, Typeface.BOLD);
+            etiquetaCrc.setTextColor(ACENTO);
+            etiquetaCrc.setPadding(0, dp(12), 0, dp(2));
+            caja.addView(etiquetaCrc);
+
+            TextView valorCrc = new TextView(this);
+            valorCrc.setText(crcCodigo);
+            valorCrc.setTextSize(20);
+            valorCrc.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            valorCrc.setTextColor(0xFF7DD3FC);
+            valorCrc.setLetterSpacing(0.08f);
+            valorCrc.setTextIsSelectable(true);
+            caja.addView(valorCrc);
+
+            if (crcNombre != null && !crcNombre.isEmpty()) {
+                TextView valorCrcNombre = new TextView(this);
+                valorCrcNombre.setText("Archivo CRC: " + crcNombre);
+                valorCrcNombre.setTextSize(12);
+                valorCrcNombre.setTextColor(TEXTO_SUAVE);
+                valorCrcNombre.setPadding(0, dp(2), 0, 0);
+                caja.addView(valorCrcNombre);
+            }
+        }
 
         LinearLayout botones = botonesOpciones();
                 botones.addView(botonOpcion("Abrir archivo", drawableId("fa_archive"), ACENTO_INVERSO,
@@ -9442,7 +9555,7 @@ public class MainActivity extends Activity {
                     byte[] dbf = Domiciliacion.generarDbf(new ArrayList<Trabajador>());
                     String nombre = "domiciliacion_plantilla.dbf";
                     Exporters.guardar(MainActivity.this, nombre, dbf);
-                    solicitarGuardado(nombre, dbf, "Plantilla DBF vacía de domiciliación");
+                    solicitarGuardado(nombre, dbf, "Plantilla DBF vacía de domiciliación", true);
                 } catch (Exception e) { aviso("Error: " + e.getMessage()); }
             }
         });
@@ -9482,7 +9595,7 @@ public class MainActivity extends Activity {
                     String nombre = "domiciliacion_tarjetas_" + Exporters.sufijoFechaHora() + ".dbf";
                     Exporters.guardar(MainActivity.this, nombre, dbf);
                     solicitarGuardado(nombre, dbf,
-                            "DBF de domiciliación de tarjetas (" + sel.size() + " registro(s))");
+                            "DBF de domiciliación de tarjetas (" + sel.size() + " registro(s))", true);
                 } catch (Exception e) { aviso("Error al generar: " + e.getMessage()); }
             }
         });
@@ -11529,12 +11642,22 @@ public class MainActivity extends Activity {
      * del teléfono donde debe quedar guardada la exportación.
      */
     private void solicitarGuardado(final String nombre, final byte[] datos, String detalle) {
+        solicitarGuardado(nombre, datos, detalle, false);
+    }
+
+    /**
+     * Pide el destino de exportación. Si conCrc es true (DBF de Domiciliación),
+     * después de guardar el archivo se crea junto a él un .crc con su código.
+     */
+    private void solicitarGuardado(final String nombre, final byte[] datos, String detalle,
+                                   final boolean conCrc) {
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
 
         LinearLayout caja = cajaOpciones("DESTINO DE EXPORTACIÓN", "Guardar en el teléfono",
-                detalle + ". Guarde en " + CARPETA_EXPORTACION
+                detalle + (conCrc ? ". También se guardará su código CRC en un archivo con el mismo nombre (.crc)." : "")
+                        + " Guarde en " + CARPETA_EXPORTACION
                         + " o elija otra carpeta para " + nombre
                         + ". Si ya existe, se numerará automáticamente.",
                 BS_SUCCESS, "fa_archive");
@@ -11555,6 +11678,7 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         pendienteNombre = nombre;
                         pendienteDatos = datos;
+                        pendienteCrc = conCrc;
                         dialog.dismiss();
                         guardarEnBancoAcred();
                     }
@@ -11575,6 +11699,7 @@ public class MainActivity extends Activity {
                     @Override public void run() {
                         pendienteNombre = nombre;
                         pendienteDatos = datos;
+                        pendienteCrc = conCrc;
                         dialog.dismiss();
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -11597,6 +11722,12 @@ public class MainActivity extends Activity {
     /** Copia el archivo generado al árbol de documentos elegido por el usuario. */
     private void guardarEnCarpeta(Uri arbol) {
         if (pendienteDatos == null || pendienteNombre == null) return;
+        final byte[] datos = pendienteDatos;
+        final String nombrePedido = pendienteNombre;
+        final boolean conCrc = pendienteCrc;
+        pendienteDatos = null;
+        pendienteNombre = null;
+        pendienteCrc = false;
         ContentResolver resolver = getContentResolver();
         try {
             resolver.takePersistableUriPermission(arbol, Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -11605,7 +11736,7 @@ public class MainActivity extends Activity {
             // Algunos proveedores no conceden permiso persistente; la copia igual se realiza.
         }
 
-        String nombre = nombreLibre(arbol, pendienteNombre);
+        String nombre = nombreLibre(arbol, nombrePedido);
         java.io.OutputStream salida = null;
         try {
             // ACTION_OPEN_DOCUMENT_TREE devuelve un URI de árbol, pero createDocument
@@ -11620,8 +11751,10 @@ public class MainActivity extends Activity {
             }
             salida = resolver.openOutputStream(documento, "w");
             if (salida == null) throw new IOException("Salida no disponible");
-            salida.write(pendienteDatos);
+            salida.write(datos);
             salida.flush();
+            salida.close();
+            salida = null;
             String rutaGuardada = rutaDeArbol(arbol);
             // Se registra únicamente el nombre con el que quedó el documento. Antes
             // se guardaba también el nombre pedido y, cuando el proveedor numeraba
@@ -11629,18 +11762,65 @@ public class MainActivity extends Activity {
             // lista como un «archivo fantasma» que no existía en la carpeta.
             String nombreReal = nombreDocumento(documento);
             if (nombreReal == null || nombreReal.isEmpty()) nombreReal = nombre;
-            registrarExportado(nombreReal, documento, rutaGuardada,
-                    pendienteDatos.length);
-            modalGuardado(nombreReal, rutaGuardada, documento);
+            registrarExportado(nombreReal, documento, rutaGuardada, datos.length);
+
+            String crcNombre = null;
+            String crcCodigo = null;
+            if (conCrc) {
+                try {
+                    crcCodigo = calcularCrcGuardado(documento, nombreReal, datos.length);
+                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreReal) + ".crc";
+                    String nombreCrc = nombreLibre(arbol, nombreCrcDeseado);
+                    Uri documentoCrc = DocumentsContract.createDocument(resolver, carpeta,
+                            "application/octet-stream", nombreCrc);
+                    if (documentoCrc == null) throw new IOException("No se pudo crear el archivo CRC");
+                    byte[] bytesCrc = crcCodigo.getBytes(StandardCharsets.UTF_8);
+                    java.io.OutputStream salidaCrc = null;
+                    try {
+                        salidaCrc = resolver.openOutputStream(documentoCrc, "w");
+                        if (salidaCrc == null) throw new IOException("Salida CRC no disponible");
+                        salidaCrc.write(bytesCrc);
+                        salidaCrc.flush();
+                    } finally {
+                        if (salidaCrc != null) {
+                            try { salidaCrc.close(); } catch (IOException ignorado) { }
+                        }
+                    }
+                    crcNombre = nombreDocumento(documentoCrc);
+                    if (crcNombre == null || crcNombre.isEmpty()) crcNombre = nombreCrc;
+                    registrarExportado(crcNombre, documentoCrc, rutaGuardada, bytesCrc.length);
+                } catch (Exception eCrc) {
+                    crcCodigo = null;
+                    crcNombre = null;
+                }
+            }
+            modalGuardado(nombreReal, rutaGuardada, documento, crcNombre, crcCodigo);
         } catch (Exception e) {
             aviso("Error al guardar: " + e.getMessage());
         } finally {
             if (salida != null) {
                 try { salida.close(); } catch (IOException ignorado) { }
             }
-            pendienteDatos = null;
-            pendienteNombre = null;
         }
+    }
+
+    /**
+     * Calcula el CRC de un DBF recién guardado con su nombre, tamaño y última
+     * modificación reales. Si el proveedor no informa la fecha, se usa el reloj.
+     */
+    private String calcularCrcGuardado(Uri documento, String nombreRespaldo, long tamanoRespaldo) {
+        ArchivoInfo info = ArchivoInfo.desdeUri(this, documento, nombreRespaldo, tamanoRespaldo);
+        long mtime = info.lastModifiedRaw;
+        long ahora = System.currentTimeMillis();
+        // En Android 7 el proveedor trunca la fecha a segundos; si el archivo
+        // acaba de escribirse, se recuperan los milisegundos con el reloj para
+        // que el .crc coincida con el redondeo de 2 s que hará gencrc.exe.
+        if (mtime > 0 && Math.floorMod(mtime, 1000L) == 0L
+                && Math.abs(ahora - mtime) < 2000L) {
+            mtime = ahora;
+        }
+        return Crc.calcularDesdeArchivo(info.nombre, mtime, info.tamano,
+                "", "", "", "Android").resultado.etiqueta;
     }
 
     /**
@@ -11651,7 +11831,12 @@ public class MainActivity extends Activity {
      */
     private void guardarEnBancoAcred() {
         if (pendienteDatos == null || pendienteNombre == null) return;
+        final byte[] datos = pendienteDatos;
         final String nombre = pendienteNombre;
+        final boolean conCrc = pendienteCrc;
+        pendienteDatos = null;
+        pendienteNombre = null;
+        pendienteCrc = false;
         String ruta = Build.VERSION.SDK_INT >= 29
                 ? "/storage/emulated/0/" + CARPETA_EXPORTACION
                 : "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS + "/"
@@ -11660,19 +11845,24 @@ public class MainActivity extends Activity {
         Uri documento = null;
         boolean pendienteMediaStore = false;
         String nombreReal = nombre;
+        Uri arbolRaiz = null;
+        Uri carpetaDoc = null;
+        String relPathMedia = null;
+        File carpetaArchivo = null;
+        File archivoDestino = null;
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 // 1) Raíz del almacenamiento (sin pedir carpeta al usuario).
                 try {
-                    Uri arbol = DocumentsContract.buildTreeDocumentUri(
+                    arbolRaiz = DocumentsContract.buildTreeDocumentUri(
                             "com.android.externalstorage.documents", "primary:");
-                    Uri raiz = DocumentsContract.buildDocumentUriUsingTree(arbol, "primary:");
+                    Uri raiz = DocumentsContract.buildDocumentUriUsingTree(arbolRaiz, "primary:");
                     Uri carpeta = DocumentsContract.createDocument(getContentResolver(), raiz,
                             DocumentsContract.Document.MIME_TYPE_DIR, CARPETA_EXPORTACION);
                     if (carpeta != null) {
                         Set<String> existentes = new HashSet<String>();
                         Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(
-                                arbol, DocumentsContract.getDocumentId(carpeta));
+                                arbolRaiz, DocumentsContract.getDocumentId(carpeta));
                         Cursor c = null;
                         try {
                             c = getContentResolver().query(hijos,
@@ -11689,10 +11879,19 @@ public class MainActivity extends Activity {
                         String destino = nombreEnumerado(nombre, existentes);
                         documento = DocumentsContract.createDocument(getContentResolver(), carpeta,
                                 "application/octet-stream", destino);
-                        nombreReal = destino;
+                        if (documento != null) {
+                            nombreReal = destino;
+                            carpetaDoc = carpeta;
+                        } else {
+                            arbolRaiz = null;
+                        }
+                    } else {
+                        arbolRaiz = null;
                     }
                 } catch (Exception ignorado) {
                     documento = null;
+                    arbolRaiz = null;
+                    carpetaDoc = null;
                 }
                 // 2) Respaldo permitido por el sistema en Android 10+.
                 if (documento == null) {
@@ -11701,15 +11900,14 @@ public class MainActivity extends Activity {
                     if (!documentsDir.exists()) documentsDir.mkdirs();
                     ruta = "/storage/emulated/0/" + Environment.DIRECTORY_DOCUMENTS
                             + "/" + CARPETA_EXPORTACION;
-                    Set<String> existentes = nombresEnMediaStore(
-                            Environment.DIRECTORY_DOCUMENTS + "/" + CARPETA_EXPORTACION);
+                    relPathMedia = Environment.DIRECTORY_DOCUMENTS + "/" + CARPETA_EXPORTACION;
+                    Set<String> existentes = nombresEnMediaStore(relPathMedia);
                     String destino = nombreEnumerado(nombre, existentes);
                     nombreReal = destino;
                     ContentValues valores = new ContentValues();
                     valores.put(MediaStore.Files.FileColumns.DISPLAY_NAME, destino);
                     valores.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/octet-stream");
-                    valores.put(MediaStore.Files.FileColumns.RELATIVE_PATH,
-                            Environment.DIRECTORY_DOCUMENTS + "/" + CARPETA_EXPORTACION);
+                    valores.put(MediaStore.Files.FileColumns.RELATIVE_PATH, relPathMedia);
                     valores.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
                     documento = getContentResolver().insert(
                             MediaStore.Files.getContentUri("external"), valores);
@@ -11731,21 +11929,24 @@ public class MainActivity extends Activity {
                         Environment.DIRECTORY_DOCUMENTS);
                 if (!documentsDir.exists() && !documentsDir.mkdirs())
                     throw new IOException("No se pudo crear la carpeta Documents");
-                File carpeta = new File(documentsDir, CARPETA_EXPORTACION);
-                if (!carpeta.exists() && !carpeta.mkdirs())
+                carpetaArchivo = new File(documentsDir, CARPETA_EXPORTACION);
+                if (!carpetaArchivo.exists() && !carpetaArchivo.mkdirs())
                     throw new IOException("No se pudo crear la carpeta");
                 Set<String> existentes = new HashSet<String>();
-                File[] archivos = carpeta.listFiles();
+                File[] archivos = carpetaArchivo.listFiles();
                 if (archivos != null) {
                     for (File f : archivos) existentes.add(f.getName());
                 }
                 String destino = nombreEnumerado(nombre, existentes);
                 nombreReal = destino;
-                salida = new FileOutputStream(new File(carpeta, destino));
+                archivoDestino = new File(carpetaArchivo, destino);
+                salida = new FileOutputStream(archivoDestino);
             }
             if (salida == null) throw new IOException("Salida no disponible");
-            salida.write(pendienteDatos);
+            salida.write(datos);
             salida.flush();
+            salida.close();
+            salida = null;
             if (pendienteMediaStore) {
                 ContentValues listo = new ContentValues();
                 listo.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
@@ -11756,17 +11957,139 @@ public class MainActivity extends Activity {
             // fila fantasma si el sistema renombró el archivo (_1, _2...).
             String nombreFinal = nombreReal == null || nombreReal.isEmpty()
                     ? nombre : nombreReal;
-            registrarExportado(nombreFinal, uriGuardado, ruta, pendienteDatos.length);
-            modalGuardado(nombreFinal, ruta, uriGuardado);
+            registrarExportado(nombreFinal, uriGuardado, ruta, datos.length);
+
+            String crcNombre = null;
+            String crcCodigo = null;
+            if (conCrc) {
+                try {
+                    String crc;
+                    if (archivoDestino != null) {
+                        long mtime = archivoDestino.lastModified();
+                        long ahora = System.currentTimeMillis();
+                        if (mtime > 0 && Math.floorMod(mtime, 1000L) == 0L
+                                && Math.abs(ahora - mtime) < 2000L) {
+                            mtime = ahora;
+                        }
+                        crc = Crc.calcularDesdeArchivo(archivoDestino.getName(),
+                                mtime, archivoDestino.length(),
+                                "", "", "", "Archivo").resultado.etiqueta;
+                    } else {
+                        crc = calcularCrcGuardado(documento, nombreFinal, datos.length);
+                    }
+                    byte[] bytesCrc = crc.getBytes(StandardCharsets.UTF_8);
+                    String nombreCrcDeseado = ArchivoInfo.nombreBase(nombreFinal) + ".crc";
+                    if (carpetaDoc != null && arbolRaiz != null) {
+                        String nombreCrc = nombreLibreEnCarpeta(arbolRaiz, carpetaDoc,
+                                nombreCrcDeseado);
+                        Uri docCrc = DocumentsContract.createDocument(getContentResolver(),
+                                carpetaDoc, "application/octet-stream", nombreCrc);
+                        if (docCrc == null) throw new IOException("No se pudo crear el archivo CRC");
+                        java.io.OutputStream salidaCrc = null;
+                        try {
+                            salidaCrc = getContentResolver().openOutputStream(docCrc, "w");
+                            if (salidaCrc == null) throw new IOException("Salida CRC no disponible");
+                            salidaCrc.write(bytesCrc);
+                            salidaCrc.flush();
+                        } finally {
+                            if (salidaCrc != null) {
+                                try { salidaCrc.close(); } catch (IOException ignorado) { }
+                            }
+                        }
+                        crcNombre = nombreDocumento(docCrc);
+                        if (crcNombre == null || crcNombre.isEmpty()) crcNombre = nombreCrc;
+                        registrarExportado(crcNombre, docCrc, ruta, bytesCrc.length);
+                    } else if (relPathMedia != null) {
+                        Set<String> existentes = nombresEnMediaStore(relPathMedia);
+                        String nombreCrc = nombreEnumerado(nombreCrcDeseado, existentes);
+                        ContentValues valoresCrc = new ContentValues();
+                        valoresCrc.put(MediaStore.Files.FileColumns.DISPLAY_NAME, nombreCrc);
+                        valoresCrc.put(MediaStore.Files.FileColumns.MIME_TYPE,
+                                "application/octet-stream");
+                        valoresCrc.put(MediaStore.Files.FileColumns.RELATIVE_PATH, relPathMedia);
+                        valoresCrc.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
+                        Uri docCrc = getContentResolver().insert(
+                                MediaStore.Files.getContentUri("external"), valoresCrc);
+                        if (docCrc == null) throw new IOException("No se pudo crear el archivo CRC");
+                        java.io.OutputStream salidaCrc = null;
+                        try {
+                            salidaCrc = getContentResolver().openOutputStream(docCrc, "w");
+                            if (salidaCrc == null) throw new IOException("Salida CRC no disponible");
+                            salidaCrc.write(bytesCrc);
+                            salidaCrc.flush();
+                            salidaCrc.close();
+                            salidaCrc = null;
+                            ContentValues listoCrc = new ContentValues();
+                            listoCrc.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
+                            getContentResolver().update(docCrc, listoCrc, null, null);
+                        } finally {
+                            if (salidaCrc != null) {
+                                try { salidaCrc.close(); } catch (IOException ignorado) { }
+                            }
+                        }
+                        crcNombre = nombreDocumento(docCrc);
+                        if (crcNombre == null || crcNombre.isEmpty()) crcNombre = nombreCrc;
+                        registrarExportado(crcNombre, docCrc, ruta, bytesCrc.length);
+                    } else if (carpetaArchivo != null) {
+                        Set<String> existentes = new HashSet<String>();
+                        File[] archivos = carpetaArchivo.listFiles();
+                        if (archivos != null) {
+                            for (File f : archivos) existentes.add(f.getName());
+                        }
+                        String nombreCrc = nombreEnumerado(nombreCrcDeseado, existentes);
+                        File archivoCrc = new File(carpetaArchivo, nombreCrc);
+                        FileOutputStream salidaCrc = null;
+                        try {
+                            salidaCrc = new FileOutputStream(archivoCrc);
+                            salidaCrc.write(bytesCrc);
+                            salidaCrc.flush();
+                        } finally {
+                            if (salidaCrc != null) {
+                                try { salidaCrc.close(); } catch (IOException ignorado) { }
+                            }
+                        }
+                        crcNombre = archivoCrc.getName();
+                        registrarExportado(crcNombre, Uri.EMPTY, ruta, bytesCrc.length);
+                    }
+                    crcCodigo = crc;
+                } catch (Exception eCrc) {
+                    crcCodigo = null;
+                    crcNombre = null;
+                }
+            }
+            if (conCrc) {
+                modalGuardado(nombreFinal, ruta, uriGuardado, crcNombre, crcCodigo);
+            } else {
+                modalGuardado(nombreFinal, ruta, uriGuardado);
+            }
         } catch (Exception e) {
             aviso("No se pudo guardar en " + CARPETA_EXPORTACION + ": " + e.getMessage());
         } finally {
             if (salida != null) {
                 try { salida.close(); } catch (IOException ignorado) { }
             }
-                        pendienteDatos = null;
-            pendienteNombre = null;
         }
+    }
+
+    /** Evita sobrescribir dentro de una carpeta de documento ya conocida. */
+    private String nombreLibreEnCarpeta(Uri arbol, Uri carpeta, String nombre) {
+        Set<String> existentes = new HashSet<String>();
+        Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(arbol,
+                DocumentsContract.getDocumentId(carpeta));
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(hijos,
+                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                    null, null, null);
+            if (c != null) {
+                while (c.moveToNext()) existentes.add(c.getString(0));
+            }
+        } catch (Exception ignorado) {
+            // Si el proveedor no permite listar, se usa el nombre original.
+        } finally {
+            if (c != null) c.close();
+        }
+        return nombreEnumerado(nombre, existentes);
     }
 
 
@@ -12100,5 +12423,993 @@ public class MainActivity extends Activity {
             }
         }
         return "Archivo interno: " + archivo.getParent();
+    }
+
+    // ------------------------------------------------------------------
+    // Generador de CRC (nativo, sin WebView)
+    // ------------------------------------------------------------------
+
+    private String nombreDeUri(Uri uri) {
+        if (uri == null) return null;
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+            String ruta = uri.getPath();
+            int corte = ruta.lastIndexOf('/');
+            return corte >= 0 ? ruta.substring(corte + 1) : ruta;
+        }
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                    null, null, null);
+            if (c != null && c.moveToFirst()) {
+                String nombre = c.getString(0);
+                if (nombre != null && !nombre.isEmpty()) return nombre;
+            }
+        } catch (Exception ignorado) {
+            // Se intenta con el último segmento del URI.
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignorado) { }
+            }
+        }
+        String segmento = uri.getLastPathSegment();
+        if (segmento == null) return null;
+        int barra = segmento.lastIndexOf('/');
+        if (barra >= 0) segmento = segmento.substring(barra + 1);
+        int dosPuntos = segmento.lastIndexOf(':');
+        if (dosPuntos >= 0) segmento = segmento.substring(dosPuntos + 1);
+        return segmento;
+    }
+
+    /** Intenta obtener la ruta completa del archivo exportado para el TXT. */
+    private String rutaCompletaDeUri(Uri uri, String nombreFallback) {
+        if (uri == null) return "";
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+            return uri.getPath();
+        }
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(uri, null, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                String[] columnas = c.getColumnNames();
+                for (int i = 0; i < columnas.length; i++) {
+                    String col = columnas[i] == null ? "" : columnas[i].toLowerCase(Locale.ROOT);
+                    if (col.equals("_data") || col.equals("path")) {
+                        int idx = c.getColumnIndex(columnas[i]);
+                        if (idx >= 0 && !c.isNull(idx)) {
+                            String valor = c.getString(idx);
+                            if (valor != null && valor.startsWith("/")) return valor;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignorado) {
+            // Algunos proveedores no exponen columnas de ruta.
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignorado) { }
+            }
+        }
+        try {
+            String authority = uri.getAuthority();
+            String docId = DocumentsContract.getDocumentId(uri);
+            if (docId != null) {
+                if (docId.startsWith("raw:")) return docId.substring(4);
+                if (authority != null && authority.contains("externalstorage")) {
+                    int dosPuntos = docId.indexOf(':');
+                    if (dosPuntos > 0) {
+                        String volumen = docId.substring(0, dosPuntos);
+                        String relativo = docId.substring(dosPuntos + 1);
+                        if (volumen.equalsIgnoreCase("primary")) {
+                            return Environment.getExternalStorageDirectory().getAbsolutePath()
+                                    + "/" + relativo;
+                        }
+                        return "/storage/" + volumen + "/" + relativo;
+                    }
+                }
+                if ("com.visiones.crcshare.provider".equals(authority)) {
+                    if (!"root".equals(docId)) {
+                        return "/mnt/windows/BstSharedFolder/Pruebas/" + docId;
+                    }
+                }
+            }
+        } catch (Exception ignorado) {
+            // Se usa el URI como última referencia.
+        }
+        if (nombreFallback != null && !nombreFallback.isEmpty()) {
+            String uriTexto = uri.toString();
+            int corte = uriTexto.lastIndexOf('/');
+            if (corte >= 0 && !uriTexto.substring(corte + 1).equals(nombreFallback)) {
+                return uriTexto + "/" + nombreFallback;
+            }
+        }
+        return uri.toString();
+    }
+
+    private String construirTextoCrcTxt(String codigo, String dbf, String fecha,
+                                        String ruta, String archivo) {
+        String separador = "-----------------------------------------------------------------------";
+        String responde = dbf == null ? "" : dbf.trim();
+        if (!responde.isEmpty() && !responde.startsWith("[")) responde = "[" + responde + "]";
+        if (responde.isEmpty()) responde = "[]";
+        return "Archivo de Exportaciones VisionesBancoAcred v"
+                + AppInfo.versionSinCompilacion(this)
+                + " Compil. " + AppInfo.etiquetaCompilacion(this) + "\n"
+                + separador + "\n"
+                + "Fecha: " + fecha + "\n"
+                + "Ruta: " + (ruta == null ? "" : ruta) + "\n"
+                + "Archivo: " + (archivo == null ? "" : archivo) + "\n"
+                + "Responde a: " + responde + "\n"
+                + separador + "\n"
+                + "CRC GENERADO:\n"
+                + separador + "\n"
+                + (codigo == null ? "" : codigo) + "\n"
+                + separador + "\n"
+                + "Copie el Código Generado, en caso de pérdida podrá generarlo\n"
+                + "nuevamente en Herramientas > Generador CRC\n";
+    }
+
+    private void mostrarGeneradorCrc() {
+        if (crcUi != null) return;
+        ocultarTeclado();
+        crcUi = new CrcGeneradorUi();
+    }
+
+    /** Botón de estilo sobrio para el generador de CRC. */
+    private Button botonCrc(String texto, String icono, int fondo, int borde,
+                            int colorTexto, View.OnClickListener listener) {
+        Button b = new Button(this);
+        b.setText(texto);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setTextColor(colorTexto);
+        b.setBackground(tarjeta(fondo, borde, 8, borde == 0 ? 0 : 1));
+        b.setPadding(dp(12), dp(9), dp(12), dp(9));
+        Drawable dibujo = iconoBlanco(drawableId(icono));
+        if (dibujo != null) {
+            int tamano = dp(18);
+            dibujo.setBounds(0, 0, tamano, tamano);
+        }
+        b.setCompoundDrawables(dibujo, null, null, null);
+        b.setCompoundDrawablePadding(dp(8));
+        b.setOnClickListener(listener);
+        efectoPresionado(b);
+        return b;
+    }
+
+    private class CrcGeneradorUi {
+        final Dialog dialog;
+        final ScrollView scroller;
+        final LinearLayout caja;
+        final EditText fFecha;
+        final EditText fHora;
+        final EditText fTam;
+        final LinearLayout manualPanel;
+        final Button btnRecalc;
+        final LinearLayout debugPanel;
+        final Button btnDebug;
+        ArchivoInfo archivoActual;
+        Crc.Resultado ultimoRes;
+        Crc.Info ultimaInfo;
+        boolean debugVisible;
+        boolean cerrado;
+        CrcOverlay overlay;
+
+        CrcGeneradorUi() {
+            dialog = new Dialog(MainActivity.this,
+                    android.R.style.Theme_Translucent_NoTitleBar);
+            dialog.setCancelable(true);
+
+            caja = cajaOpciones("HERRAMIENTA", "Generador de CRC",
+                    "Seleccione la tabla DBF para generar su código CRC.",
+                    ACENTO, "fa_wrench");
+
+            // Selector de archivo con el mismo aspecto del ejemplo HTML.
+            LinearLayout selector = new LinearLayout(MainActivity.this);
+            selector.setOrientation(LinearLayout.HORIZONTAL);
+            selector.setGravity(Gravity.CENTER_VERTICAL);
+            selector.setBackground(tarjeta(BARRA, BORDE, 12, 1));
+            selector.setPadding(dp(14), dp(12), dp(14), dp(12));
+            selector.setClickable(true);
+            selector.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { seleccionarArchivo(); }
+            });
+            efectoPresionado(selector);
+
+            ImageView icono = new ImageView(MainActivity.this);
+            icono.setImageDrawable(iconoColor(drawableId("fa_upload"), ACENTO));
+            selector.addView(icono, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+            LinearLayout textos = new LinearLayout(MainActivity.this);
+            textos.setOrientation(LinearLayout.VERTICAL);
+            textos.setPadding(dp(14), 0, 0, 0);
+            TextView tituloSelector = new TextView(MainActivity.this);
+            tituloSelector.setText("Seleccionar archivo DBF");
+            tituloSelector.setTextSize(15);
+            tituloSelector.setTypeface(null, Typeface.BOLD);
+            tituloSelector.setTextColor(TEXTO);
+            textos.addView(tituloSelector);
+            TextView subSelector = new TextView(MainActivity.this);
+            subSelector.setText("Haga clic para elegir la tabla");
+            subSelector.setTextSize(12);
+            subSelector.setTextColor(TEXTO_SUAVE);
+            subSelector.setPadding(0, dp(2), 0, 0);
+            textos.addView(subSelector);
+            selector.addView(textos, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams lpSelector = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpSelector.topMargin = dp(12);
+            caja.addView(selector, lpSelector);
+
+            btnDebug = botonCrc("Mostrar/ocultar depuración", "fa_wrench",
+                    BARRA, BORDE, TEXTO, new View.OnClickListener() {
+                        @Override public void onClick(View v) { alternarDebug(); }
+                    });
+            LinearLayout.LayoutParams lpDebug = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpDebug.topMargin = dp(12);
+            caja.addView(btnDebug, lpDebug);
+
+            manualPanel = new LinearLayout(MainActivity.this);
+            manualPanel.setOrientation(LinearLayout.VERTICAL);
+            manualPanel.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lpManual = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpManual.topMargin = dp(8);
+            caja.addView(manualPanel, lpManual);
+
+            fFecha = campo("28/12/26", 8, null, "");
+            fHora = campo("13:47:31", 8, null, "");
+            fTam = campo("674", 12, null, "");
+            prepararCampoManual(manualPanel, "Fecha (DD/MM/YY)", fFecha);
+            prepararCampoManual(manualPanel, "Hora (HH:MM:SS)", fHora);
+            prepararCampoManual(manualPanel, "Tamaño (bytes)", fTam);
+
+            TextView notaManual = new TextView(MainActivity.this);
+            notaManual.setText("Vacío = valor automático del archivo (hora real).");
+            notaManual.setTextSize(11);
+            notaManual.setTextColor(TEXTO_SUAVE);
+            notaManual.setPadding(0, dp(6), 0, dp(2));
+            manualPanel.addView(notaManual);
+
+            btnRecalc = botonCrc("Recalcular", "fa_rotate", BARRA, BORDE, TEXTO,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { recalcular(); }
+                    });
+            btnRecalc.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lpRecalc = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpRecalc.topMargin = dp(10);
+            caja.addView(btnRecalc, lpRecalc);
+
+            debugPanel = new LinearLayout(MainActivity.this);
+            debugPanel.setOrientation(LinearLayout.VERTICAL);
+            debugPanel.setBackground(tarjeta(0x33000000, 0x14FFFFFF, 8, 1));
+            debugPanel.setPadding(dp(12), dp(10), dp(12), dp(10));
+            debugPanel.setVisibility(View.GONE);
+            LinearLayout.LayoutParams lpPanelDebug = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpPanelDebug.topMargin = dp(12);
+            caja.addView(debugPanel, lpPanelDebug);
+
+            Button cerrarBtn = botonCrc("Cerrar", "fa_xmark", BARRA, BORDE, TEXTO,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { dialog.dismiss(); }
+                    });
+            LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpCerrar.topMargin = dp(10);
+            caja.addView(cerrarBtn, lpCerrar);
+
+            scroller = new ScrollView(MainActivity.this);
+            scroller.setBackgroundColor(Color.TRANSPARENT);
+            scroller.setFillViewport(false);
+            scroller.addView(caja, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            dialog.setContentView(scroller);
+            Window ventana = dialog.getWindow();
+            if (ventana != null) {
+                ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                ventana.setGravity(Gravity.CENTER);
+                ventana.setDimAmount(0.65f);
+                ventana.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface d) {
+                    cerrado = true;
+                    if (overlay != null) {
+                        overlay.cerrar();
+                        overlay = null;
+                    }
+                    if (crcUi == CrcGeneradorUi.this) crcUi = null;
+                }
+            });
+            ajustarTamano();
+            dialog.show();
+        }
+
+        private void prepararCampoManual(LinearLayout panel, String titulo, EditText campo) {
+            TextView etiqueta = new TextView(MainActivity.this);
+            etiqueta.setText(titulo);
+            etiqueta.setTextSize(12);
+            etiqueta.setTypeface(null, Typeface.BOLD);
+            etiqueta.setTextColor(TEXTO_SUAVE);
+            etiqueta.setPadding(0, dp(8), 0, dp(3));
+            panel.addView(etiqueta);
+            campo.setTextSize(14);
+            campo.setTypeface(Typeface.MONOSPACE);
+            panel.addView(campo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        void ajustarTamano() {
+            final android.util.DisplayMetrics medidas = getResources().getDisplayMetrics();
+            final int ancho = Math.min(dp(460), medidas.widthPixels - dp(24));
+            final int altoMaximo = medidas.heightPixels - dp(48);
+            scroller.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(ancho,
+                            android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(altoMaximo,
+                            android.view.View.MeasureSpec.AT_MOST));
+            final int alto = Math.min(scroller.getMeasuredHeight(), altoMaximo);
+            Window ventana = dialog.getWindow();
+            if (ventana != null) {
+                ventana.setLayout(ancho, alto > 0 ? alto : ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        }
+
+        void programarAjuste() {
+            scroller.post(new Runnable() {
+                @Override public void run() {
+                    if (!cerrado) ajustarTamano();
+                }
+            });
+        }
+
+        void seleccionarArchivo() {
+            ocultarTeclado();
+            elegirArchivo(REQ_CRC_ARCHIVO);
+        }
+
+        void limpiarManuales() {
+            fFecha.setText("");
+            fHora.setText("");
+            fTam.setText("");
+        }
+
+        void procesarArchivo(Uri uri) {
+            if (cerrado) return;
+            limpiarManuales();
+            ocultarTeclado();
+            archivoActual = ArchivoInfo.desdeUri(MainActivity.this, uri);
+            recalcular();
+        }
+
+        void recalcular() {
+            if (cerrado || archivoActual == null) return;
+            ocultarTeclado();
+            final ArchivoInfo info = archivoActual;
+            final String fechaManual = fFecha.getText().toString().trim();
+            final String horaManual = fHora.getText().toString().trim();
+            final String tamManual = fTam.getText().toString().trim();
+            if (overlay != null) {
+                overlay.cerrar();
+                overlay = null;
+            }
+            overlay = new CrcOverlay();
+            overlay.mostrarCargando();
+            overlay.ejecutarTras(600, new Runnable() {
+                @Override public void run() {
+                    if (cerrado) return;
+                    Crc.Calculo calc = Crc.calcularDesdeArchivo(info.nombre,
+                            info.lastModifiedRaw, info.tamano,
+                            fechaManual, horaManual, tamManual, "Android");
+                    ultimoRes = calc.resultado;
+                    ultimaInfo = calc.info;
+                    renderDebug();
+                    if (overlay != null) {
+                        overlay.mostrarResultado(calc.resultado.etiqueta, info.nombre);
+                    }
+                }
+            });
+        }
+
+        void alternarDebug() {
+            debugVisible = !debugVisible;
+            manualPanel.setVisibility(debugVisible ? View.VISIBLE : View.GONE);
+            btnRecalc.setVisibility(debugVisible ? View.VISIBLE : View.GONE);
+            debugPanel.setVisibility(debugVisible ? View.VISIBLE : View.GONE);
+            if (!debugVisible) ocultarTeclado();
+            renderDebug();
+        }
+
+        private TextView etiquetaDebug(String texto, boolean titulo) {
+            TextView t = new TextView(MainActivity.this);
+            t.setText(texto);
+            t.setTextSize(titulo ? 11 : 11);
+            if (titulo) {
+                t.setTypeface(null, Typeface.BOLD);
+                t.setTextColor(0xFFCBD5E1);
+                t.setLetterSpacing(0.06f);
+                t.setPadding(0, dp(3), 0, dp(5));
+            } else {
+                t.setTextColor(TEXTO_SUAVE);
+            }
+            return t;
+        }
+
+        private View filaDebug(String nombre, String valor) {
+            LinearLayout fila = new LinearLayout(MainActivity.this);
+            fila.setOrientation(LinearLayout.HORIZONTAL);
+            TextView etiqueta = new TextView(MainActivity.this);
+            etiqueta.setText(nombre);
+            etiqueta.setTextSize(11);
+            etiqueta.setTextColor(TEXTO_SUAVE);
+            etiqueta.setPadding(0, dp(1), dp(8), dp(1));
+            fila.addView(etiqueta, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView dato = new TextView(MainActivity.this);
+            dato.setText(valor == null ? "" : valor);
+            dato.setTextSize(11);
+            dato.setTypeface(Typeface.MONOSPACE);
+            dato.setTextColor(0xFF7DD3FC);
+            dato.setGravity(Gravity.END);
+            dato.setPadding(0, dp(1), 0, dp(1));
+            fila.addView(dato, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            return fila;
+        }
+
+        private View separadorDebug() {
+            View sep = new View(MainActivity.this);
+            sep.setBackgroundColor(0x14FFFFFF);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+            lp.topMargin = dp(8);
+            lp.bottomMargin = dp(6);
+            sep.setLayoutParams(lp);
+            return sep;
+        }
+
+        void renderDebug() {
+            debugPanel.removeAllViews();
+            if (!debugVisible) {
+                debugPanel.setVisibility(View.GONE);
+                programarAjuste();
+                return;
+            }
+            debugPanel.setVisibility(View.VISIBLE);
+            if (ultimoRes == null || ultimaInfo == null) {
+                TextView vacio = new TextView(MainActivity.this);
+                vacio.setText("Seleccione un archivo para ver el desglose del cálculo.");
+                vacio.setTextSize(11);
+                vacio.setTextColor(TEXTO_SUAVE);
+                debugPanel.addView(vacio);
+                programarAjuste();
+                return;
+            }
+            String fuente = ultimaInfo.fuente == null || ultimaInfo.fuente.isEmpty()
+                    ? "Android" : ultimaInfo.fuente;
+            debugPanel.addView(etiquetaDebug(
+                    "Datos del archivo analizado (" + fuente + ")", true));
+            debugPanel.addView(filaDebug("nombre", ultimaInfo.nombre));
+            debugPanel.addView(filaDebug("lastModified raw",
+                    String.valueOf(ultimaInfo.lastModifiedRaw)));
+            debugPanel.addView(filaDebug("desfase aplicado", "+" + Crc.DESFASE_MS + " ms"));
+            debugPanel.addView(filaDebug("redondeo ADIR (2 s)", "+" + ultimaInfo.ajusteAdirMs + " ms"));
+            debugPanel.addView(filaDebug("fecha usada", ultimaInfo.fecha));
+            debugPanel.addView(filaDebug("hora usada", ultimaInfo.hora));
+            debugPanel.addView(filaDebug("tamaño", ultimaInfo.tamano));
+            debugPanel.addView(separadorDebug());
+            debugPanel.addView(etiquetaDebug("Cálculo CRC", true));
+
+            Crc.Debug d = ultimoRes.debug;
+            debugPanel.addView(filaDebug("nombre1", d.nombre1));
+            debugPanel.addView(filaDebug("ext", d.ext));
+            debugPanel.addView(filaDebug("temp", d.temp));
+            debugPanel.addView(filaDebug("ultimwrite", d.ultimwrite));
+            debugPanel.addView(filaDebug("h", d.h));
+            debugPanel.addView(filaDebug("tamanno", d.tamanno));
+            debugPanel.addView(filaDebug("aux2", d.aux2));
+            debugPanel.addView(filaDebug("aux3", d.aux3));
+            debugPanel.addView(filaDebug("aux4", d.aux4));
+            debugPanel.addView(filaDebug("aux5", d.aux5));
+            debugPanel.addView(filaDebug("aux6", d.aux6));
+            debugPanel.addView(filaDebug("pos1..9", d.cadenaPos));
+            debugPanel.addView(filaDebug("CRC final", ultimoRes.etiqueta));
+            programarAjuste();
+        }
+    }
+
+    /** Superposición de carga/resultado del generador de CRC (como el overlay HTML). */
+    private class CrcOverlay {
+        final Dialog dialog;
+        final FrameLayout raiz;
+        final LinearLayout tarjeta;
+        final LinearLayout cargando;
+        final LinearLayout resultado;
+        final TextView mensaje;
+        final AnilloCrc anillo;
+        final BarraCrc barra;
+        final TextView codigo;
+        final TextView archivo;
+        final Button btnCopiar;
+        final Handler handler = new Handler(Looper.getMainLooper());
+        int pasoDots = 0;
+        Runnable tareaProgramada;
+        Runnable restaurarCopiar;
+        boolean cerrado;
+
+        CrcOverlay() {
+            dialog = new Dialog(MainActivity.this,
+                    android.R.style.Theme_Translucent_NoTitleBar);
+            dialog.setCancelable(false);
+            dialog.setCanceledOnTouchOutside(false);
+
+            raiz = new FrameLayout(MainActivity.this);
+            raiz.setBackgroundColor(0x8C000000);
+            raiz.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+            tarjeta = new LinearLayout(MainActivity.this);
+            tarjeta.setOrientation(LinearLayout.VERTICAL);
+            tarjeta.setGravity(Gravity.CENTER_HORIZONTAL);
+            tarjeta.setBackground(tarjeta(0xFF202020, 0x14FFFFFF, 10, 1));
+            tarjeta.setClipToOutline(true);
+            tarjeta.setClickable(true);
+            tarjeta.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { }
+            });
+
+            // Titlebar rojo sangre coagulada (#5c0a0a) como el modal HTML.
+            LinearLayout titlebar = new LinearLayout(MainActivity.this);
+            titlebar.setOrientation(LinearLayout.HORIZONTAL);
+            titlebar.setGravity(Gravity.CENTER_VERTICAL);
+            titlebar.setBackgroundColor(0xFF5C0A0A);
+            titlebar.setPadding(dp(12), dp(8), dp(8), dp(8));
+
+            ImageView iconoEscudo = new ImageView(MainActivity.this);
+            iconoEscudo.setImageDrawable(iconoColor(drawableId("fa_file_shield"), 0xFFFFD6D6));
+            titlebar.addView(iconoEscudo, new LinearLayout.LayoutParams(dp(12), dp(12)));
+
+            TextView titulo = new TextView(MainActivity.this);
+            titulo.setText("Código CRC para el Archivo");
+            titulo.setTextSize(12);
+            titulo.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            titulo.setTextColor(Color.WHITE);
+            LinearLayout.LayoutParams lpTitulo = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpTitulo.leftMargin = dp(6);
+            titlebar.addView(titulo, lpTitulo);
+
+            ImageButton btnX = new ImageButton(MainActivity.this);
+            Drawable dibujoX = iconoColor(drawableId("fa_xmark"), 0xFFA0A0A0);
+            if (dibujoX != null) dibujoX.setBounds(0, 0, dp(12), dp(12));
+            btnX.setImageDrawable(dibujoX);
+            btnX.setScaleType(ImageView.ScaleType.CENTER);
+            StateListDrawable fondoX = new StateListDrawable();
+            fondoX.addState(new int[]{android.R.attr.state_pressed},
+                    tarjeta(0xFFA52216, 0xFFA52216, 4, 0));
+            fondoX.addState(new int[]{}, tarjeta(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0));
+            btnX.setBackground(fondoX);
+            btnX.setPadding(0, 0, 0, 0);
+            btnX.setContentDescription("Cerrar");
+            btnX.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cerrar(); }
+            });
+            titlebar.addView(btnX, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            tarjeta.addView(titlebar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            View lineaTitulo = new View(MainActivity.this);
+            lineaTitulo.setBackgroundColor(0x14FFFFFF);
+            tarjeta.addView(lineaTitulo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+            LinearLayout cuerpo = new LinearLayout(MainActivity.this);
+            cuerpo.setOrientation(LinearLayout.VERTICAL);
+            cuerpo.setGravity(Gravity.CENTER_HORIZONTAL);
+            cuerpo.setPadding(dp(16), dp(14), dp(16), dp(16));
+
+            cargando = new LinearLayout(MainActivity.this);
+            cargando.setOrientation(LinearLayout.VERTICAL);
+            cargando.setGravity(Gravity.CENTER_HORIZONTAL);
+
+            anillo = new AnilloCrc(MainActivity.this);
+            LinearLayout.LayoutParams lpAnillo = new LinearLayout.LayoutParams(
+                    dp(50), dp(50));
+            lpAnillo.bottomMargin = dp(18);
+            cargando.addView(anillo, lpAnillo);
+
+            mensaje = new TextView(MainActivity.this);
+            mensaje.setText("CALCULANDO CRC");
+            mensaje.setTextSize(14);
+            mensaje.setTypeface(null, Typeface.BOLD);
+            mensaje.setTextColor(0xFFE8EEF8);
+            mensaje.setLetterSpacing(0.08f);
+            mensaje.setGravity(Gravity.CENTER);
+            cargando.addView(mensaje);
+
+            barra = new BarraCrc(MainActivity.this);
+            LinearLayout.LayoutParams lpBarra = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(4));
+            lpBarra.topMargin = dp(20);
+            cargando.addView(barra, lpBarra);
+            cuerpo.addView(cargando, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            resultado = new LinearLayout(MainActivity.this);
+            resultado.setOrientation(LinearLayout.VERTICAL);
+            resultado.setGravity(Gravity.CENTER_HORIZONTAL);
+            resultado.setVisibility(View.GONE);
+
+            TextView lbl = new TextView(MainActivity.this);
+            lbl.setText("Se ha Generado el Código CRC:");
+            lbl.setTextSize(11.5f);
+            lbl.setTextColor(0xFFD4D4D4);
+            lbl.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lpLbl = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpLbl.bottomMargin = dp(8);
+            resultado.addView(lbl, lpLbl);
+
+            codigo = new TextView(MainActivity.this);
+            codigo.setTextSize(18);
+            codigo.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            codigo.setTextColor(Color.WHITE);
+            codigo.setLetterSpacing(1.5f / 18f);
+            codigo.setGravity(Gravity.CENTER);
+            codigo.setTextIsSelectable(true);
+            LinearLayout.LayoutParams lpCodigo = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpCodigo.bottomMargin = dp(10);
+            resultado.addView(codigo, lpCodigo);
+
+            archivo = new TextView(MainActivity.this);
+            archivo.setTextSize(11.5f);
+            archivo.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            archivo.setTextColor(0xFFFBBF24);
+            archivo.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lpArchivo = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpArchivo.bottomMargin = dp(12);
+            resultado.addView(archivo, lpArchivo);
+
+            TextView pista = new TextView(MainActivity.this);
+            pista.setText("Copie este código o puede volverlo a generar más tarde");
+            pista.setTextSize(11.5f);
+            pista.setTextColor(0xFF8A8A8A);
+            pista.setGravity(Gravity.CENTER);
+            pista.setLineSpacing(0f, 1.15f);
+            LinearLayout.LayoutParams lpPista = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lpPista.bottomMargin = dp(14);
+            resultado.addView(pista, lpPista);
+
+            LinearLayout acciones = new LinearLayout(MainActivity.this);
+            acciones.setOrientation(LinearLayout.HORIZONTAL);
+            acciones.setGravity(Gravity.CENTER_VERTICAL);
+
+            Button btnExportar = botonCrcModal("TXT", "fa_file_arrow_down", 0xFF16A34A,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { exportarTxt(); }
+                    });
+            LinearLayout.LayoutParams lpExportar = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpExportar.rightMargin = dp(4);
+            acciones.addView(btnExportar, lpExportar);
+
+            btnCopiar = botonCrcModal("Copiar", "fa_copy", 0xFF2563EB,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { copiar(); }
+                    });
+            LinearLayout.LayoutParams lpCopiar = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpCopiar.leftMargin = dp(4);
+            lpCopiar.rightMargin = dp(4);
+            acciones.addView(btnCopiar, lpCopiar);
+
+            Button btnCerrar = botonCrcModal("Cerrar", "fa_xmark", 0xFFC2691E,
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) { cerrar(); }
+                    });
+            LinearLayout.LayoutParams lpCerrar = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lpCerrar.leftMargin = dp(4);
+            acciones.addView(btnCerrar, lpCerrar);
+            resultado.addView(acciones, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            cuerpo.addView(resultado, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            tarjeta.addView(cuerpo, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final int ancho = Math.min(dp(280),
+                    getResources().getDisplayMetrics().widthPixels - dp(32));
+            FrameLayout.LayoutParams lpTarjeta = new FrameLayout.LayoutParams(
+                    ancho, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            raiz.addView(tarjeta, lpTarjeta);
+
+            dialog.setContentView(raiz);
+            Window ventana = dialog.getWindow();
+            if (ventana != null) {
+                ventana.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                ventana.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT);
+                ventana.setDimAmount(0f);
+            }
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override public void onDismiss(DialogInterface d) {
+                    cerrarInterno();
+                }
+            });
+        }
+
+        /** Botón plano de la fila de acciones del modal CRC (TXT/Copiar/Cerrar). */
+        private Button botonCrcModal(String texto, String icono, int fondo,
+                                     View.OnClickListener listener) {
+            Button b = new Button(MainActivity.this);
+            b.setText(texto);
+            b.setAllCaps(false);
+            b.setTextSize(12);
+            b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            b.setTextColor(Color.WHITE);
+            b.setBackground(tarjeta(fondo, 0x1FFFFFFF, 6, 1));
+            b.setPadding(dp(10), dp(7), dp(10), dp(7));
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setStateListAnimator(null);
+            Drawable dibujo = iconoBlanco(drawableId(icono));
+            if (dibujo != null) dibujo.setBounds(0, 0, dp(11), dp(11));
+            b.setCompoundDrawables(dibujo, null, null, null);
+            b.setCompoundDrawablePadding(dp(5));
+            b.setOnClickListener(listener);
+            efectoPresionado(b);
+            return b;
+        }
+
+        void ejecutarTras(long ms, final Runnable accion) {
+            tareaProgramada = accion;
+            handler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (cerrado) return;
+                    tareaProgramada = null;
+                    accion.run();
+                }
+            }, ms);
+        }
+
+        void iniciarDots() {
+            pasoDots = 0;
+            handler.post(new Runnable() {
+                @Override public void run() {
+                    if (cerrado) return;
+                    StringBuilder dots = new StringBuilder();
+                    for (int i = 0; i < pasoDots; i++) dots.append('.');
+                    mensaje.setText("CALCULANDO CRC" + dots);
+                    pasoDots = (pasoDots + 1) % 4;
+                    handler.postDelayed(this, 280);
+                }
+            });
+        }
+
+        void mostrarCargando() {
+            crcOverlayDialog = dialog;
+            cargando.setVisibility(View.VISIBLE);
+            resultado.setVisibility(View.GONE);
+            dialog.setCancelable(false);
+            dialog.setCanceledOnTouchOutside(false);
+            raiz.setOnClickListener(null);
+            tarjeta.setAlpha(0f);
+            tarjeta.setScaleX(0.94f);
+            tarjeta.setScaleY(0.94f);
+            tarjeta.setTranslationY(dp(8));
+            dialog.show();
+            tarjeta.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(200).setInterpolator(new DecelerateInterpolator()).start();
+            anillo.iniciar();
+            barra.iniciar();
+            iniciarDots();
+        }
+
+        void mostrarResultado(String texto, String nombreArchivo) {
+            handler.removeCallbacksAndMessages(null);
+            tareaProgramada = null;
+            anillo.detener();
+            barra.detener();
+            codigo.setText(texto);
+            archivo.setText("[" + (nombreArchivo == null ? "" : nombreArchivo) + "]");
+            cargando.setVisibility(View.GONE);
+            resultado.setVisibility(View.VISIBLE);
+            resultado.setAlpha(0f);
+            resultado.animate().alpha(1f).setDuration(180).start();
+            dialog.setCancelable(true);
+            dialog.setCanceledOnTouchOutside(true);
+            raiz.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cerrar(); }
+            });
+        }
+
+        void copiar() {
+            String texto = codigo.getText() == null ? "" : codigo.getText().toString();
+            if (texto.isEmpty()) return;
+            try {
+                ClipboardManager portapapeles = (ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                if (portapapeles != null) {
+                    portapapeles.setPrimaryClip(ClipData.newPlainText("CRC", texto));
+                }
+            } catch (Exception ignorado) {
+                // Si el portapapeles no está disponible, el código sigue visible.
+            }
+            btnCopiar.setText("Copiado");
+            Drawable visto = iconoBlanco(drawableId("fa_check"));
+            if (visto != null) {
+                int tam = dp(11);
+                visto.setBounds(0, 0, tam, tam);
+            }
+            btnCopiar.setCompoundDrawables(visto, null, null, null);
+            if (restaurarCopiar != null) handler.removeCallbacks(restaurarCopiar);
+            restaurarCopiar = new Runnable() {
+                @Override public void run() {
+                    if (cerrado) return;
+                    btnCopiar.setText("Copiar");
+                    Drawable copia = iconoBlanco(drawableId("fa_copy"));
+                    if (copia != null) {
+                        int tam = dp(11);
+                        copia.setBounds(0, 0, tam, tam);
+                    }
+                    btnCopiar.setCompoundDrawables(copia, null, null, null);
+                }
+            };
+            handler.postDelayed(restaurarCopiar, 1500);
+        }
+
+        /** Exporta el TXT con ruta, fecha, app y el CRC generado. */
+        void exportarTxt() {
+            String code = codigo.getText() == null ? "" : codigo.getText().toString();
+            String file = archivo.getText() == null ? "" : archivo.getText().toString();
+            if (code.isEmpty()) return;
+            pendienteCrcTxtCodigo = code;
+            pendienteCrcTxtDbf = file;
+            String nombreSugerido = "CRC_" + code + ".txt";
+            pendienteCrcTxtNombre = nombreSugerido;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("text/plain");
+            intent.putExtra(Intent.EXTRA_TITLE, nombreSugerido);
+            try {
+                startActivityForResult(intent, REQ_CRC_TXT);
+            } catch (Exception e) {
+                pendienteCrcTxtCodigo = null;
+                pendienteCrcTxtDbf = null;
+                pendienteCrcTxtNombre = null;
+                aviso("No se pudo abrir el selector para guardar el TXT");
+            }
+        }
+
+        void cerrar() {
+            if (cerrado) return;
+            cerrarInterno();
+            if (dialog.isShowing()) dialog.dismiss();
+        }
+
+        void cerrarInterno() {
+            if (cerrado) return;
+            cerrado = true;
+            handler.removeCallbacksAndMessages(null);
+            if (anillo != null) anillo.detener();
+            if (barra != null) barra.detener();
+            if (crcOverlayDialog == dialog) crcOverlayDialog = null;
+            if (crcUi != null && crcUi.overlay == this) crcUi.overlay = null;
+        }
+    }
+
+    /** Anillo giratorio de carga del CRC (óvalo gris con arco azul). */
+    private class AnilloCrc extends View {
+        private final Paint pista = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint arco = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private ObjectAnimator animador;
+
+        AnilloCrc(Context context) {
+            super(context);
+            pista.setStyle(Paint.Style.STROKE);
+            pista.setStrokeWidth(dp(4));
+            pista.setColor(0x14FFFFFF);
+            arco.setStyle(Paint.Style.STROKE);
+            arco.setStrokeWidth(dp(4));
+            arco.setColor(0xFF60A5FA);
+            arco.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float radio = Math.max(0f, Math.min(cx, cy) - dp(2));
+            canvas.drawCircle(cx, cy, radio, pista);
+            rect.set(cx - radio, cy - radio, cx + radio, cy + radio);
+            canvas.drawArc(rect, -90f, 110f, false, arco);
+        }
+
+        void iniciar() {
+            detener();
+            setRotation(0f);
+            animador = ObjectAnimator.ofFloat(this, View.ROTATION, 0f, 360f);
+            animador.setDuration(900);
+            animador.setInterpolator(new LinearInterpolator());
+            animador.setRepeatCount(ValueAnimator.INFINITE);
+            animador.start();
+        }
+
+        void detener() {
+            if (animador != null) {
+                animador.cancel();
+                animador = null;
+            }
+            setRotation(0f);
+        }
+    }
+
+    /** Barra deslizante de progreso del CRC (como la animación del HTML). */
+    private class BarraCrc extends View {
+        private final Paint pista = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint relleno = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private ValueAnimator animador;
+        private float avance;
+
+        BarraCrc(Context context) {
+            super(context);
+            pista.setColor(0x14FFFFFF);
+            relleno.setColor(0xFF60A5FA);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0) {
+                relleno.setShader(new LinearGradient(0, 0, w, 0,
+                        new int[]{0xFF3B82F6, 0xFF60A5FA}, null, Shader.TileMode.CLAMP));
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            float radio = h / 2f;
+            rect.set(0, 0, w, h);
+            canvas.drawRoundRect(rect, radio, radio, pista);
+            float ancho = w * 0.35f;
+            float izquierda = -ancho + avance * (w + ancho);
+            rect.set(izquierda, 0, izquierda + ancho, h);
+            canvas.drawRoundRect(rect, radio, radio, relleno);
+        }
+
+        void iniciar() {
+            detener();
+            avance = 0f;
+            animador = ValueAnimator.ofFloat(0f, 1f);
+            animador.setDuration(1100);
+            animador.setInterpolator(new AccelerateDecelerateInterpolator());
+            animador.setRepeatCount(ValueAnimator.INFINITE);
+            animador.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) {
+                    avance = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            animador.start();
+        }
+
+        void detener() {
+            if (animador != null) {
+                animador.cancel();
+                animador = null;
+            }
+        }
     }
 }
