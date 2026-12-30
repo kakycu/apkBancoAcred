@@ -1,3 +1,11 @@
+## BancoAcred 1.0.5 (b42)
+
+El número **b42** indica la cuadragésima segunda compilación dentro de la versión 1.0.5.
+
+- **Iniciales mayúsculas en nombres y apellidos**: al escribir Nombre, 1er Apellido y 2do Apellido (en TRABAJADORES y en Domiciliación · Otros) la primera letra de cada palabra se capitaliza automáticamente. También se normalizan al guardar.
+- **Exportación CRC como .txt**: el archivo CRC que acompaña a las DBF de Domiciliación ahora es `.txt` con el formato completo del Generador CRC (fecha, ruta, archivo, código).
+- Incluye todo lo de **b41**: Domiciliación · Otros, selector de tipo de domiciliación y artículos de ayuda.
+
 ## BancoAcred 1.0.5 (b41)
 
 El número **b41** indica la cuadragésima primera compilación dentro de la versión 1.0.5.

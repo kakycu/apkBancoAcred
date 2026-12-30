@@ -1,3 +1,9 @@
+## 1.0.5 — compilación 42 (v1.0.5-b42)
+
+- **Iniciales mayúsculas en nombres y apellidos**: al escribir Nombre, 1er Apellido y 2do Apellido (en TRABAJADORES y en Domiciliación · Otros) la primera letra de cada palabra se capitaliza automáticamente. También se normalizan al guardar.
+- **Exportación CRC como .txt**: el archivo CRC que acompaña a las DBF de Domiciliación ahora es `.txt` con el formato completo del Generador CRC (fecha, ruta, archivo, código).
+- Incluye todo lo de **b41**: Domiciliación · Otros, selector de tipo de domiciliación y artículos de ayuda.
+
 ## 1.0.5 — compilación 41 (v1.0.5-b41)
 
 - **Domiciliación · Otros**: nueva opción en el menú de domiciliación para registrar personas que no están en TRABAJADORES. Se escriben Carné, Nombres, 1er y 2do Apellido en filas editables (con validación de duplicados en Carné y Cuenta), se exportan a DBF (con su código CRC) o a PDF, y no se guardan en la base de datos.

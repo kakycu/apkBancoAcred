@@ -8712,13 +8712,16 @@ public class MainActivity extends Activity {
 
         v.addView(etiqueta(original == null ? "Nuevo trabajador" : "Editar trabajador", 20, true));
 
-        final EditText nombre = campo("Nombre *", 60, null, original == null ? "" : original.nombre);
-        final EditText ap1 = campo("1er Apellido *", 60, null, original == null ? "" : original.apellido1);
-        final EditText ap2 = campo("2do Apellido", 60, null, original == null ? "" : original.apellido2);
+        final EditText nombre = campo("Nombre *", 60, null, original == null ? "" : capitalizarNombre(original.nombre));
+        final EditText ap1 = campo("1er Apellido *", 60, null, original == null ? "" : capitalizarNombre(original.apellido1));
+        final EditText ap2 = campo("2do Apellido", 60, null, original == null ? "" : capitalizarNombre(original.apellido2));
         final EditText ci = campo("No. CI *", 11, "0123456789", original == null ? "" : original.ci);
         final EditText cuenta = campo("No. Cuenta Bancaria (14 o 16 dígitos, opcional)", 16, "0123456789",
                 original == null ? "" : original.cuenta);
 
+        aplicarCapitalizacion(nombre);
+        aplicarCapitalizacion(ap1);
+        aplicarCapitalizacion(ap2);
         v.addView(etiqueta("Nombre *", 14, false));
         v.addView(nombre);
         v.addView(etiqueta("1er Apellido *", 14, false));
@@ -8733,9 +8736,9 @@ public class MainActivity extends Activity {
 
         Button guardar = boton("Guardar", new View.OnClickListener() {
             @Override public void onClick(View view) {
-                String sNombre = nombre.getText().toString().trim();
-                String sAp1 = ap1.getText().toString().trim();
-                String sAp2 = ap2.getText().toString().trim();
+                String sNombre = capitalizarNombre(nombre.getText().toString());
+                String sAp1 = capitalizarNombre(ap1.getText().toString());
+                String sAp2 = capitalizarNombre(ap2.getText().toString());
                 String sCi = ci.getText().toString().trim();
                 String sCuenta = cuenta.getText().toString().trim();
 
@@ -9643,9 +9646,13 @@ public class MainActivity extends Activity {
                     dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final EditText ci = campoTabla("Carné", t.ci, 11, "0123456789");
-            final EditText nombre = campoTabla("Nombres", t.nombre, 60, null);
-            final EditText ap1 = campoTabla("1er Apell.", t.apellido1, 60, null);
-            final EditText ap2 = campoTabla("2do Apell.", t.apellido2, 60, null);
+            final EditText nombre = campoTabla("Nombres", capitalizarNombre(t.nombre), 60, null);
+            final EditText ap1 = campoTabla("1er Apell.", capitalizarNombre(t.apellido1), 60, null);
+            final EditText ap2 = campoTabla("2do Apell.", capitalizarNombre(t.apellido2), 60, null);
+
+            aplicarCapitalizacion(nombre);
+            aplicarCapitalizacion(ap1);
+            aplicarCapitalizacion(ap2);
 
             ci.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
@@ -9661,21 +9668,21 @@ public class MainActivity extends Activity {
                 @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void afterTextChanged(android.text.Editable s) {
-                    t.nombre = s.toString();
+                    t.nombre = capitalizarNombre(s.toString());
                 }
             });
             ap1.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void afterTextChanged(android.text.Editable s) {
-                    t.apellido1 = s.toString();
+                    t.apellido1 = capitalizarNombre(s.toString());
                 }
             });
             ap2.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void onTextChanged(CharSequence s, int x, int y, int z) { }
                 @Override public void afterTextChanged(android.text.Editable s) {
-                    t.apellido2 = s.toString();
+                    t.apellido2 = capitalizarNombre(s.toString());
                 }
             });
 
@@ -9800,9 +9807,9 @@ public class MainActivity extends Activity {
                 }
             }
             t.ci = ci;
-            t.nombre = nombre;
-            t.apellido1 = ap1;
-            t.apellido2 = ap2;
+            t.nombre = capitalizarNombre(nombre);
+            t.apellido1 = capitalizarNombre(ap1);
+            t.apellido2 = capitalizarNombre(ap2);
             List<String> errs = Domiciliacion.validar(t);
             if (!errs.isEmpty()) {
                 avisoModal("DOMICILIACIÓN · OTROS", "Fila " + fila + " · Datos",
@@ -10483,6 +10490,60 @@ public class MainActivity extends Activity {
 
     private boolean vacio(String valor) {
         return valor == null || valor.trim().isEmpty();
+    }
+
+    /** Convierte un nombre o apellido a formato de iniciales mayúsculas (cada
+     *  palabra empieza con mayúscula y el resto en minúscula). */
+    private String capitalizarNombre(String valor) {
+        if (valor == null) return "";
+        String texto = valor.trim();
+        if (texto.isEmpty()) return "";
+        String[] palabras = texto.split("\\s+");
+        StringBuilder sb = new StringBuilder();
+        for (String p : palabras) {
+            if (p.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(Character.toUpperCase(p.charAt(0)));
+            if (p.length() > 1) sb.append(p.substring(1).toLowerCase(java.util.Locale.getDefault()));
+        }
+        return sb.toString();
+    }
+
+    /** Filtro de entrada que capitaliza la primera letra de cada palabra mientras se escribe. */
+    private static class FiltroCapitalizarPalabras implements android.text.InputFilter {
+        @Override
+        public CharSequence filter(CharSequence source, int start, int end,
+                                  android.text.Spanned dest, int dstart, int dend) {
+            if (source == null || start >= end) return null;
+            StringBuilder sb = new StringBuilder();
+            boolean mayuscula = (dstart == 0)
+                    || (dstart > 0 && Character.isWhitespace(dest.charAt(dstart - 1)));
+            for (int i = start; i < end; i++) {
+                char c = source.charAt(i);
+                if (mayuscula && Character.isLetter(c)) {
+                    sb.append(Character.toUpperCase(c));
+                    mayuscula = false;
+                } else {
+                    sb.append(Character.toLowerCase(c));
+                }
+                if (Character.isWhitespace(c)) mayuscula = true;
+            }
+            return sb.toString();
+        }
+    }
+
+    private void aplicarCapitalizacion(android.widget.EditText campo) {
+        if (campo == null) return;
+        android.text.InputFilter[] actuales = campo.getFilters();
+        android.text.InputFilter[] nuevos;
+        if (actuales == null || actuales.length == 0) {
+            nuevos = new android.text.InputFilter[]{new FiltroCapitalizarPalabras()};
+        } else {
+            nuevos = new android.text.InputFilter[actuales.length + 1];
+            System.arraycopy(actuales, 0, nuevos, 0, actuales.length);
+            nuevos[actuales.length] = new FiltroCapitalizarPalabras();
+        }
+        campo.setFilters(nuevos);
     }
 
     /**
